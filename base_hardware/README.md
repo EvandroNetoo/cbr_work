@@ -67,12 +67,14 @@ Uma expressão nova substitui a anterior imediatamente, sem aguardar o fim
 da animação. Mensagens repetidas mantêm o movimento sem reiniciar o ciclo.
 
 Durante `navigate`, o rosto mantém os 128×64 pixels originais, sem legenda
-sobreposta. Ao receber um destino novo, uma placa ocupa a tela inteira por
+sobreposta. A expressão atenta mantém um sorriso discreto, com olhadas suaves
+para os dois lados e retorno ao centro num ciclo de 6 segundos. A cabeça acompanha
+levemente o olhar, sem trocar o formato da boca. Ao receber um destino novo, uma placa ocupa a tela inteira por
 2 segundos, com o código da área em letras de 21 a 42 pixels de altura.
 Depois o rosto volta por 4 segundos e a placa se repete, num ciclo de 6 s.
 Identificadores longos rolam sem reduzir as letras abaixo de 21 pixels.
 O indicador animado mostra atividade, sem estimar distância ou porcentagem
-de chegada. [Ver prévia da navegação](docs/faces_navigation.gif).
+de chegada. [Ver prévia das animações](docs/faces_preview.gif).
 
 O destino chega por `/mission/navigation_target` (`std_msgs/msg/String`,
 reliable/transient_local, profundidade 1). O parâmetro `navigation_target_topic`
@@ -114,21 +116,17 @@ permanece pausado enquanto a carinha reserva o OLED.
 | vazio ou operação desconhecida | `neutro` |
 | `state_known: false`, em qualquer operação | `triste` |
 
-Prévia dos desenhos na resolução do OLED: [animação](docs/faces_preview.gif)
-e [quadro de referência](docs/faces_preview.png). As sequências de
-`navigate` e `place_on_table` aparecem também neste
-[quadro de movimentos](docs/faces_movement.png). A navegação não desenha setas.
-As novas cenas de entrega, empilhamento, organização e fogos estão no
-[quadro de cenas](docs/faces_scenes.png). Os quadros de recuperação,
-armazenamento e língua estão no [quadro de transferências](docs/faces_transfer.png).
-As cenas de entrega na mesa e coleta estão neste [quadro de coleta e entrega](docs/faces_table_pick.png).
-A entrada, manipulação e saída da garra aparecem no [quadro da garra](docs/faces_gripper.png).
+Todas as animações estão reunidas em [faces_preview.gif](docs/faces_preview.gif).
+A navegação não desenha setas. O GIF é apenas uma prévia; o robô usa as rotinas Python.
 
-Para regenerar essas prévias sem conectar o OLED:
+Para regenerar a prévia sem conectar o OLED:
 
 ```bash
 python3 src/cbr_work/base_hardware/tools/preview_faces.py
 ```
+
+O gerador salva somente `faces_preview.gif`. Para gerar uma cópia temporária,
+use `--output-dir /tmp/cbr_faces_preview`.
 
 O rosto acompanha a operação informada pelo gerenciador, inclusive enquanto
 aguarda a conclusão dessa operação. O tópico atual contém estado da carga e
@@ -173,8 +171,8 @@ Os movimentos específicos são:
 | `place_on_table` | Garra traz o cubo de fora da tela até a mesa; pupilas seguem a garra até ela sair e depois o rosto comemora |
 | `retrieve` | Cubo sobe pela direita, entrando por baixo e saindo pelo alto; pupilas acompanham |
 | `store` | Mesmo rosto de `retrieve`, com cubo descendo pela direita, entrando por cima e saindo por baixo |
-| `place_on_shelf` | Para cima, varrendo os lados a cada 2,4 s |
-| `place_on_precision_table` | Olhos apertados, língua no desenho original e gota de suor |
+| `place_on_shelf` | Expressão de cuidado com a altura: uma sobrancelha erguida, olhos acompanhando a garra e boca pequena em O, sem suor. Garra sobe acima da prateleira e gira 90° ao avançar à direita em L; abre com folga sobre o apoio e o cubo cai até pousar. Retorna pelo mesmo caminho, desfazendo o giro antes de descer, com sorriso de alívio |
+| `place_on_precision_table` | Mesa com cinco slots, com entrega no último à direita. Garra desce com o cubo alinhado, pausa acima da cavidade para conferir a mira e termina a descida com cuidado; sobrancelhas inclinadas para o centro, olhos semicerrados com pupilas visíveis, língua e suor, com piscadinha após o recuo |
 | `place_in_container` | Garra entra com o cubo, solta acima da abertura e sobe enquanto ele cai; pupilas seguem o cubo |
 | `stack` | Garra entra segurando o cubo de fora da tela e o apoia sobre o primeiro; pupilas seguem a garra |
 | `organize_precision` | Sobrancelhas bravas e boca triste, mantendo os olhos semicerrados; rosto elevado, suor, sete slots e seis cubos trocando de lugar |

@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import importlib.util
+import math
 from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
@@ -81,7 +82,7 @@ def test_other_faces_keep_occasional_side_glances(face_environment):
 
 
 @pytest.mark.parametrize('name, instants', [
-    ('navigate', (0.1, 0.8, 2.2)),
+    ('navigate', (0.1, 1.3, 3.7)),
     ('place_on_table', (0.1, 0.95, 1.8)),
 ])
 def test_fast_sequences_render_distinct_poses_without_navigation_arrows(face_environment, name, instants):
@@ -97,13 +98,18 @@ def test_fast_sequences_render_distinct_poses_without_navigation_arrows(face_env
     assert len(set(pictures)) == len(instants), name
 
 
-def test_navigation_looks_both_ways_and_returns_forward_within_three_seconds(face_environment):
+def test_navigation_scans_smoothly_without_changing_its_smile(face_environment):
     face, _, _ = face_environment
     assert face._alvo_animado(0.1).olhar[0] == 0
-    assert face._alvo_animado(0.8).olhar[0] == -9
-    assert face._alvo_animado(1.5).olhar[0] == 0
-    assert face._alvo_animado(2.2).olhar[0] == 9
-    assert face._alvo_animado(2.9).olhar[0] == 0
+    assert face._alvo_animado(1.3).olhar[0] == -7
+    assert face._alvo_animado(2.5).olhar[0] == 0
+    assert face._alvo_animado(3.7).olhar[0] == 7
+    assert face._alvo_animado(4.9).olhar[0] == 0
+    poses = [face._alvo_animado(frame / 20) for frame in range(121)]
+    assert all(p.boca == 'sorriso' and p.largura == 8 and p.altura == 2 for p in poses)
+    assert all(p.tracos == 0 and p.arcos == (0, 0) for p in poses)
+    assert all(abs(a.olhar[0] - b.olhar[0]) < 1.5 for a, b in zip(poses, poses[1:]))
+    assert poses[0] == poses[-1]
 
 
 def test_table_tracks_the_descent_then_celebrates_after_landing(face_environment):
@@ -154,13 +160,12 @@ def test_repeated_action_keeps_animation_progress_and_new_action_switches_immedi
     assert face._pose(6.2) == face._alvo_animado(0)
     assert face._pose(6.2) != before, 'A nova expressão não deve usar o quadro anterior.'
     after = face._pose(6.7)
-    assert after.olhar[1] == -7
+    assert after.olhar[1] == 7
     assert after.olhar[0] > 0
 
 
 @pytest.mark.parametrize('name, vertical, period', [
     ('analyze_scene', 6, 1.8),
-    ('place_on_shelf', -7, 2.4),
     ('organize_precision', 6, 1.8),
 ])
 def test_frequent_scanning_preserves_vertical_intent(face_environment, name, vertical, period):
@@ -255,7 +260,8 @@ def test_angrier_organizer_keeps_the_same_eyes(face_environment):
 
     face, _, _ = face_environment
     new = face._POSES['organize_precision']
-    old = replace(new, sobrancelhas=face._POSES['place_on_precision_table'].sobrancelhas,
+    straight_brow = tuple((x, 0) for x in (-8, -3, 3, 8))
+    old = replace(new, sobrancelhas=(straight_brow, straight_brow),
                   boca='sorriso', largura=10, altura=5)
     images = []
     for pose in (old, new):
@@ -358,7 +364,8 @@ def test_finish_and_celebration_use_animated_fireworks_and_precision_sweats(face
     assert len(pictures) > 20
 
 
-@pytest.mark.parametrize('name', ['pick', 'place_on_table', 'place_in_container', 'stack'])
+@pytest.mark.parametrize('name', ['pick', 'place_on_table', 'place_in_container', 'stack',
+                                  'place_on_precision_table'])
 def test_gripper_enters_from_above_holds_the_cube_and_exits(face_environment, name):
     face, _, _ = face_environment
     face._seleciona(name, 0)
@@ -386,7 +393,7 @@ def test_gripper_enters_from_above_holds_the_cube_and_exits(face_environment, na
             continue
         left, top, right, _ = image.getbbox()
         assert top == 0, 'O braço deve continuar ligado ao topo da tela.'
-        assert 99 <= left < right <= 124
+        assert 99 <= left < right <= 128
     if name != 'pick':
         opening = face._alvo_animado(times.fim_movimento + times.abertura / 2)
         released = face._alvo_animado(times.fim_movimento + times.abertura)
@@ -398,6 +405,129 @@ def test_gripper_enters_from_above_holds_the_cube_and_exits(face_environment, na
             assert released.queda < returning.queda <= 1
         else:
             assert released.queda == returning.queda == 1
+
+
+@pytest.mark.parametrize('name, scene, landing_y', [
+    ('place_on_shelf', 'shelf', 9),
+    ('place_on_precision_table', 'precision', 53),
+])
+def test_shelf_and_precision_place_on_support_before_releasing(face_environment, name, scene, landing_y):
+    face, _, _ = face_environment
+    face._seleciona(name, 0)
+    times = face._tempos_garra(scene)
+    gazes = []
+    for fraction in (0.25, 0.5, 0.8, 1):
+        pose = face._alvo_animado(times.movimento * fraction)
+        x, y = face._posicao_cubo(scene, pose.queda)
+        if scene == 'shelf':
+            angle = math.radians(pose.garra_rotacao)
+            assert pose.garra_x + 11 * math.sin(angle) == pytest.approx(x)
+            assert pose.garra_y - 11 * math.cos(angle) == pytest.approx(y)
+        else:
+            assert pose.garra_x == pytest.approx(x)
+            assert pose.garra_y == pytest.approx(y - 11)
+        assert pose.garra_abertura == 0
+        assert pose.apertos == (0, 0), 'As pupilas precisam acompanhar a entrega.'
+        assert pose.suor == (0 if scene == 'shelf' else 1)
+        gazes.append(pose.olhar[1])
+    assert gazes[0] > gazes[-1] if scene == 'shelf' else gazes[0] < gazes[-1]
+    landed = face._alvo_animado(times.fim_movimento)
+    landing_x = 116 if scene == 'shelf' else 111
+    assert face._posicao_cubo(scene, landed.queda) == pytest.approx((landing_x, landing_y))
+    image = Image.new('1', (128, 64))
+    face._desenha_entrega(ImageDraw.Draw(image), landed)
+    assert image.getpixel((landing_x, landing_y))
+    if scene == 'shelf':
+        assert image.getpixel((110, 24)), 'A prateleira alta precisa estar visível.'
+        assert image.getpixel((126, 52)), 'A prateleira deve ter sustentação.'
+        assert not image.getpixel((116, 23)), 'O cubo não deve atravessar o suporte.'
+        assert face._posicao_cubo(scene, 0)[1] > 64
+        assert face._posicao_cubo(scene, 0.5)[0] + 5 < 109
+        assert face._posicao_cubo(scene, 0.8)[1] + 5 < 24
+        assert landed.garra_rotacao == 90
+        for instant in (0, times.ciclo - 0.05):
+            gripper = Image.new('1', (128, 64))
+            face._desenha_garra(ImageDraw.Draw(gripper), face._alvo_animado(instant))
+            assert gripper.getbbox() is None
+    else:
+        assert image.getpixel((102, 56)) and image.getpixel((120, 56))
+        assert not image.getpixel((104, 56)), 'Deve haver folga entre o cubo e a guia.'
+        assert face._posicao_cubo(scene, 0.55) == face._posicao_cubo(scene, 0.75)
+        assert face._posicao_cubo(scene, 0.9)[1] > 40
+    happy = face._alvo_animado(times.fim_recuo + 0.3)
+    assert happy.queda == 1
+    assert happy.garra_y == (98 if scene == 'shelf' else face._GARRA_FORA)
+    assert happy.suor == happy.lingua == 0
+    assert happy.boca == 'sorriso'
+    if scene == 'shelf':
+        assert happy.arcos == (7, 7)
+    else:
+        assert happy.olhos == pytest.approx((0.08, 1))
+    assert face._alvo_animado(times.ciclo) == face._alvo_animado(0)
+
+
+def test_shelf_gripper_returns_along_the_same_l_without_taking_the_cube(face_environment):
+    face, _, _ = face_environment
+    face._seleciona('place_on_shelf', 0)
+    times = face._tempos_garra('shelf')
+    start = times.fim_movimento + times.abertura
+    for fraction in (0, 0.1, 0.3, 0.5, 0.7, 0.9, 1):
+        outward = face._alvo_animado(times.movimento * (1 - fraction))
+        returning = face._alvo_animado(start + times.recuo * fraction)
+        assert (returning.garra_x, returning.garra_y) == pytest.approx(
+            (outward.garra_x, outward.garra_y))
+        assert returning.garra_rotacao == pytest.approx(outward.garra_rotacao)
+        assert returning.garra_abertura == 1
+        assert returning.queda == 1
+        assert face._posicao_cubo('shelf', returning.queda) == pytest.approx((116, 9))
+    # A volta começa na horizontal, antes da descida pela coluna original.
+    first = face._alvo_animado(start + times.recuo * 0.1)
+    assert first.garra_x < 105 and first.garra_y == pytest.approx(9)
+    assert first.garra_rotacao == 90
+
+
+def test_shelf_gripper_clears_the_support_and_cube_falls_after_release(face_environment):
+    from PIL import ImageChops
+
+    face, _, _ = face_environment
+    face._seleciona('place_on_shelf', 0)
+    times = face._tempos_garra('shelf')
+    support = Image.new('1', (128, 64))
+    draw = ImageDraw.Draw(support)
+    face._traco(draw, [(109, 24), (126, 24), (126, 61)], 2)
+    face._traco(draw, [(118, 32), (125, 25)], 2)
+    for frame in range(int(times.ciclo * 60) + 1):
+        pose = face._alvo_animado(frame / 60)
+        gripper = Image.new('1', (128, 64))
+        face._desenha_garra(ImageDraw.Draw(gripper), pose)
+        assert ImageChops.logical_and(gripper, support).getbbox() is None
+    release = times.fim_movimento + times.abertura
+    heights = []
+    for fraction in (0, 0.5, 1):
+        pose = face._alvo_animado(release + times.queda_livre * fraction)
+        assert pose.garra_abertura == 1
+        image = Image.new('1', (128, 64))
+        face._desenha_entrega(ImageDraw.Draw(image), pose)
+        heights.append(image.crop((111, 0, 122, 24)).getbbox()[1])
+    assert heights[0] < heights[1] < heights[2]
+    assert heights[-1] == 12  # Centro em 17, base em 22, linha vazia em 23.
+
+
+@pytest.mark.parametrize('name, cube_x, gap_y, support_y', [
+    ('place_on_shelf', 116, 23, 24),
+    ('place_on_precision_table', 111, 59, 60),
+])
+def test_placements_leave_one_empty_pixel_above_support(face_environment, name, cube_x, gap_y, support_y):
+    face, _, _ = face_environment
+    face._seleciona(name, 0)
+    times = face._tempos_garra(face._POSES[name].cena)
+    pose = face._alvo_animado(times.ciclo - 0.05)
+    image = Image.new('1', (128, 64))
+    face._desenha_entrega(ImageDraw.Draw(image), pose)
+    for x in range(cube_x - 5, cube_x + 6):
+        assert image.getpixel((x, gap_y - 1)), 'A base do cubo deve estar visível.'
+        assert not image.getpixel((x, gap_y)), 'Deve haver uma linha vazia sob o cubo.'
+        assert image.getpixel((x, support_y)), 'O apoio deve permanecer logo abaixo.'
 
 
 @pytest.mark.parametrize('name', ['organize_precision', 'store', 'retrieve'])
@@ -443,7 +573,8 @@ def test_container_releases_above_the_rim_while_gripper_retracts(face_environmen
             assert image.getbbox()[3] < 44, 'A garra nunca deve entrar no recipiente.'
 
 
-@pytest.mark.parametrize('name', ['pick', 'place_on_table', 'place_in_container', 'stack'])
+@pytest.mark.parametrize('name', ['pick', 'place_on_table', 'place_in_container', 'stack',
+                                  'place_on_shelf', 'place_on_precision_table'])
 def test_pupils_follow_the_scene_target_through_release(face_environment, name):
     face, _, _ = face_environment
     face._seleciona(name, 0)
@@ -451,7 +582,8 @@ def test_pupils_follow_the_scene_target_through_release(face_environment, name):
     for frame in range(int(times.ciclo * 20)):
         pose = face._alvo_animado(frame / 20)
         target_y = (face._posicao_cubo(pose.cena, pose.queda)[1]
-                    if name == 'place_in_container' else pose.garra_y + 7)
+                    if name == 'place_in_container' else
+                    pose.garra_y + (-7 if name == 'place_on_shelf' else 7))
         expected_y = max(-7, min(7, (target_y - 31) * 0.4))
         assert pose.olhar == pytest.approx((8, expected_y))
     if name == 'pick':
@@ -461,7 +593,7 @@ def test_pupils_follow_the_scene_target_through_release(face_environment, name):
     else:
         start = times.fim_movimento + times.abertura
         returning = [face._alvo_animado(start + times.recuo * fraction) for fraction in (0.1, 0.8)]
-        if name == 'place_in_container':
+        if name in ('place_in_container', 'place_on_shelf'):
             assert returning[0].olhar[1] < returning[1].olhar[1]
         else:
             assert returning[0].olhar[1] > returning[1].olhar[1]

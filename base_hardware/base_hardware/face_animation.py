@@ -17,6 +17,8 @@ _BRAVO_D = ((-8, 5), (-1, 2), (5, -1), (11, -3))
 _RETO = ((-8, 0), (-3, 0), (3, 0), (8, 0))
 _PREOCUPADO_E = ((-10, 4), (-5, 2), (0, -1), (3, -5))
 _PREOCUPADO_D = ((-3, -5), (0, -1), (5, 2), (10, 4))
+_ATENTO_E = ((-11, 0), (-5, -1), (2, 0), (9, 2))
+_ATENTO_D = ((-9, 2), (-2, 0), (5, -1), (11, 0))
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,9 @@ class _Rosto:
     fase_slots: float = 0.0
     fogos: float = 0.0
     garra_y: float = -18.0
+    garra_x: float = 111.0
+    garra_rotacao: float = 0.0
+    queda_soltura: float = 0.0
     garra_abertura: float = 1.0
 
 
@@ -94,7 +99,9 @@ def _interpolar(a, b, peso):
 
 class ExpressoesFaciais:
     _POSES = {
-        'navigate': _Rosto(sobrancelhas=(_BRAVO_E, _BRAVO_D), boca='cheio', altura=6),
+        'navigate': _Rosto(olhos=(0.95, 0.95), palpebras=(0.08, 0.08),
+                            sobrancelhas=(_ATENTO_E, _ATENTO_D),
+                            boca='sorriso', largura=8, altura=2),
         'finish': _Rosto(arcos=(9, 9), boca='cheio', largura=15, altura=13,
                           vertical=-2, fogos=1),
         'analyze_scene': _Rosto(olhos=(1, 0.65), palpebras=(0, 0.28), olhar=(0, 6),
@@ -110,12 +117,15 @@ class ExpressoesFaciais:
                                   cena='place_on_table', deslocamento=-10),
         'place_in_container': _Rosto(boca='triste', largura=4, altura=3,
                                      cena='container', deslocamento=-10),
-        'place_on_shelf': _Rosto(olhar=(0, -7),
-                                  sobrancelhas=(_PREOCUPADO_E, _PREOCUPADO_D),
-                                  largura=7, altura=4, suor=1),
-        'place_on_precision_table': _Rosto(apertos=(1, 1),
-                                          sobrancelhas=(_RETO, _RETO),
-                                          boca='linha', largura=7, altura=0, lingua=1, suor=1),
+        'place_on_shelf': _Rosto(olhos=(1, 0.88), olhar=(0, -7),
+                                  sobrancelhas=(_ARCO_E, _ATENTO_D),
+                                  boca='anel', largura=3, altura=3,
+                                  cena='shelf', deslocamento=-10),
+        'place_on_precision_table': _Rosto(palpebras=(0.28, 0.28),
+                                          sobrancelhas=(_BRAVO_E, _BRAVO_D),
+                                          boca='linha', largura=7, altura=0, lingua=1, suor=1,
+                                          suor_x=94, cena='precision', deslocamento=-10,
+                                          vertical=-8),
         'stack': _Rosto(olhar=(0, -5), desnivel=(-2, 3),
                         sobrancelhas=(_PREOCUPADO_E, _PREOCUPADO_D),
                         boca='ondulada', largura=12, altura=3, suor=1, suor_x=96,
@@ -129,14 +139,13 @@ class ExpressoesFaciais:
         'comemorar': _Rosto(arcos=(9, 9), boca='cheio', largura=15, altura=13,
                              vertical=-2, fogos=1),
     }
-    # Poses da referência usadas nas sequências, sem setas.
+    # Olhadas preservam a expressão; cabeça acompanha discretamente as pupilas.
     _QUADROS = {
         'navigate': (
-            _Rosto(olhar=(-9, 0), desnivel=(-2, 2),
-                    sobrancelhas=(_ARCO_E, _PREOCUPADO_D),
-                    boca='anel', largura=5, altura=5, tracos=-1),
-            _Rosto(olhar=(9, 0), sobrancelhas=(_PREOCUPADO_E, _ARCO_D),
-                    boca='vazado', largura=12, altura=10, tracos=1),
+            replace(_POSES['navigate'], olhar=(-7, -1), deslocamento=-1.5,
+                    desnivel=(-0.6, 0.6), sobrancelhas=(_ARCO_E, _ATENTO_D)),
+            replace(_POSES['navigate'], olhar=(7, -1), deslocamento=1.5,
+                    desnivel=(0.6, -0.6), sobrancelhas=(_ATENTO_E, _ARCO_D)),
             _POSES['navigate'],
         ),
         'place_on_table': (
@@ -154,11 +163,11 @@ class ExpressoesFaciais:
     _VELOCIDADE_CUBO = 34 / 1.5
     _VELOCIDADE_GARRA = 2 * _VELOCIDADE_CUBO
     _GARRA_FORA = -18.0
-    _CENAS_GARRA = ('pick', 'place_on_table', 'container', 'stack')
+    _CENAS_GARRA = ('pick', 'place_on_table', 'container', 'stack', 'shelf', 'precision')
     _SOLTURA_CONTAINER = 34.0  # Cubo e pontas da garra ficam acima da borda em y=44.
     # Segundos por quadro, duração da transição e ordem (-1 = padrão).
     _SEQUENCIAS = {
-        'navigate': (0.70, 0.25, (2, 0, 2, 1)),
+        'navigate': (1.20, 0.38, (2, 0, 2, 1, 2)),
     }
 
     def __init__(self, tela, fps=20):
@@ -201,8 +210,8 @@ class ExpressoesFaciais:
 
         if base.cena in self._CENAS_GARRA:
             return self._alvo_manipulacao(base, tempo)
-        if self._expressao in ('analyze_scene', 'place_on_shelf', 'organize_precision'):
-            periodo = 2.4 if self._expressao == 'place_on_shelf' else 1.8
+        if self._expressao in ('analyze_scene', 'organize_precision'):
+            periodo = 1.8
             x = 7 * math.sin(2 * math.pi * tempo / periodo)
             ciclo_slots = 12 * (0.12 + self._duracao_cubo('slots'))
             return replace(base, olhar=(x, base.olhar[1]), fase_slots=tempo % ciclo_slots)
@@ -241,26 +250,35 @@ class ExpressoesFaciais:
     @classmethod
     def _tempos_garra(cls, cena):
         coleta = cena == 'pick'
+        prateleira = cena == 'shelf'
         inicio_y = cls._posicao_cubo(cena, 0)[1]
-        destino_y = cls._posicao_cubo(cena, 1)[1]
+        destino_y = 17 if prateleira else cls._posicao_cubo(cena, 1)[1]
         soltura_y = cls._ponto_soltura(cena)
-        aproximacao = max(0, inicio_y - 11 - cls._GARRA_FORA) / cls._VELOCIDADE_GARRA
-        recuo = 0 if coleta else max(0, soltura_y - 11 - cls._GARRA_FORA) / cls._VELOCIDADE_GARRA
+        aproximacao = (0 if prateleira else
+                       max(0, inicio_y - 11 - cls._GARRA_FORA) / cls._VELOCIDADE_GARRA)
+        distancia = abs(soltura_y - inicio_y) + (19 if prateleira else 0)
+        recuo = (distancia if prateleira else
+                 max(0, soltura_y - 11 - cls._GARRA_FORA)) / cls._VELOCIDADE_GARRA
+        if coleta:
+            recuo = 0
         return _TemposGarra(
             aproximacao=aproximacao,
             fechamento=0.2 if aproximacao > 0 else 0,
-            movimento=abs(soltura_y - inicio_y) / cls._VELOCIDADE_CUBO,
+            movimento=distancia / cls._VELOCIDADE_CUBO * (1.5 if cena == 'precision' else 1),
             abertura=0 if coleta else 0.25,
             recuo=recuo,
             queda_livre=abs(destino_y - soltura_y) / cls._VELOCIDADE_CUBO,
-            pausa=1.0 if cena == 'place_on_table' else 0.3,
+            pausa=1.0 if cena in ('place_on_table', 'shelf', 'precision') else 0.3,
         )
 
     def _alvo_manipulacao(self, base, tempo):
         tempos = self._tempos_garra(base.cena)
+        prateleira = base.cena == 'shelf'
+        offset = 11 if prateleira else -11
+        fora = 98 if prateleira else self._GARRA_FORA
         fase = tempo % tempos.ciclo
         inicio_y = self._posicao_cubo(base.cena, 0)[1]
-        destino_y = self._posicao_cubo(base.cena, 1)[1]
+        destino_y = 17 if prateleira else self._posicao_cubo(base.cena, 1)[1]
         soltura_y = self._ponto_soltura(base.cena)
         if fase < tempos.aproximacao:
             peso = self._suave(fase / tempos.aproximacao)
@@ -271,25 +289,61 @@ class ExpressoesFaciais:
             abertura = 1 - self._suave((fase - tempos.aproximacao) / tempos.fechamento)
         elif fase < tempos.fim_movimento:
             progresso = (fase - tempos.inicio_movimento) / tempos.movimento
-            progresso = self._suave(progresso) if base.cena == 'pick' else progresso ** 2
+            progresso = (self._suave(progresso)
+                         if base.cena in ('pick', 'shelf', 'precision') else progresso ** 2)
             cubo_y = inicio_y + (soltura_y - inicio_y) * progresso
-            garra_y, abertura = cubo_y - 11, 0.0
+            if base.cena in ('shelf', 'precision'):
+                cubo_y = self._posicao_cubo(base.cena, progresso)[1]
+            garra_y, abertura = cubo_y + offset, 0.0
         elif fase < tempos.fim_movimento + tempos.abertura:
-            cubo_y, garra_y = soltura_y, soltura_y - 11
+            cubo_y, garra_y = soltura_y, soltura_y + offset
             abertura = self._suave((fase - tempos.fim_movimento) / tempos.abertura)
         else:
             depois_soltura = fase - tempos.fim_movimento - tempos.abertura
             queda = min(1.0, depois_soltura / tempos.queda_livre) ** 2 if tempos.queda_livre else 1
             cubo_y = soltura_y + (destino_y - soltura_y) * queda
             peso = self._suave(depois_soltura / tempos.recuo) if tempos.recuo else 1
-            garra_y = soltura_y - 11 + (self._GARRA_FORA - soltura_y + 11) * peso
+            garra_y = soltura_y + offset + (fora - soltura_y - offset) * peso
             abertura = 1.0
-        progresso = min(1.0, max(0.0, (cubo_y - inicio_y) / (destino_y - inicio_y)))
+        if base.cena in ('shelf', 'precision'):
+            progresso = progresso if fase < tempos.fim_movimento else 1.0
+        else:
+            progresso = min(1.0, max(0.0, (cubo_y - inicio_y) / (destino_y - inicio_y)))
         # No recipiente, segue o cubo durante o transporte e a queda livre.
-        alvo_y = cubo_y if base.cena == 'container' else garra_y + 7
+        alvo_y = cubo_y if base.cena == 'container' else garra_y + (-7 if prateleira else 7)
         olhar_y = max(-7, min(7, (alvo_y - 31) * 0.4))
         rosto = replace(base, queda=progresso, olhar=(8, olhar_y),
+                        garra_x=self._posicao_cubo(base.cena, progresso)[0],
                         garra_y=garra_y, garra_abertura=abertura)
+        if prateleira:
+            caminho = progresso
+            if fase >= tempos.fim_movimento + tempos.abertura:
+                # Repercorre o mesmo L e desfaz o giro, com a garra vazia.
+                caminho = 1 - self._suave(
+                    (fase - tempos.fim_movimento - tempos.abertura) / tempos.recuo)
+            x, y = self._posicao_cubo('shelf', caminho)
+            rotacao = 90 * self._suave((caminho - 0.7) / 0.15)
+            angulo = math.radians(rotacao)
+            # O centro do cubo permanece entre os dedos durante todo o giro.
+            garra_x = x - 11 * math.sin(angulo)
+            garra_y = y + 11 * math.cos(angulo)
+            rosto = replace(rosto, garra_x=garra_x, garra_y=garra_y,
+                            garra_rotacao=rotacao,
+                            queda_soltura=max(0.0, min(1.0,
+                                (fase - tempos.fim_movimento - tempos.abertura)
+                                / tempos.queda_livre)) ** 2,
+                            olhar=(8, max(-7, min(7, (garra_y - 7 - 31) * 0.4))))
+        if base.cena in ('shelf', 'precision'):
+            # Pupilas visíveis durante a mira; a garra e o cubo alinham juntos.
+            rosto = replace(rosto, apertos=(0, 0),
+                            palpebras=(0.28, 0.28) if base.cena == 'precision' else (0, 0))
+            peso = self._suave((fase - tempos.fim_recuo) / 0.25)
+            satisfeito = replace(rosto, suor=0, lingua=0, boca='sorriso',
+                                  largura=9, altura=5, sobrancelhas=(_ARCO_E, _ARCO_D),
+                                  palpebras=(0, 0),
+                                  arcos=(7, 7) if base.cena == 'shelf' else (0, 0),
+                                  olhos=(1, 1) if base.cena == 'shelf' else (0.08, 1))
+            rosto = _interpolar(rosto, satisfeito, peso)
         if base.cena == 'place_on_table':
             # Mantém as pupilas visíveis acompanhando a garra; comemora quando ela sai.
             peso = self._suave((fase - tempos.fim_recuo) / 0.25)
@@ -481,7 +535,7 @@ class ExpressoesFaciais:
             draw.rectangle((84, 61, 125, 63), fill='white')
             draw.rectangle((98, 49, 110, 59), fill='white')
 
-        if rosto.cena in ('container', 'stack', 'place_on_table', 'pick'):
+        if rosto.cena in self._CENAS_GARRA:
             self._desenha_entrega(draw, rosto)
         elif rosto.cena in ('retrieve', 'store'):
             self._desenha_transferencia(draw, rosto)
@@ -493,7 +547,29 @@ class ExpressoesFaciais:
             self._desenha_fogos(draw, tempo)
 
     def _desenha_garra(self, draw, rosto):
-        x, y = 111, rosto.garra_y
+        x, y = rosto.garra_x, rosto.garra_y
+        if rosto.cena == 'shelf':
+            # Braço vem de baixo, com os dedos voltados para cima.
+            if y - 14 >= 64:
+                return
+            angulo = math.radians(rosto.garra_rotacao)
+
+            def girar(dx, dy):
+                return (x + dx * math.cos(angulo) - dy * math.sin(angulo),
+                        y + dx * math.sin(angulo) + dy * math.cos(angulo))
+
+            # Coluna fixa e extensão horizontal deixam o L visível no braço.
+            self._traco(draw, [(97, 63), (97, y + 3), (x, y + 3)], 2)
+            draw.polygon([(round(a), round(b)) for a, b in
+                          (girar(-6, -1), girar(6, -1), girar(6, 2), girar(-6, 2))],
+                         fill='white')
+            for lado in (-1, 1):
+                abertura = rosto.garra_abertura
+                dedo = lado * (8 + 3 * abertura)
+                ponta = lado * (5 + 3 * abertura)
+                self._traco(draw, [girar(lado * 6, 0), girar(dedo, -4),
+                                   girar(dedo, -14), girar(ponta, -14)], 2)
+            return
         if y + 14 < 0:
             return  # A garra inteira, incluindo as pontas, já saiu pelo alto.
         abertura = rosto.garra_abertura
@@ -509,6 +585,18 @@ class ExpressoesFaciais:
     @staticmethod
     def _posicao_queda(cena, progresso):
         # O mesmo centro guia o desenho do cubo e o acompanhamento pelas pupilas.
+        if cena == 'shelf':
+            # Um único L: sobe pela esquerda e avança até a prateleira à direita.
+            if progresso < 0.7:
+                return 97, 87 - 78 * progresso / 0.7
+            return 97 + 19 * (progresso - 0.7) / 0.3, 9
+        if cena == 'precision':
+            # Paira sobre a cavidade para conferir a mira e termina devagar.
+            if progresso < 0.55:
+                return 111, -7 + 47 * progresso / 0.55
+            if progresso < 0.75:
+                return 111, 40
+            return 111, 40 + 13 * (progresso - 0.75) / 0.25
         if cena == 'place_on_table':
             return 111, -7 + 61 * progresso
         if cena == 'pick':
@@ -518,9 +606,20 @@ class ExpressoesFaciais:
 
     def _desenha_entrega(self, draw, rosto):
         draw.rectangle((84, 61, 125, 63), fill='white')
+        if rosto.cena == 'shelf':
+            self._traco(draw, [(109, 24), (126, 24), (126, 61)], 2)
+            self._traco(draw, [(118, 32), (125, 25)], 2)
+        elif rosto.cena == 'precision':
+            # Cinco cavidades deixam a mesa reconhecível; entrega na última.
+            draw.rectangle((8, 61, 125, 63), fill='white')
+            for centro in (23, 45, 67, 89, 111):
+                self._traco(draw, [(centro - 9, 53), (centro - 9, 60),
+                                   (centro + 9, 60), (centro + 9, 53)], 1)
         if rosto.cena == 'stack':
             draw.rectangle((106, 49, 116, 59), fill='white')
         x, y = self._posicao_queda(rosto.cena, rosto.queda)
+        if rosto.cena == 'shelf':
+            y += 8 * rosto.queda_soltura
         draw.rectangle((x - 5, round(y - 5), x + 5, round(y + 5)), fill='white')
         if rosto.cena == 'container':
             # Recipiente aberto: paredes, fundo e duas bordas na abertura.
