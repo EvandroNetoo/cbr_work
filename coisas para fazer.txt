@@ -1,3 +1,2 @@
 mandar sempre empilhar em so 1 viagem
 escrever log na memoria ram
-tempo depois de se localizar antes de inicar missao

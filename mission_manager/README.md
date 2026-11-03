@@ -657,6 +657,11 @@ Objetivos:
 | `distance` | Menor comprimento total dos caminhos Nav2; visitas desempatam. |
 | `visits_then_distance` (padrão) | Mesmo critério de `visits`, com prioridade explícita. |
 
+O empilhamento deve ser concluído em uma única viagem à ST, em qualquer
+objetivo. O gerador coleta os cubos necessários antes de concluir a pilha,
+respeitando a ordem de baixo para cima. Se a capacidade de carga e da garra
+não permitir essa viagem única, a geração falha sem gravar um plano parcial.
+
 O cabeçalho de comentários mostra os objetos iniciais e finais de cada área
 ativa, conforme o arquivo de equipe do Commander, incluindo áreas vazias e
 objetos que permanecem no lugar. As cores dos contêineres também aparecem

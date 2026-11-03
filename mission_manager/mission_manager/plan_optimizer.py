@@ -48,6 +48,7 @@ class Transport:
 class Mission:
     transports: tuple[Transport, ...]
     organization: tuple[str, dict[int, int]] | None = None
+    single_visit_destinations: tuple[str, ...] = ()
 
     @property
     def targets(self):
@@ -166,7 +167,9 @@ def import_commander(raw, arena: Arena, pp_references=None) -> Mission:
     pp = [(t.destination, t.reference_tag_id) for t in transports if t.reference_tag_id is not None]
     if len(set(pp)) != len(pp):
         raise ConfigurationError('Mais de um objeto destinado à mesma referência PP.')
-    return Mission(tuple(transports))
+    return Mission(tuple(transports), single_visit_destinations=tuple(sorted({
+        t.destination for t in transports
+        if arena.service_areas[t.destination].area_type == 'ST'})))
 
 
 @dataclass(frozen=True)
@@ -205,6 +208,10 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
     count = len(items)
     all_done = (1 << count) - 1
     by_tag = {t.tag: i for i, t in enumerate(items)}
+    single_visit_masks = {
+        target: sum(1 << i for i, item in enumerate(items) if item.destination == target)
+        for target in mission.single_visit_destinations
+    }
     distances = {}
 
     def length(a, b):
@@ -279,6 +286,13 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
                 elif not state.delivered & bit:
                     targets.add(item.destination)
             for target in sorted(targets - {state.location}):
+                # Complete the entire pile before leaving ST; never return to it.
+                required = single_visit_masks.get(state.location, 0)
+                if state.delivered & required != required:
+                    continue
+                required = single_visit_masks.get(target, 0)
+                if required and state.delivered & required == required:
+                    continue
                 if state.gripper >= 0 and items[state.gripper].destination != target:
                     continue
                 edges.append((SearchState(target, state.picked, state.delivered,
@@ -293,7 +307,9 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
                 parents[child] = (state, operation)
                 heapq.heappush(pending, (candidate, next(serial), child))
     if terminal is None:
-        raise ConfigurationError('Nenhuma rota viável para a missão e as distâncias disponíveis.')
+        constraint = ' O empilhamento exige uma única viagem à ST.' if single_visit_masks else ''
+        raise ConfigurationError(
+            'Nenhuma rota viável para a missão e as distâncias disponíveis.' + constraint)
     operations = []
     cursor = terminal
     while parents[cursor][0] is not None:

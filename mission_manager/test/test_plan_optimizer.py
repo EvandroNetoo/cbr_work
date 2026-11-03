@@ -95,6 +95,39 @@ def test_stack_places_bottom_before_upper_cube_without_invented_support(tmp_path
     assert upper.action == 'stack' and upper.support_tag_id == 7
     _, plan = generate(tmp_path, arena, mission)
     assert any(t.action == 'stack' and t.support_tag_id == 7 for v in plan.visits for t in v.tasks)
+    assert sum(v.target == 'ST' for v in plan.visits) == 1
+
+
+@pytest.mark.parametrize('objective', ['visits', 'distance', 'visits_then_distance'])
+def test_stack_single_visit_even_when_two_trips_are_shorter(tmp_path, arena, objective):
+    raw = team({7: 'WS_1', 2: 'WS_2', 5: 'WS_3'},
+               {7: 'ST', 2: 'ST', 5: 'ST'}, task_id='FINAL')
+    mission = import_commander(raw, arena)
+
+    def length(a, b):
+        # Going through ST after each pickup is cheaper than collecting first.
+        return 10.0 if a.startswith('WS_') and b.startswith('WS_') else unit(a, b)
+
+    result = optimize(mission, length, plan_id='test_plan', objective=objective)
+    plan = write_validated(result.document, tmp_path / 'test_plan.yaml', arena, ['left', 'right'])
+    assert sum(v.target == 'ST' for v in plan.visits) == 1
+    assert {v.target for v in plan.visits[:3]} == {'WS_1', 'WS_2', 'WS_3'}
+    assert [(t.action, t.tag_ids, t.support_tag_id) for t in plan.visits[-1].tasks] == [
+        ('place_on_table', (7,), None), ('stack', (2,), 7), ('stack', (5,), 2)]
+
+
+def test_stack_rejects_pile_exceeding_single_trip_capacity(arena):
+    raw = team({t: 'WS_1' for t in range(1, 5)},
+               {t: 'ST' for t in range(1, 5)}, task_id='FINAL')
+    with pytest.raises(ConfigurationError, match='única viagem à ST'):
+        optimize(import_commander(raw, arena), unit, plan_id='too_large')
+
+
+def test_stack_keeps_existing_base_at_st(tmp_path, arena):
+    raw = team({7: 'ST', 2: 'WS_1'}, {7: 'ST', 2: 'ST'}, task_id='FINAL')
+    _, plan = generate(tmp_path, arena, import_commander(raw, arena))
+    assert [v.target for v in plan.visits] == ['WS_1', 'ST']
+    assert plan.visits[-1].tasks[0].support_tag_id == 7
 
 
 def test_two_containers_same_destination_route_is_valid_for_both_colors(tmp_path, arena):
