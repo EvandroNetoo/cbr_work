@@ -20,10 +20,9 @@ ros2 launch bringup processing.launch.py disable_components:=mission,manipulatio
 ros2 launch bringup processing.launch.py components:=mission,manipulation
 
 # Banana
-OVERRIDE_LAUNCH_PROCESS_OUTPUT=own_log ros2 launch bringup hardware.launch.py >/dev/null 2>&1
-
+ROS_LOG_DIR=/dev/shm/ros_logs OVERRIDE_LAUNCH_PROCESS_OUTPUT=own_log ros2 launch bringup hardware.launch.py >/dev/null 2>&1
 # Raspberry
-OVERRIDE_LAUNCH_PROCESS_OUTPUT=own_log ros2 launch bringup processing.launch.py >/dev/null 2>&1
+ROS_LOG_DIR=/dev/shm/ros_logs OVERRIDE_LAUNCH_PROCESS_OUTPUT=own_log ros2 launch bringup processing.launch.py >/dev/null 2>&1
 
 ros2 control list_controllers
 ros2 lifecycle get /bt_navigator
