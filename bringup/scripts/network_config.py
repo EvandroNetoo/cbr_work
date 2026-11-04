@@ -42,7 +42,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('key', nargs='?', choices=KEYS)
     args = parser.parse_args()
-    values = load_network()
+    try:
+        values = load_network()
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     if args.key:
         print(values[args.key])
     else:

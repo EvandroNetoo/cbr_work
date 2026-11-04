@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Render explicit endpoints. Fail closed rather than bind 0.0.0.0."""
-import ipaddress
 import json
 import os
 from pathlib import Path
@@ -11,28 +10,22 @@ from network_config import load_network
 
 
 def configuration(role, env=os.environ):
+    if role not in ('rasp', 'notebook'):
+        raise ValueError('Perfil deve ser rasp ou notebook')
     root = Path(__file__).resolve().parent.parent
     config = json.loads((root / 'config' / 'zenoh' / f'{role}.json5').read_text())
     network = load_network(env.get('CBR_NETWORK_CONFIG'))
+    addr = network['CBR_RASPBERRY_WIFI_IP']
     if role == 'rasp':
-        addr = ipaddress.IPv4Address(network['CBR_RASPBERRY_WIFI_IP'])
-        if addr.is_loopback or addr.is_unspecified or addr.is_multicast:
-            raise ValueError('CBR_RASPBERRY_WIFI_IP deve ser o IPv4 unicast de wlan0')
         interfaces = json.loads(subprocess.check_output(
             ['ip', '-j', '-4', 'addr', 'show', 'dev', 'wlan0'], text=True))
         addresses = [item['local'] for interface in interfaces
                      for item in interface.get('addr_info', [])]
-        if str(addr) not in addresses:
+        if addr not in addresses:
             raise ValueError('CBR_RASPBERRY_WIFI_IP não está atribuído a wlan0')
         config['listen']['endpoints'] = [f'tcp/{addr}:7447']
-    elif role == 'notebook':
-        # IPv4 literal avoids endpoint option injection and ambiguous DNS/routes.
-        addr = ipaddress.IPv4Address(network['CBR_RASPBERRY_WIFI_IP'])
-        if addr.is_unspecified or addr.is_multicast or addr in ipaddress.ip_network('10.50.0.0/30'):
-            raise ValueError('Use o IPv4 Wi-Fi do Raspberry')
-        config['connect']['endpoints'] = [f'tcp/{addr}:7447']
     else:
-        raise ValueError('Perfil deve ser rasp ou notebook')
+        config['connect']['endpoints'] = [f'tcp/{addr}:7447']
     return config
 
 

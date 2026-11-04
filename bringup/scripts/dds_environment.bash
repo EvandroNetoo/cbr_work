@@ -8,11 +8,13 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 fi
 
 _cbr_dds_environment() {
-    local role="${1:-}" profile script_dir
+    local role="${1:-}" profile script_dir profile_role
     case "$role" in
         banana|rasp|notebook|wsl)
             script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || return
-            profile="$script_dir/../config/cyclonedds_${role}.xml"
+            profile_role="$role"
+            [[ $role == wsl ]] && profile_role=notebook
+            profile="$script_dir/../config/cyclonedds_${profile_role}.xml"
             if [[ ! -r "$profile" ]]; then
                 echo "Perfil DDS não encontrado: $profile" >&2
                 return 1

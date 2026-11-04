@@ -13,7 +13,7 @@ setup(
     data_files=[
         ('share/ament_index/resource_index/packages',
          ['resource/' + package_name]),
-        ('share/' + package_name, ['package.xml', 'README.md', 'NETWORK_VALIDATION.md']),
+        ('share/' + package_name, ['package.xml', 'README.md']),
         (os.path.join('share', package_name, 'launch'),
          glob('launch/*.launch.py')),
         (os.path.join('share', package_name, 'config'),
@@ -21,7 +21,6 @@ setup(
         (os.path.join('share', package_name, 'scripts'),
          glob('scripts/*.bash') + glob('scripts/*.py')),
         (os.path.join('share', package_name, 'config', 'zenoh'), glob('config/zenoh/*.json5')),
-        (os.path.join('share', package_name, 'systemd'), glob('systemd/*')),
         (os.path.join('share', package_name, 'maps'),
          glob('maps/*.yaml') + glob('maps/*.pgm')),
     ],

@@ -89,3 +89,52 @@ def test_firewall_allows_local_ethernet_address_delivery_on_loopback(network, ro
     assert f'iifname "{wifi}" udp dport 9900-10039 drop' in result.stdout
     assert f'oifname "{wifi}" udp dport 9900-10039 drop' in result.stdout
     assert f'oifname "{wifi}" udp sport 9900-10039 drop' in result.stdout
+
+
+@pytest.mark.parametrize('ssh_status', [0, 1])
+def test_ip_update_only_copies_config_and_reloads_existing_raspberry_firewall(
+        tmp_path, ssh_status):
+    """Intercept SSH/rsync: an IP edit must never rebuild or provision a robot."""
+    import os
+    import subprocess
+
+    fake_bin = tmp_path / 'bin'
+    fake_bin.mkdir()
+    calls_path = tmp_path / 'calls.jsonl'
+    fake_tool = '''#!/usr/bin/python3
+import json, os, pathlib, sys
+record = {'tool': pathlib.Path(sys.argv[0]).name, 'args': sys.argv[1:]}
+if record['tool'] == 'rsync' and sys.argv[-2].endswith('isolation.nft'):
+    record['rules'] = pathlib.Path(sys.argv[-2]).read_text()
+with open(os.environ['CBR_TEST_CALLS'], 'a') as stream:
+    stream.write(json.dumps(record) + '\\n')
+if record['tool'] == 'ssh':
+    sys.exit(int(os.environ['CBR_TEST_SSH_STATUS']))
+'''
+    for name in ('ssh', 'rsync'):
+        tool = fake_bin / name
+        tool.write_text(fake_tool)
+        tool.chmod(0o755)
+    env = dict(os.environ, PATH=str(fake_bin) + ':/usr/bin:/bin',
+               CBR_TEST_CALLS=str(calls_path), CBR_TEST_SSH_STATUS=str(ssh_status))
+    for key in ('CBR_NETWORK_CONFIG', 'CBR_BANANA_SSH', 'CBR_RASPBERRY_SSH'):
+        env.pop(key, None)
+    repo = SCRIPTS.parents[1]
+    result = subprocess.run(['bash', str(repo / 'configure_robot_network.bash')],
+                            env=env, capture_output=True, text=True)
+    assert result.returncode == ssh_status, result.stderr
+    calls = [json.loads(line) for line in calls_path.read_text().splitlines()]
+    assert [call['tool'] for call in calls] == ['rsync', 'rsync', 'rsync', 'ssh']
+    network = load_network(repo / 'bringup/config/robot_network.env')
+    assert calls[0]['args'][-1].startswith(network['CBR_BANANA_USER'] + '@')
+    assert calls[1]['args'][-1].startswith(network['CBR_RASPBERRY_USER'] + '@')
+    assert calls[2]['rules'].startswith('add table inet cbr_isolation\nflush table inet cbr_isolation\n')
+    assert 'oifname != { "eth0", "lo" }' in calls[2]['rules']
+    remote = calls[3]['args'][-1]
+    assert 'nft --check' in remote
+    assert 'systemctl reload cbr-firewall.service' in remote
+    assert 'systemctl --user try-restart cbr-zenoh.service' in remote
+    assert all(command not in remote for command in (
+        'colcon', 'enable-linger', 'daemon-reload', 'cbr-banana.service', 'cbr-rasp.service'))
+    if ssh_status:
+        assert 'não concluída' in result.stderr
