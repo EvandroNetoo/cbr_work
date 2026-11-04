@@ -179,8 +179,8 @@ service_areas:
     x_m: 2.55
     y_m: 4.51
     yaw_rad: -1.570
-    height_cm: 11.0
-    type: WS
+    height_cm: 0.0
+    type: ST
     async_motion:
       table_mode: always
 

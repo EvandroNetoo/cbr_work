@@ -178,7 +178,11 @@ IDs de visitas e tarefas são gerados automaticamente; não é necessário infor
 continuam aceitos e precisam ser únicos. `plan_id` continua obrigatório para
 selecionar a missão pela action ROS. `tasks: []` é
 permitido para visitas de navegação. `initial_location` tem padrão `start` e
-informa a localização física inicial; cada visita ainda executa sua navegação.
+informa a localização física inicial. Se a primeira visita tiver esse mesmo
+alvo e ele for uma área de serviço, o executor pula o Nav2 e inicia pelo
+alinhamento com a bancada, seguido das tarefas. O robô deve estar fisicamente
+nessa área, orientado para a bancada. As visitas seguintes e as tentativas de
+recuperação continuam navegando normalmente.
 `finish` tem padrão `false`; quando verdadeiro, navega ao ponto `finish` após
 concluir as visitas. A arena permanece em `schema_version: 1`.
 

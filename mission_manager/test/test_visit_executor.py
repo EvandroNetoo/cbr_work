@@ -719,3 +719,64 @@ def test_explicit_pp_deliveries_stop_search_when_references_are_seen():
         ('pp_place', 1), ('pp_place', 2)]
     assert len(manager._retrieve_client.goals) == 2
     assert manager._world_state.snapshot() == (True, EMPTY, {'left': EMPTY, 'right': EMPTY})
+
+
+@pytest.mark.parametrize('initial_location', ['WS_1', 'start'])
+def test_first_visit_at_initial_area_aligns_without_nav2(initial_location):
+    plan = Plan('initial_manipulation', (
+        Visit('collect', 'WS_1', (Step('pick1', 'pick', tag_id=1),)),
+        Visit('deliver', 'WS_2', (Step('place1', 'place_on_table', tag_id=1),)),
+    ), initial_location=initial_location)
+    manager, navs, events, _ = simulated_manager(plan)
+    manager._current_location = initial_location
+    manager._current_wall_distance_mm = None
+    manager._activate_service_area_vision = lambda: events.append(('vision', 'WS_1'))
+    manager._run_area_motion = lambda prepare, movement, **_kw: (prepare(), movement())[1]
+
+    def align(distance, tolerance, timeout, description):
+        events.append(('align', 'WS_1'))
+        return SimpleNamespace(final_average_distance_mm=float(distance))
+
+    manager._control_wall = align
+    feedback = []
+    manager._run_plan(SimpleNamespace(publish_feedback=feedback.append), plan)
+    if initial_location == 'WS_1':
+        assert navs == ['WS_2']
+        assert feedback[0].operation == 'align'
+        assert events.index(('align', 'WS_1')) < events.index(('observe', 'WS_1'))
+        assert events.index(('observe', 'WS_1')) < events.index(('pick', 1))
+    else:
+        assert navs == ['WS_1', 'WS_2']
+        assert feedback[0].operation == 'navigate'
+        assert ('align', 'WS_1') not in events
+    assert manager._mission_failures == []
+    assert manager._completed_steps == plan.total_steps
+
+
+@pytest.mark.parametrize('finish', [False, True])
+def test_initial_alignment_failure_blocks_manipulation_and_recovery_uses_navigation(finish):
+    plan = Plan('initial_alignment_failure', (
+        Visit('work', 'WS_1', (Step('pick1', 'pick', tag_id=1),
+                               Step('place1', 'place_on_table', tag_id=1))),
+    ), initial_location='WS_1', finish=finish)
+    manager, navs, events, _ = simulated_manager(plan)
+    manager._current_location = 'WS_1'
+    manager._activate_service_area_vision = lambda: None
+    manager._run_area_motion = lambda prepare, movement, **_kw: movement()
+
+    def fail_alignment(*_args):
+        raise StepFailed('alinhamento indisponível')
+
+    manager._control_wall = fail_alignment
+    feedback = []
+    manager._run_plan(SimpleNamespace(publish_feedback=feedback.append), plan)
+    assert feedback[0].operation == 'align'
+    if finish:
+        first_pick = next(i for i, item in enumerate(feedback) if item.operation == 'pick')
+        assert any(item.operation == 'navigate' for item in feedback[1:first_pick])
+        assert navs == ['WS_1', 'finish']
+        assert ('pick', 1) in events
+    else:
+        assert navs == []
+        assert ('pick', 1) not in events
+        assert manager._mission_failures

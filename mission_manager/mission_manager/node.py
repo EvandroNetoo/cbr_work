@@ -1962,7 +1962,12 @@ class MissionManager(PrecisionRuntime, Node):
                 self._navigation_timeout(),
                 self._navigation_failure,
             )
-        # Nav2 arrival is a physical fact even if camera activation/alignment fails.
+        self._arrive_at_target(target)
+
+    def _arrive_at_target(self, target: str) -> None:
+        """Prepare perception and alignment at a reached or declared initial area."""
+        assert self._arena is not None
+        # Arrival is a physical fact even if camera activation/alignment fails.
         self._current_location = target
         self._current_wall_distance_mm = None
         self._current_lateral_position_mm = 0.0
@@ -3153,10 +3158,22 @@ class MissionManager(PrecisionRuntime, Node):
                                  or state.visit in retry_visits):
                 state = replace(state, visit=state.visit + 1)
                 continue
-            nav = Step(visit.visit_id, 'navigate', target=visit.target)
+            starts_here = (
+                not recovery
+                and state.visit == 0
+                and visit.target == plan.initial_location
+                and visit.target == self._current_location
+                and visit.target in self._arena.service_areas
+            )
+            nav = Step(visit.visit_id, 'align' if starts_here else 'navigate',
+                       target=visit.target)
+            description = (f'Alinhando em {visit.target} (local inicial)'
+                           if starts_here else f'Navegando para {visit.target}')
             self._report_scheduled_operation(goal_handle, plan, nav, visit.visit_id,
-                                             f'Navegando para {visit.target}')
-            error = self._retry_operation(lambda: self._execute_step(nav), nav.step_id)
+                                             description)
+            operation = (lambda: self._arrive_at_target(visit.target)) if starts_here else (
+                lambda: self._execute_step(nav))
+            error = self._retry_operation(operation, nav.step_id)
             if error is not None:
                 failed_visits.add(state.visit)
                 self._record_mission_failure(nav, error)

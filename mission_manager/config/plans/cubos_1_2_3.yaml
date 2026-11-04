@@ -1,21 +1,17 @@
-# Visita todas as áreas do tipo WS cadastradas em arena.yaml, sem tarefas.
-# Mantém o alinhamento de chegada e o recuo de saída padrão das visitas.
 schema_version: 2
 plan_id: cubos_1_2_3
-initial_location: start
-finish: true
+initial_location: WS_67
+finish: false
+
 visits:
+  - target: WS_67
+    tasks:
+      - {action: pick, tag_ids: [1, 2, 3]}
+      # - {action: place_in_container, possible_tag_ids: [1], tag_color: blue, container_color: blue}
+      # - {action: place_in_container, possible_tag_ids: [2], tag_color: red, container_color: red}
+      # - {action: stack, tag_ids: [3, 4], support_tag_id: 25}
+      # - {action: place_on_table, tag_ids: [5]}
+
   - target: WS_1
-    tasks: []
-  - target: WS_2
-    tasks: []
-  - target: WS_3
-    tasks: []
-  - target: WS_4
-    tasks: []
-  - target: WS_5
-    tasks: []
-  - target: ST
-    tasks: []
-  - target: PP
-    tasks: []
+    tasks:
+      - {action: place_on_table, tag_ids: [1, 2, 3]}
