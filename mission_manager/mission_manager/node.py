@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import replace
@@ -43,7 +44,7 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from std_srvs.srv import SetBool
+from std_srvs.srv import SetBool, Trigger
 from std_msgs.msg import Bool, String
 
 from .errors import ActionUncertain, ConfigurationError, DestinationUnavailable, MissionCanceled, RetrieveFailed, StateConflict, StepFailed, TaskNotFound, PrecisionSlotOccupied
@@ -187,6 +188,8 @@ class MissionManager(PrecisionRuntime, Node):
         self._busy = False
         self._mission_goal_handle = None
         self._status = 'idle'
+        self._last_goal_id = None
+        self._last_plan_id = None
         self._active_world_operation = ''
         self._live_operations = LiveOperations()
         self._current_step_index = 0
@@ -291,12 +294,32 @@ class MissionManager(PrecisionRuntime, Node):
             goal_callback=self._goal_callback,
             cancel_callback=self._cancel_callback,
             execute_callback=self._execute_callback,
+            result_timeout=3600,
             callback_group=self._callback_group,
         )
+        self._status_service = self.create_service(
+            Trigger, '/mission/get_status', self._get_status,
+            callback_group=self._callback_group)
         self._publish_world_state()
         self.get_logger().info(
             'Mission manager pronto; estado do mundo, arena e planos sob gestão.'
         )
+
+    def _get_status(self, request, response):
+        """Read-only snapshot; reconnecting clients never submit another goal."""
+        del request
+        with self._lock:
+            handle = self._mission_goal_handle
+            response.success = True
+            response.message = json.dumps({
+                'status': self._status,
+                'busy': self._busy,
+                'current_step_index': self._current_step_index,
+                'completed_steps': getattr(self, '_completed_steps', 0),
+                'goal_id': bytes(handle.goal_id.uuid).hex() if handle else self._last_goal_id,
+                'plan_id': self._last_plan_id,
+            })
+        return response
 
     def _publish_navigation_target(self, target: str) -> None:
         publisher = getattr(self, '_navigation_target_publisher', None)
@@ -3467,6 +3490,12 @@ class MissionManager(PrecisionRuntime, Node):
                 self.get_logger().error(message)
                 return self._result(goal_handle, ExecuteMission.Result.BUSY, 0, '', message)
             self._busy = True
+            self._status = 'starting'
+            self._current_step_index = 0
+            self._completed_steps = 0
+            self._last_plan_id = plan_id
+            goal_id = getattr(goal_handle, 'goal_id', None)
+            self._last_goal_id = bytes(goal_id.uuid).hex() if goal_id else None
             self._mission_goal_handle = goal_handle
             self._cancel_event.clear()
         started_at = time.monotonic()
@@ -3497,10 +3526,12 @@ class MissionManager(PrecisionRuntime, Node):
             code = (ExecuteMission.Result.CONFIGURATION_ERROR if isinstance(error, ConfigurationError)
                     else ExecuteMission.Result.CANCELED if isinstance(error, MissionCanceled)
                     else ExecuteMission.Result.STEP_FAILED)
+            self._status = 'canceled' if isinstance(error, MissionCanceled) else 'failed'
             message = f'Missão {plan_id!r} não iniciada: {error}'
             self.get_logger().error(message)
             return self._result(goal_handle, code, 0, '', message)
         except Exception as error:
+            self._status = 'failed'
             message = f'Falha interna ao iniciar missão {plan_id!r}: {error}'
             self.get_logger().error(message)
             return self._result(goal_handle, ExecuteMission.Result.INTERNAL_ERROR, 0, '', message)

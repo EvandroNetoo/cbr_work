@@ -2,6 +2,7 @@
 
 import os
 import platform
+from uuid import uuid4
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
@@ -27,11 +28,14 @@ def _rviz_environment():
 
 
 def generate_launch_description():
+    # Scope renaming to RViz's main node. A global __node remap also renames
+    # internal plugin nodes, colliding in Zenoh's ROS graph bookkeeping.
+    # A unique name additionally avoids stale same-name routes after restart.
     moveit_config = get_combined_moveit_config()
     xbox_config = PathJoinSubstitution([
         FindPackageShare('bringup'), 'config', 'controllers.yaml'])
     rviz = Node(
-        package='rviz2', executable='rviz2', name='workstation_rviz', output='screen',
+        package='rviz2', executable='rviz2', ros_arguments=['-r', f'rviz:__node:=workstation_rviz_{uuid4().hex}'], output='screen',
         condition=IfCondition(LaunchConfiguration('enable_rviz')),
         arguments=['-d', PathJoinSubstitution([
             FindPackageShare('bringup'), 'config', 'telemetry.rviz'])],

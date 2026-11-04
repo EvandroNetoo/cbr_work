@@ -81,7 +81,7 @@ def generate_launch_description():
         package='controller_manager', executable='spawner',
         arguments=[
             'base_controller', '-c', '/controller_manager',
-            '--controller-ros-args', '--remap ~/reference:=/cmd_vel',
+            '--controller-ros-args', '--remap ~/reference:=/cmd_vel_guarded',
             '--controller-ros-args', '--remap ~/odometry:=/wheel/odom',
         ], output='screen')
 
@@ -106,6 +106,9 @@ def generate_launch_description():
         return [vl53_distance] if event.returncode == 0 else shutdown(
             'Falha ao ativar base_controller.')
 
+    base_guard = Node(
+        package='bringup', executable='base_network_guard', output='screen')
+
     return LaunchDescription([
         DeclareLaunchArgument('port', default_value=CONFIG_DEFAULT),
         DeclareLaunchArgument('robot_id', default_value=CONFIG_DEFAULT),
@@ -116,6 +119,11 @@ def generate_launch_description():
             choices=['true', 'false']),
         DeclareLaunchArgument('base_command_heartbeat_hz', default_value='5.0'),
         DeclareLaunchArgument('calibration_file', default_value=CONFIG_DEFAULT),
+        base_guard,
+        RegisterEventHandler(OnProcessExit(
+            target_action=base_guard,
+            on_exit=lambda event, context: shutdown(
+                'Barreira de comandos da base encerrou.'))),
         arm_driver,
         base_driver,
         lidar,

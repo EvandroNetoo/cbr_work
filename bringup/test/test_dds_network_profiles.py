@@ -1,4 +1,4 @@
-"""Guard cable continuity while retaining direct notebook DDS access."""
+"""Guard strict Ethernet isolation of the critical DDS domain."""
 
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -14,19 +14,17 @@ NS = {'c': 'https://cdds.io/config'}
     ('banana', '10.50.0.1', '10.50.0.2', 'wlan1'),
     ('rasp', '10.50.0.2', '10.50.0.1', 'wlan0'),
 ])
-def test_cable_peers_and_optional_wifi_coexist(role, own, other, wifi):
+def test_only_cable_peers_and_interface_are_allowed(role, own, other, wifi):
     domain = ET.parse(CONFIG / f'cyclonedds_{role}.xml').find('c:Domain', NS)
     general = domain.find('c:General', NS)
     interfaces = general.findall('c:Interfaces/c:NetworkInterface', NS)
-    assert len(interfaces) == 2
+    assert len(interfaces) == 1
     assert interfaces[0].get('name') == 'eth0'
     assert interfaces[0].get('address') == own
     assert interfaces[0].get('presence_required', 'true') == 'true'
     assert general.findtext('c:DontRoute', namespaces=NS) == 'true'
-    assert interfaces[1].get('name') == wifi
-    assert interfaces[1].get('presence_required') == 'false'
-    assert int(interfaces[0].get('priority')) > int(interfaces[1].get('priority'))
-    assert general.findtext('c:AllowMulticast', namespaces=NS) == 'spdp'
+    assert general.findtext('c:AllowMulticast', namespaces=NS) == 'false'
+    assert general.findtext('c:MulticastRecvNetworkInterfaceAddresses', namespaces=NS) == 'none'
     # Stock 0.10.5 crashes in wras_cover_locatorset when redundancy is enabled.
     assert general.findtext('c:RedundantNetworking', namespaces=NS) == 'false'
     discovery = domain.find('c:Discovery', NS)

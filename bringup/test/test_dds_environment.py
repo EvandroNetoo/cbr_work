@@ -37,7 +37,7 @@ def test_selection_works_in_installed_layout_with_spaces(selector, role):
         printf '%s\\n' "$RMW_IMPLEMENTATION" "$ROS_DOMAIN_ID" \
             "$ROS_AUTOMATIC_DISCOVERY_RANGE" "$CYCLONEDDS_URI"
     ''', role)
-    assert lines[:3] == ['rmw_cyclonedds_cpp', '10', 'SUBNET']
+    assert lines[:3] == ['rmw_cyclonedds_cpp', '11' if role in ('notebook', 'wsl') else '10', 'SYSTEM_DEFAULT']
     assert lines[3].endswith(f'/config/cyclonedds_{role}.xml')
 
 

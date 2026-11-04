@@ -1,0 +1,21 @@
+[Unit]
+Description=CBR @ROLE@ (no automatic hardware restart)
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+Environment=CBR_WORKSPACE=@WORKSPACE@
+ExecStart=/bin/bash @RUNNER@ @ROLE@
+Restart=no
+KillSignal=SIGINT
+KillMode=control-group
+TimeoutStopSec=45
+StandardOutput=journal
+StandardError=journal
+LogRateLimitIntervalSec=30
+LogRateLimitBurst=200
+UMask=0077
+
+[Install]
+WantedBy=default.target

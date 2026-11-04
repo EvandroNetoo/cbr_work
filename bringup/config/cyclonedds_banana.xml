@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Cyclone DDS 0.10.5 / ROS 2 Jazzy. Ethernet between boards; optional Wi-Fi
-     for the notebook. Fixed Ethernet peers keep discovery independent of Wi-Fi. -->
+<!-- Cyclone DDS 0.10.5 / Jazzy: critical DDS is Ethernet-only. -->
 <CycloneDDS xmlns="https://cdds.io/config">
   <Domain Id="any">
     <General>
@@ -8,10 +7,9 @@
       <DontRoute>true</DontRoute>
       <Interfaces>
         <NetworkInterface name="eth0" address="10.50.0.1" priority="100"/>
-        <NetworkInterface name="wlan1" priority="10" presence_required="false"/>
       </Interfaces>
-      <AllowMulticast>spdp</AllowMulticast>
-      <MulticastRecvNetworkInterfaceAddresses>all</MulticastRecvNetworkInterfaceAddresses>
+      <AllowMulticast>false</AllowMulticast>
+      <MulticastRecvNetworkInterfaceAddresses>none</MulticastRecvNetworkInterfaceAddresses>
       <EnableMulticastLoopback>true</EnableMulticastLoopback>
       <!-- RedundantNetworking=true crashes in the stock Cyclone DDS 0.10.5. -->
       <RedundantNetworking>false</RedundantNetworking>
@@ -21,7 +19,7 @@
       <FragmentSize>1200 B</FragmentSize>
     </General>
     <Discovery>
-      <!-- Rediscover promptly after Wi-Fi reconnects with the same address. -->
+      <!-- Unicast discovery on the two fixed cable addresses only. -->
       <SPDPInterval>1 s</SPDPInterval>
       <ParticipantIndex>auto</ParticipantIndex>
       <MaxAutoParticipantIndex>64</MaxAutoParticipantIndex>

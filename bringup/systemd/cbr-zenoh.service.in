@@ -1,0 +1,21 @@
+[Unit]
+Description=CBR monitoring bridge (independent from autonomous launch)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=CBR_WORKSPACE=@WORKSPACE@
+ExecStart=/bin/bash @RUNNER@ bridge-rasp
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGINT
+KillMode=control-group
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+LogRateLimitIntervalSec=30
+LogRateLimitBurst=200
+UMask=0077
+
+[Install]
+WantedBy=default.target

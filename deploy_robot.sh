@@ -2,16 +2,13 @@
 
 set -euo pipefail
 
-# BANANA="banana@172.20.10.8"
-# BANANA="banana@10.70.170.44"
-BANANA="banana@192.168.1.216"
+DEPLOY_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+NETWORK_READER="$DEPLOY_DIR/bringup/scripts/network_config.py"
+# Only IP literals and validated Linux user names are read, without sourcing code.
+BANANA="${CBR_BANANA_SSH:-$(python3 "$NETWORK_READER" CBR_BANANA_USER)@$(python3 "$NETWORK_READER" CBR_BANANA_WIFI_IP)}"
+RASPBERRY="${CBR_RASPBERRY_SSH:-$(python3 "$NETWORK_READER" CBR_RASPBERRY_USER)@$(python3 "$NETWORK_READER" CBR_RASPBERRY_WIFI_IP)}"
 
-# RASPBERRY="rasp@172.20.10.13"
-# RASPBERRY="rasp@10.70.170.248"
-RASPBERRY="rasp@192.168.1.114"
-
-WORKSPACE="$HOME/ros2_ws"
-SOURCE_DIR="$WORKSPACE/src/cbr_work/"
+SOURCE_DIR="$DEPLOY_DIR/"
 
 sync_sources() {
   local host="$1"
@@ -25,6 +22,7 @@ sync_sources() {
     --exclude log \
     --exclude .git \
     --exclude tools/robot_test_dashboard/ \
+    --exclude .pytest_cache \
     --exclude __pycache__ \
     --exclude .pyc \
     --exclude .pyo \

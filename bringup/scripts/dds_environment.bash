@@ -32,10 +32,13 @@ _cbr_dds_environment() {
     # Normal launches show logs. Select own_log on the individual launch command
     # for Wi-Fi-off tests; clear the old persistent setting when sourcing again.
     unset OVERRIDE_LAUNCH_PROCESS_OUTPUT
-    export ROS_DOMAIN_ID=10
-    # Keep all machines discoverable. Peers are managed by the selected XML.
+    case "$role" in
+        notebook|wsl) export ROS_DOMAIN_ID=11 ;;
+        *) export ROS_DOMAIN_ID=10 ;;
+    esac
+    # XML owns discovery: Ethernet peers on boards, loopback on clients.
     unset ROS_LOCALHOST_ONLY ROS_STATIC_PEERS
-    export ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
+    export ROS_AUTOMATIC_DISCOVERY_RANGE=SYSTEM_DEFAULT
 }
 
 if _cbr_dds_environment "$@"; then

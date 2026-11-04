@@ -1,0 +1,89 @@
+{
+  "mode": "client",
+  "listen": {
+    "endpoints": []
+  },
+  "connect": {
+    "endpoints": []
+  },
+  "scouting": {
+    "multicast": {
+      "enabled": false
+    },
+    "gossip": {
+      "enabled": false
+    }
+  },
+  "plugins": {
+    "ros2dds": {
+      "nodename": "cbr_bridge_notebook",
+      "domain": 11,
+      "ros_automatic_discovery_range": "SYSTEM_DEFAULT",
+      "allow": {
+        "publishers": [
+          "/initialpose",
+          "/goal_pose",
+          "/clicked_point"
+        ],
+        "subscribers": [
+          "/tf",
+          "/tf_static",
+          "/scan_front",
+          "/map",
+          "/map_updates",
+          "/odom",
+          "/wheel/odom",
+          "/joint_states",
+          "/robot_description",
+          "/amcl_pose",
+          "/particle_cloud",
+          "/plan",
+          "/local_plan",
+          "/global_costmap/.*",
+          "/local_costmap/.*",
+          "/keepout_.*",
+          "/mission/(state|active|navigation_target)",
+          "/monitored_planning_scene",
+          "/display_planned_path",
+          "/planning_scene",
+          "/camera/(image_raw|image_rect|camera_info)",
+          "/collision_monitor_state",
+          "/apriltags/debug_image",
+          "/containers/debug_image",
+          "/table_surface/debug_image"
+        ],
+        "service_servers": [],
+        "service_clients": [
+          "/mission/get_status",
+          "/get_planning_scene",
+          "/query_planner_interface",
+          "/plan_kinematic_path",
+          "/compute_ik",
+          "/compute_fk",
+          "/check_state_validity",
+          "/get_cartesian_path",
+          "/get_planner_params",
+          "/.*/(get_state|get_available_states|get_available_transitions|describe_parameters|get_parameter_types|get_parameters|list_parameters)"
+        ],
+        "action_servers": [],
+        "action_clients": [
+          "/mission/execute",
+          "/navigate_to_pose",
+          "/move_action",
+          "/execute_trajectory"
+        ]
+      },
+      "reliable_routes_blocking": false,
+      "queries_timeout": {
+        "default": 10.0,
+        "transient_local_subscribers": 5.0,
+        "actions": {
+          "send_goal": 10.0,
+          "cancel_goal": 10.0,
+          "get_result": 3600.0
+        }
+      },
+      "transient_local_cache_multiplier": 10
+    }
+  }
+}
