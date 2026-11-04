@@ -190,16 +190,33 @@ def main():
             assert checks and successes / checks > .9, (successes, checks)
             print('PASS transform chain from three TF publishers through bridge')
 
-            unwanted = []
+            # These names were not in the former allowlist. Domains 211/212
+            # contain only fake peers: no command can reach physical hardware.
+            received_commands = []
             subscriptions.append(server.create_subscription(
-                TwistStamped, '/cmd_vel', unwanted.append, 1))
+                TwistStamped, '/cmd_vel', received_commands.append, 1))
             external_command = client.create_publisher(TwistStamped, '/cmd_vel', 1)
-            until = time.monotonic() + 2
-            while time.monotonic() < until:
-                external_command.publish(TwistStamped())
+            until = time.monotonic() + 10
+            while not received_commands and time.monotonic() < until:
+                message = TwistStamped()
+                message.twist.linear.x = .123
+                external_command.publish(message)
                 time.sleep(.05)
-            assert not unwanted, 'external cmd_vel leaked into internal domain'
-            print('PASS allowlist blocks external cmd_vel')
+            assert received_commands and received_commands[-1].twist.linear.x == .123
+            print('PASS unrestricted notebook publisher reaches simulated robot')
+            extra_service = server.create_service(Trigger, '/test/unlisted_service', status)
+            extra_caller = client.create_client(Trigger, '/test/unlisted_service')
+            assert extra_caller.wait_for_service(timeout_sec=10)
+            assert result(extra_caller.call_async(Trigger.Request())).success
+            extra_action = ActionServer(
+                server, ExecuteMission, '/test/unlisted_action', execute,
+                callback_group=ReentrantCallbackGroup())
+            extra_client = ActionClient(client, ExecuteMission, '/test/unlisted_action')
+            assert extra_client.wait_for_server(timeout_sec=10)
+            extra_goal = result(extra_client.send_goal_async(ExecuteMission.Goal(plan_id='normal')))
+            assert extra_goal.accepted
+            assert result(extra_goal.get_result_async()).result.code == 0
+            print('PASS service and action without explicit allowlist entries')
             completed.clear()
             goal = result(action_client.send_goal_async(ExecuteMission.Goal(plan_id='disconnect')))
             assert goal.accepted

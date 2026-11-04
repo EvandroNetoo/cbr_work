@@ -333,10 +333,12 @@ find ~/ros2_ws/build/bringup ~/ros2_ws/install/bringup -xtype l -delete
 ```
 
 A bridge escuta somente no IPv4 configurado de wlan0 e o firewall restringe
-TCP7447 ao notebook. Scouting e REST estão desabilitados. Allowlists direcionais
-expõem telemetria e as actions de missão/Nav2/MoveIt, preservando nomes e tipos.
-Comandos de torque, parâmetros de escrita e cmd_vel externo não estão liberados.
-O notebook continua capaz de comandar movimento pelas actions permitidas.
+TCP7447 ao notebook. Scouting e REST estão desabilitados. As bridges não usam
+filtros allow/deny: **todos os tópicos, serviços e actions são permitidos por
+padrão nas duas direções**, preservando nomes e tipos. Não é necessário cadastrar
+cada action nova. Isso inclui cmd_vel, controle de hardware e serviços de escrita
+de parâmetros. O acesso de rede continua restrito ao IP do notebook pelo firewall;
+o notebook tem controle completo das interfaces ROS expostas nos domínios.
 
 Não aplique limite de frequência em `/tf` ou `/tf_static`: TF reúne publicadores
 de partes independentes da cadeia. Imagens e odometria têm redução externa;
