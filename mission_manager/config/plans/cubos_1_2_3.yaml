@@ -1,17 +1,7 @@
 schema_version: 2
 plan_id: cubos_1_2_3
-initial_location: WS_67
-finish: false
+finish: true
 
 visits:
-  - target: WS_67
-    tasks:
-      - {action: pick, tag_ids: [1, 2, 3]}
-      # - {action: place_in_container, possible_tag_ids: [1], tag_color: blue, container_color: blue}
-      # - {action: place_in_container, possible_tag_ids: [2], tag_color: red, container_color: red}
-      # - {action: stack, tag_ids: [3, 4], support_tag_id: 25}
-      # - {action: place_on_table, tag_ids: [5]}
-
-  - target: WS_1
-    tasks:
-      - {action: place_on_table, tag_ids: [1, 2, 3]}
+  - target: WS_4
+  - target: WS_4

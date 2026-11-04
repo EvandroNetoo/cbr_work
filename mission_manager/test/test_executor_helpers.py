@@ -1418,6 +1418,84 @@ def test_navigation_failure_after_departure_restores_area_pose_and_retries():
     assert manager._current_location == 'start'
 
 
+@pytest.mark.parametrize('next_target', ['start', 'finish'])
+@pytest.mark.parametrize('departure_already_completed', [False, True])
+def test_navigation_retry_or_new_destination_does_not_repeat_departure(
+    next_target, departure_already_completed,
+):
+    manager = MissionManager.__new__(MissionManager)
+    manager._arena = _arena()
+    manager._current_location = 'WS_1'
+    manager._departure_completed_for = 'WS_1' if departure_already_completed else None
+    manager._current_lateral_position_mm = 0.0
+    manager._navigation_pose_recovery_radius_m = 0.5
+    manager._odometry_position_xy = (0.0, 0.0)
+    manager._navigate_client = object()
+    manager._navigation_timeout = lambda: 120.0
+    manager.get_clock = lambda: SimpleNamespace(
+        now=lambda: SimpleNamespace(to_msg=lambda: Time()))
+    manager.get_logger = lambda: SimpleNamespace(warning=lambda *_args: None)
+    events = []
+    manager._prepare_for_navigation = lambda: events.append('prepare')
+    manager._run_area_motion = lambda prepare, move, **_kwargs: (prepare(), move())[1]
+    manager._depart_service_area = lambda: events.append('depart')
+    manager._initial_pose_publisher = SimpleNamespace(
+        publish=lambda _: pytest.fail('Must not restore the old area pose in transit'))
+
+    def fail_in_transit(*_args):
+        events.append('navigate')
+        manager._odometry_position_xy = (2.4, 0.0)
+        raise StepFailed('sem caminho')
+
+    manager._call_action = fail_in_transit
+    with pytest.raises(StepFailed, match='sem caminho'):
+        manager._navigate('start')
+    assert manager._departure_completed_for == 'WS_1'
+
+    # Even another failure while stationary must use the original departure
+    # position when deciding whether localization can be restored.
+    with pytest.raises(StepFailed, match='sem caminho'):
+        manager._navigate(next_target)
+    manager._call_action = lambda *_args: events.append('navigate')
+    manager._navigate(next_target)
+
+    assert events.count('depart') == (0 if departure_already_completed else 1)
+    assert events.count('navigate') == 3
+    assert manager._current_location == next_target
+    assert manager._departure_completed_for is None
+    assert manager._last_departed_service_area is None
+
+    # Reaching a table starts a new visit, whose departure is required again.
+    manager._activate_service_area_vision = lambda: None
+    manager._prepare_for_pick_observation = lambda: None
+    manager._control_wall = lambda *_args: SimpleNamespace(final_average_distance_mm=200.0)
+    manager._arrive_at_target('WS_1')
+    manager._navigate('finish')
+    assert events.count('depart') == (1 if departure_already_completed else 2)
+
+
+def test_failed_departure_is_not_recorded_as_completed():
+    manager = MissionManager.__new__(MissionManager)
+    manager._arena = _arena()
+    manager._current_location = 'WS_1'
+    manager._departure_completed_for = None
+    manager._prepare_for_navigation = lambda: None
+    manager._run_area_motion = lambda prepare, move, **_kwargs: (prepare(), move())[1]
+    departures = []
+
+    def depart():
+        departures.append('depart')
+        raise StepFailed('recuo falhou')
+
+    manager._depart_service_area = depart
+    manager._call_action = lambda *_args: pytest.fail('Navigation must wait for departure')
+    for _ in range(2):
+        with pytest.raises(StepFailed, match='recuo falhou'):
+            manager._navigate('start')
+        assert manager._departure_completed_for is None
+    assert departures == ['depart', 'depart']
+
+
 def test_navigation_failure_without_service_area_departure_is_not_retried():
     manager = MissionManager.__new__(MissionManager)
     manager._arena = _arena()

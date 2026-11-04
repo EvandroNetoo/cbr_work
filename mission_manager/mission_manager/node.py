@@ -1947,8 +1947,16 @@ class MissionManager(PrecisionRuntime, Node):
             else:
                 self._run_area_motion(
                     self._prepare_for_navigation, self._depart_service_area, boundary=True)
+            if (
+                getattr(self, '_last_departed_service_area', None) != self._current_location
+                or getattr(self, '_departure_completed_for', None) != self._current_location
+            ):
+                self._departure_odometry_position_xy = getattr(
+                    self, '_odometry_position_xy', None)
             self._last_departed_service_area = self._current_location
-            self._departure_completed_for = None
+            # Keep the confirmed departure across failed navigation attempts and
+            # destination changes. Only arrival makes another departure necessary.
+            self._departure_completed_for = self._current_location
             self._current_wall_distance_mm = None
             self._current_lateral_position_mm = 0.0
         else:
@@ -1976,7 +1984,7 @@ class MissionManager(PrecisionRuntime, Node):
             if recovery_area is None:
                 raise
             recovery_distance = self._navigation_recovery_distance(
-                navigation_start_position)
+                getattr(self, '_departure_odometry_position_xy', navigation_start_position))
             recovery_radius = self._navigation_pose_recovery_radius_m
             if recovery_distance is None:
                 self.get_logger().warning(
@@ -2016,6 +2024,8 @@ class MissionManager(PrecisionRuntime, Node):
         assert self._arena is not None
         # Arrival is a physical fact even if camera activation/alignment fails.
         self._current_location = target
+        self._departure_completed_for = None
+        self._last_departed_service_area = None
         self._current_wall_distance_mm = None
         self._current_lateral_position_mm = 0.0
         self._last_follow_wall_result = None
