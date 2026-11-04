@@ -69,6 +69,27 @@ def test_uncertain_inventory_overrides_running_expression():
     assert expression_for_mission('', False) == 'triste'
 
 
+def test_recovery_face_overrides_updates_until_both_loops_finish(ros_context):
+    from std_msgs.msg import String
+    face = FakeFace()
+    node = MissionFaceNode(face_factory=lambda **kwargs: face, context=ros_context)
+    try:
+        node._on_mission_state(state('pick'))
+        node._on_recovery(String(data='MoveIt -27'))
+        node._animate()
+        assert face.frames[-1] == 'morto'
+        node._on_mission_recovery(String(data='unexpected error'))
+        node._on_recovery(String(data=''))
+        node._on_mission_state(state('store'))
+        node._animate()
+        assert face.frames[-1] == 'morto'
+        node._on_mission_recovery(String(data=''))
+        node._animate()
+        assert face.frames[-1] == 'store'
+    finally:
+        node.destroy_node()
+
+
 def test_invalid_face_name_identifies_yaml_parameter():
     with pytest.raises(ValueError, match=r'expressions.operations.navigate.*felizz.*correndo'):
         validate_expression('expressions.operations.navigate', 'felizz')

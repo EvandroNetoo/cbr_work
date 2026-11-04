@@ -34,6 +34,7 @@ class _Rosto:
     largura: float = 10.0
     altura: float = 5.0
     lingua: float = 0.0
+    olhos_x: float = 0.0
     suor: float = 0.0
     suor_x: float = 113.0
     brilhos: float = 0.0
@@ -99,6 +100,8 @@ def _interpolar(a, b, peso):
 
 class ExpressoesFaciais:
     _POSES = {
+        'morto': _Rosto(olhos_x=1, lingua=1, boca='linha', largura=12, altura=0,
+                        sobrancelhas=(_RETO, _RETO)),
         'navigate': _Rosto(olhos=(0.95, 0.95), palpebras=(0.08, 0.08),
                             sobrancelhas=(_ATENTO_E, _ATENTO_D),
                             boca='sorriso', largura=8, altura=2),
@@ -501,9 +504,15 @@ class ExpressoesFaciais:
             x = centro + rosto.deslocamento
             y = 31 + rosto.vertical + balanco + rosto.desnivel[i]
             aperto = rosto.apertos[i] * (1 if i == 0 else -1)
-            self._olho(draw, x, y, rosto.olhos[i], rosto.arcos[i], aperto,
-                       rosto.palpebras[i], rosto.olhar, piscar,
-                       cilios=rosto.olhos[1 - i] > 0.5)
+            if rosto.olhos_x > 0.5:
+                x += 1.5 * math.sin(tempo * 1.7)
+                y += 1.2 * math.cos(tempo * 1.7)
+                self._traco(draw, [(x - 9, y - 9), (x + 9, y + 9)], 4)
+                self._traco(draw, [(x - 9, y + 9), (x + 9, y - 9)], 4)
+            else:
+                self._olho(draw, x, y, rosto.olhos[i], rosto.arcos[i], aperto,
+                           rosto.palpebras[i], rosto.olhar, piscar,
+                           cilios=rosto.olhos[1 - i] > 0.5)
             topo_sobrancelha = min(b for _, b in rosto.sobrancelhas[i])
             sobrancelha_y = max(2 - topo_sobrancelha, 9 + rosto.vertical) + balanco + respirar
             pontos = [(x + a, sobrancelha_y + b + rosto.desnivel[i] * 0.4)

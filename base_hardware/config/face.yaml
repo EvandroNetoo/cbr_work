@@ -10,7 +10,7 @@ mission_face_node:
     retry_interval_sec: 5.0
 
     # Edite os rostos abaixo e reinicie o launch da base para aplicar.
-    # Rostos: nomes das 12 operações originais, piscar, piscadinha e comemorar.
+    # Rostos: operações, piscar, piscadinha, comemorar e morto (recuperação).
     # Todos animados. Nomes antigos (neutro, feliz, bravo etc.) são aceitos.
     expressions:
       idle: neutro               # Aguardando missão ou missão encerrada.

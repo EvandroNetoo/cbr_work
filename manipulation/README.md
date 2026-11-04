@@ -425,3 +425,25 @@ fallback ao fornecer `has_previous_placed_pose` e `previous_placed_pose`.
 Após atualizar `StackObject.action`, recompile `interfaces`, `manipulation` e
 `mission_manager` em todos os computadores que utilizam essa action e reinicie
 os nós com o ambiente atualizado.
+
+### Recuperação de movimentos
+
+Falhas retornadas pelo MoveIt, inclusive `GOAL_STATE_INVALID (-27)` e códigos
+desconhecidos, repetem o movimento atual a cada segundo até concluir ou receber
+cancelamento. O alvo é replanejado a partir do estado atual; etapas anteriores
+da coleta ou depósito não são reiniciadas. Depois de fechar a garra, uma falha
+no retorno repete somente o retorno, mantendo a garra fechada. O tratamento
+existente de reposicionamento da base para a falha genérica `99999` antes de
+agarrar o objeto continua disponível.
+
+Durante a recuperação, `/manipulation/motion_recovery` publica a descrição do
+erro (`std_msgs/String`, transient local); uma string vazia indica o término.
+O timeout de espera da missão fica suspenso e o OLED mostra `morto`, com olhos
+em X e língua para fora. O cancelamento permanece disponível. A indisponibilidade
+do servidor MoveIt também aguarda recuperação nesse modo.
+
+Erros inesperados nas operações da missão são repetidos enquanto o inventário
+físico permanecer conhecido, sinalizados em `/mission/recovery`. Transferências
+já confirmadas não são repetidas. Erros de domínio conservam seus tratamentos
+específicos. Uma resposta de movimento perdida é reconciliada antes de reenviar;
+ações com efeito físico incerto continuam bloqueadas para evitar duplicação.

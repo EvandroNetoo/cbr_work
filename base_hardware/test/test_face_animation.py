@@ -67,7 +67,7 @@ def test_every_expression_keeps_moving_until_replaced(face_environment):
         face._expressao = expression
         face._renderiza(0.45)
         portraits.add(display.image.tobytes())
-    assert len(portraits) == 14
+    assert len(portraits) == len(face._POSES) - 1  # finish e comemorar compartilham o rosto.
     assert face._POSES['finish'] == face._POSES['comemorar']
 
 

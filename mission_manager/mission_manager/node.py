@@ -300,10 +300,26 @@ class MissionManager(PrecisionRuntime, Node):
         self._status_service = self.create_service(
             Trigger, '/mission/get_status', self._get_status,
             callback_group=self._callback_group)
+        self._motion_recovering = threading.Event()
+        self._retry_unknown_errors = True
+        self._operation_recovery_publisher = self.create_publisher(
+            String, '/mission/recovery', state_qos)
+        self._operation_recovery_publisher.publish(String(data=''))
+        self._recovery_subscription = self.create_subscription(
+            String, '/manipulation/motion_recovery', self._on_motion_recovery,
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                       durability=DurabilityPolicy.TRANSIENT_LOCAL),
+            callback_group=self._callback_group)
         self._publish_world_state()
         self.get_logger().info(
             'Mission manager pronto; estado do mundo, arena e planos sob gestão.'
         )
+
+    def _on_motion_recovery(self, message):
+        if message.data:
+            self._motion_recovering.set()
+        else:
+            self._motion_recovering.clear()
 
     def _get_status(self, request, response):
         """Read-only snapshot; reconnecting clients never submit another goal."""
@@ -318,6 +334,7 @@ class MissionManager(PrecisionRuntime, Node):
                 'completed_steps': getattr(self, '_completed_steps', 0),
                 'goal_id': bytes(handle.goal_id.uuid).hex() if handle else self._last_goal_id,
                 'plan_id': self._last_plan_id,
+                'motion_recovering': getattr(self, '_motion_recovering', threading.Event()).is_set(),
             })
         return response
 
@@ -393,10 +410,17 @@ class MissionManager(PrecisionRuntime, Node):
         completed = threading.Event()
         future.add_done_callback(lambda _future: completed.set())
         deadline = time.monotonic() + timeout_s
+        last_tick = time.monotonic()
         while not future.done():
             if check_cancel:
                 self._check_canceled()
-            remaining = deadline - time.monotonic()
+            now = time.monotonic()
+            recovery = getattr(self, '_motion_recovering', None)
+            if check_cancel and recovery is not None and recovery.is_set():
+                # O retry pertence ao movimento filho; não cancelar após 120 s.
+                deadline += now - last_tick
+            last_tick = now
+            remaining = deadline - now
             if remaining <= 0.0:
                 raise TimeoutError('Operação ROS excedeu o tempo limite.')
             completed.wait(min(0.05, remaining))

@@ -212,6 +212,9 @@ class ManipulationServer(Node):
             vision_action=str(self.get_parameter('vision_action').value),
             joint_states_topic=str(self.get_parameter('joint_states_topic').value),
             monitorar_estados_continuamente=False,
+            recuperacao_por_reposicionamento=lambda: (
+                self._active_operation == 'pick'
+                and self._effect_location == ManipulationResult.LOCATION_SOURCE),
         )
         self.container_target_publisher = self.create_publisher(
             PoseStamped,
@@ -393,10 +396,18 @@ class ManipulationServer(Node):
         timeout = float(self.get_parameter('moveit_server_timeout_s').value)
         if not math.isfinite(timeout) or timeout <= 0.0:
             raise ConfigurationError('moveit_server_timeout_s deve ser positivo.')
-        if not self._motion.cliente_do_move_group.wait_for_server(timeout_sec=timeout):
-            raise ServerUnavailable(
-                f"Action '{self.get_parameter('move_group_action').value}' indisponível."
-            )
+        recovering = False
+        try:
+            while not self._motion.cliente_do_move_group.wait_for_server(timeout_sec=min(timeout, 1.0)):
+                self._motion._verificar_cancelamento()
+                recovering = True
+                message = f"Action '{self.get_parameter('move_group_action').value}' indisponível; aguardando recuperação."
+                self.get_logger().error(message)
+                self._motion._publicar_recuperacao(message)
+                self._motion._aguardar_retentativa()
+        finally:
+            if recovering:
+                self._motion._publicar_recuperacao('')
 
     @staticmethod
     def _parse_detector_names(operation: str, names: list[str]) -> int:

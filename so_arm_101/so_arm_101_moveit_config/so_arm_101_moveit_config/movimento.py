@@ -18,6 +18,8 @@ from moveit_msgs.action import MoveGroup
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
+from std_msgs.msg import String
+from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
 
 from .configuracao import (
     ACELERACAO_MAXIMA,
@@ -71,11 +73,18 @@ class ExecutorDoMoveIt:
         vision_action: str = "/vision/analyze_scene",
         joint_states_topic: str = "/joint_states",
         monitorar_estados_continuamente: bool = True,
+        recuperacao_por_reposicionamento: Callable[[], bool] | None = None,
     ) -> None:
         self._possui_no = no is None
         self.no = no or rclpy.create_node("pegar_e_colocar")
         self._cancelamento_solicitado = cancelamento_solicitado or (lambda: False)
+        self._recuperacao_por_reposicionamento = recuperacao_por_reposicionamento or (lambda: False)
         self._objetivo_ativo = None
+        self._recovery_publisher = self.no.create_publisher(
+            String, '/manipulation/motion_recovery',
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                       durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self._recovery_publisher.publish(String(data=''))
         self._trava_do_objetivo = threading.Lock()
         self._condicao_dos_estados = threading.Condition()
         self.cliente_do_move_group = ActionClient(
@@ -580,6 +589,71 @@ class ExecutorDoMoveIt:
         tentativas_de_planejamento: int = TENTATIVAS_DE_PLANEJAMENTO,
         tempo_de_planejamento: float = TEMPO_DE_PLANEJAMENTO,
     ) -> None:
+        """Repete o movimento atual, preservando as etapas físicas anteriores."""
+        tentativa = 0
+        recuperando = False
+        try:
+            while True:
+                self._verificar_cancelamento()
+                try:
+                    self._reconciliar_movimento_pendente()
+                    self._executar_objetivo_uma_vez(
+                        grupo, restricoes, velocidade, aceleracao,
+                        tentativas_de_planejamento, tempo_de_planejamento)
+                    return
+                except OperacaoCancelada:
+                    raise
+                except Exception as erro:
+                    # Este código já aciona o reposicionamento da base no pick.
+                    if (isinstance(erro, FalhaDoMoveIt)
+                            and erro.error_code == 99999 and not recuperando
+                            and getattr(self, '_recuperacao_por_reposicionamento', lambda: False)()):
+                        raise
+                    tentativa += 1
+                    recuperando = True
+                    mensagem = (f"Recuperando movimento '{grupo}', tentativa {tentativa}: "
+                                f'{erro}. Repetindo em 1 s; cancelamento disponível.')
+                    self.no.get_logger().error(mensagem)
+                    self._publicar_recuperacao(mensagem)
+                    self._aguardar_retentativa()
+        finally:
+            if recuperando:
+                self._publicar_recuperacao('')
+
+    def _publicar_recuperacao(self, mensagem: str) -> None:
+        publisher = getattr(self, '_recovery_publisher', None)
+        if publisher is not None:
+            publisher.publish(String(data=mensagem))
+
+    def _reconciliar_movimento_pendente(self) -> None:
+        """Nunca reenvia após erro de transporte sem encerrar o goal anterior."""
+        envio = getattr(self, '_envio_movimento_pendente', None)
+        if envio is None:
+            return
+        handle = self._aguardar_futuro(envio)
+        if handle is None:
+            raise RuntimeError('Aceitação do movimento anterior ainda não confirmada.')
+        if handle is not None and handle.accepted:
+            self._definir_objetivo_ativo(handle)
+            resultado = self._aguardar_futuro(handle.get_result_async())
+            if resultado is None:
+                raise RuntimeError('Movimento anterior ainda sem resultado confirmado.')
+        self._envio_movimento_pendente = None
+        self._definir_objetivo_ativo(None)
+
+    def _aguardar_retentativa(self) -> None:
+        prazo = time.monotonic() + 1.0
+        while time.monotonic() < prazo:
+            self._verificar_cancelamento()
+            if self._possui_no:
+                rclpy.spin_once(self.no, timeout_sec=0.05)
+            else:
+                threading.Event().wait(0.05)
+
+    def _executar_objetivo_uma_vez(
+        self, grupo, restricoes, velocidade, aceleracao,
+        tentativas_de_planejamento, tempo_de_planejamento,
+    ) -> None:
         inicio = time.monotonic()
         objetivo = MoveGroup.Goal()
         objetivo.request.group_name = grupo
@@ -598,15 +672,18 @@ class ExecutorDoMoveIt:
 
         self._verificar_cancelamento()
         futuro_do_envio = self.cliente_do_move_group.send_goal_async(objetivo)
+        self._envio_movimento_pendente = futuro_do_envio
         manipulador_do_objetivo = self._aguardar_futuro(futuro_do_envio)
         if manipulador_do_objetivo is None or not manipulador_do_objetivo.accepted:
-            raise RuntimeError(f"Objetivo rejeitado pelo MoveIt para o grupo '{grupo}'.")
+            if manipulador_do_objetivo is not None:
+                self._envio_movimento_pendente = None
+            raise FalhaDoMoveIt(f"Objetivo rejeitado pelo MoveIt para o grupo '{grupo}'.")
 
-        futuro_do_resultado = manipulador_do_objetivo.get_result_async()
         self._definir_objetivo_ativo(manipulador_do_objetivo)
-        try:
-            resultado_da_acao = self._aguardar_futuro(futuro_do_resultado)
-        finally:
+        futuro_do_resultado = manipulador_do_objetivo.get_result_async()
+        resultado_da_acao = self._aguardar_futuro(futuro_do_resultado)
+        if resultado_da_acao is not None:
+            self._envio_movimento_pendente = None
             self._definir_objetivo_ativo(None)
         codigo_do_erro = (
             getattr(resultado_da_acao.result, "error_code", None)

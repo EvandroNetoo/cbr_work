@@ -63,6 +63,8 @@ class MissionFaceNode(Node):
         self._face = None
         self._next_attempt = 0.0
         self._expression = self._special_expressions['idle']
+        self._recovering = False
+        self._mission_recovering = False
         self._state_seen = False
         self._navigating = False
         self._navigation_target = ''
@@ -83,6 +85,10 @@ class MissionFaceNode(Node):
         self._target_subscription = self.create_subscription(
             String, str(self.get_parameter('navigation_target_topic').value),
             self._on_navigation_target, qos)
+        self._recovery_subscription = self.create_subscription(
+            String, '/manipulation/motion_recovery', self._on_recovery, qos)
+        self._mission_recovery_subscription = self.create_subscription(
+            String, '/mission/recovery', self._on_mission_recovery, qos)
         # A tela segue animando mesmo sem novas mensagens ou com /clock parado.
         self._steady_clock = Clock(clock_type=ClockType.STEADY_TIME)
         self._animation_timer = self.create_timer(
@@ -127,6 +133,12 @@ class MissionFaceNode(Node):
             self._expression = expression
             self.get_logger().info(f'Expressão da base: {expression}')
 
+    def _on_recovery(self, message):
+        self._recovering = bool(message.data)
+
+    def _on_mission_recovery(self, message):
+        self._mission_recovering = bool(message.data)
+
     def _check_publisher(self):
         if self._target_subscription.get_publisher_count() == 0:
             self._navigation_target = ''
@@ -159,9 +171,11 @@ class MissionFaceNode(Node):
                 self._display_failed(error)
                 return
         try:
+            recovering = self._recovering or self._mission_recovering
             self._face.definir_destino_navegacao(
-                self._navigation_target if self._navigating and self._navigation_target else None)
-            self._face.atualizar(self._expression)
+                self._navigation_target if not recovering and self._navigating
+                and self._navigation_target else None)
+            self._face.atualizar('morto' if recovering else self._expression)
         except Exception as error:
             self._display_failed(error)
 

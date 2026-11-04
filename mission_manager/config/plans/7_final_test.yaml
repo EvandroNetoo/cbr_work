@@ -1,12 +1,12 @@
 # Objetos por área — estados declarados no arquivo de equipe do Commander.
-# SH_1: inicial=[11, 14]; final=[14, 4]
-# WS_1: inicial=[12, 2]; final=[]
-# PP: inicial=[]; final=[10, 13]
-# WS_2: inicial=[]; final=[8, 1, 15, 2]; contêineres iniciais=['BLUE', 'RED']; contêineres finais=['BLUE', 'RED']
-# WS_3: inicial=[10, 1]; final=[]
-# ST: inicial=[]; final=[11, 12]
-# WS_5: inicial=[13, 15]; final=[]
-# WS_4: inicial=[4, 8]; final=[]
+# SH_1: inicial=[2, 6]; final=[9, 3]
+# WS_1: inicial=[13, 5]; final=[]
+# PP: inicial=[]; final=[5, 6]
+# WS_2: inicial=[14]; final=[1, 12]; contêineres iniciais=['BLUE']; contêineres finais=['BLUE']
+# WS_3: inicial=[10, 12]; final=[]
+# ST: inicial=[]; final=[14, 10]
+# WS_5: inicial=[9]; final=[13, 2]; contêineres iniciais=['RED']; contêineres finais=['RED']
+# WS_4: inicial=[1, 3]; final=[]
 
 schema_version: 2
 plan_id: 7_final_test
@@ -15,36 +15,34 @@ finish: true
 visits:
   - target: WS_1
     tasks:
-      - {action: pick, tag_ids: [12, 2]}
-  - target: WS_2
-    tasks:
-      - {action: place_in_container, possible_tag_ids: [2], tag_color: blue, container_color: blue}
-      - {action: place_in_container, possible_tag_ids: [2], tag_color: red, container_color: red}
-  - target: WS_4
-    tasks:
-      - {action: pick, tag_ids: [8, 4]}
-  - target: SH_1
-    tasks:
-      - {action: place_on_shelf, tag_ids: [4, 14]}
-      - {action: pick, tag_ids: [14, 11]}
-  - target: ST
-    tasks:
-      - {action: stack, tag_ids: [11, 12], support_tag_id: 25}
-  - target: WS_5
-    tasks:
-      - {action: pick, tag_ids: [13, 15]}
-  - target: WS_2
-    tasks:
-      - {action: place_in_container, possible_tag_ids: [15, 8], tag_color: blue, container_color: blue}
-      - {action: place_in_container, possible_tag_ids: [15, 8], tag_color: red, container_color: red}
-  - target: WS_3
-    tasks:
-      - {action: pick, tag_ids: [10, 1]}
-  - target: WS_2
-    tasks:
-      - {action: place_in_container, possible_tag_ids: [1], tag_color: blue, container_color: blue}
-      - {action: place_in_container, possible_tag_ids: [1], tag_color: red, container_color: red}
+      - {action: pick, tag_ids: [5, 13]}
   - target: PP
     tasks:
-      - {action: place_on_precision_table, tag_ids: [10], reference_tag_id: 1}
-      - {action: place_on_precision_table, tag_ids: [13], reference_tag_id: 7}
+      - {action: place_on_precision_table, tag_ids: [5], reference_tag_id: 5}
+  - target: SH_1
+    tasks:
+      - {action: pick, tag_ids: [2]}
+  - target: WS_5
+    tasks:
+      - {action: place_in_container, tag_ids: [2, 13], container_color: red}
+      - {action: pick, tag_ids: [9]}
+  - target: WS_4
+    tasks:
+      - {action: pick, tag_ids: [1, 3]}
+  - target: SH_1
+    tasks:
+      - {action: place_on_shelf, tag_ids: [3, 9]}
+      - {action: pick, tag_ids: [6]}
+  - target: PP
+    tasks:
+      - {action: place_on_precision_table, tag_ids: [6], reference_tag_id: 6}
+  - target: WS_3
+    tasks:
+      - {action: pick, tag_ids: [10, 12]}
+  - target: WS_2
+    tasks:
+      - {action: place_in_container, tag_ids: [12, 1], container_color: blue}
+      - {action: pick, tag_ids: [14]}
+  - target: ST
+    tasks:
+      - {action: stack, tag_ids: [10, 14], support_tag_id: 25}
