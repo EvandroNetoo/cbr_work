@@ -36,6 +36,11 @@ departure_defaults:
   max_alignment_error_mm: 0
   alignment_recovery_distance_mm: 0
   minimum_lateral_clearance_mm: 10
+  # Após o recuo ao centro: se algum lado estiver abaixo deste limite,
+  # desloca uma vez para o lado oposto. Qualquer valor 0 desativa a regra.
+  # Folgas medidas pelo LiDAR desde o footprint; percurso em milímetros.
+  lateral_retreat_threshold_mm: 150
+  lateral_retreat_distance_mm: 150
 
 # Se uma coleta estiver fora do alcance, centraliza novamente a AprilTag no
 # referencial do braço e repete a detecção. O eixo x corrige o percurso ao

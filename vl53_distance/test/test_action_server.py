@@ -201,6 +201,67 @@ def test_scan_callback_applies_configured_longitudinal_band(
     assert math.isfinite(server._lateral_scan_updated)
 
 
+@pytest.mark.parametrize('outcome', ['succeed', 'abort', 'canceled', 'exception'])
+def test_completion_waits_for_cleanup_and_allows_immediate_next_goal(monkeypatch, outcome):
+    sample = DistanceSample(406, 348, 300, 300)
+    server = _bare_server(SequencePair([sample, sample]))
+    server._follow_wall_controller = FakeFollowWallController(inside=True)
+    server._odometry_snapshot = lambda _now=None: (OdometryPose(0, 0, 0), True)
+    monkeypatch.setattr(action_module.rclpy, 'ok', lambda: True)
+    goal = FakeFollowWallGoal(cancel=outcome == 'canceled')
+    if outcome == 'abort':
+        goal.request.timeout.sec = 0
+    if outcome == 'exception':
+        def broken_odometry(_now=None):
+            raise RuntimeError('odometry failed')
+        server._odometry_snapshot = broken_odometry
+
+    cleanup_started = threading.Event()
+    allow_cleanup = threading.Event()
+    cleanup_done = threading.Event()
+    notifications = []
+    deactivate = server._deactivate_goal_resources
+
+    def delayed_cleanup():
+        cleanup_started.set()
+        if not allow_cleanup.wait(timeout=2):
+            raise RuntimeError('test did not release cleanup')
+        deactivate()
+        cleanup_done.set()
+
+    next_worker = object()
+
+    def completed(result):
+        notifications.append((cleanup_done.is_set(), server._desired_valid,
+                              server._worker_thread,
+                              server._reserve_goal('controle VL53')))
+        server._worker_thread = next_worker
+        goal.is_active = False
+        goal.terminal = outcome
+
+    terminal = 'abort' if outcome == 'exception' else outcome
+    setattr(goal, terminal, completed)
+    server._deactivate_goal_resources = delayed_cleanup
+    assert server._reserve_goal('controle VL53') == GoalResponse.ACCEPT
+    worker = threading.Thread(target=server._execute_follow_wall_goal, args=(goal,))
+    server._worker_thread = worker
+    worker.start()
+    try:
+        assert cleanup_started.wait(timeout=2)
+        assert goal.terminal is None
+        assert server._reserve_goal('controle VL53') == GoalResponse.REJECT
+    finally:
+        allow_cleanup.set()
+        worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert notifications == [(True, False, None, GoalResponse.ACCEPT)]
+    assert goal.terminal == outcome
+    # Completion of the old worker must not release the new reservation.
+    assert server._state == 'accepted'
+    assert server._worker_thread is next_worker
+
+
 def test_goal_resources_are_active_only_during_execution():
     server = _bare_server(None)
     pair = SimpleNamespace(

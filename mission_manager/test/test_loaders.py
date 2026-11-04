@@ -519,3 +519,28 @@ def test_async_motion_rejects_invalid_global_or_area_settings(tmp_path, block, l
         raw['async_motion_defaults'] = block
     with pytest.raises(ConfigurationError, match='async_motion'):
         load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+
+def test_departure_lateral_retreat_inheritance_and_legacy_defaults(tmp_path):
+    import yaml
+    legacy = load_arena(_write(tmp_path, 'legacy.yaml', VALID_ARENA))
+    assert legacy.departure_defaults.lateral_retreat_threshold_mm == 0
+    assert legacy.departure_defaults.lateral_retreat_distance_mm == 0
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['departure_defaults'].update(lateral_retreat_threshold_mm=100,
+                                     lateral_retreat_distance_mm=50)
+    raw['service_areas']['WS_1']['departure'] = {'lateral_retreat_distance_mm': 75}
+    arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+    assert arena.service_areas['WS_1'].departure.lateral_retreat_distance_mm == 75
+    assert arena.service_areas['WS_1'].departure.lateral_retreat_threshold_mm == 100
+    assert arena.service_areas['WS_3'].departure.lateral_retreat_distance_mm == 50
+
+
+@pytest.mark.parametrize('field', ['lateral_retreat_threshold_mm', 'lateral_retreat_distance_mm'])
+@pytest.mark.parametrize('value', [-1, True, 1.5, None, '50'])
+def test_departure_lateral_retreat_rejects_invalid_config(tmp_path, field, value):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['departure_defaults'][field] = value
+    with pytest.raises(ConfigurationError, match=field):
+        load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))

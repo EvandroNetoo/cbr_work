@@ -154,6 +154,7 @@ def _departure(
             'lateral_position_mm', 'max_alignment_error_mm',
             'alignment_recovery_distance_mm',
             'minimum_lateral_clearance_mm',
+            'lateral_retreat_threshold_mm', 'lateral_retreat_distance_mm',
         },
         context,
     )
@@ -223,6 +224,13 @@ def _departure(
         max_alignment_error_mm=max_alignment_error,
         alignment_recovery_distance_mm=alignment_recovery_distance,
         minimum_lateral_clearance_mm=minimum_lateral_clearance,
+        **{
+            name: _integer(
+                raw.get(name, getattr(defaults, name) if defaults is not None else 0),
+                f'{context}.{name}', nonnegative=True,
+            )
+            for name in ('lateral_retreat_threshold_mm', 'lateral_retreat_distance_mm')
+        },
     )
 
 

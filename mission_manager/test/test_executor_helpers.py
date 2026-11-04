@@ -3390,3 +3390,102 @@ def test_successful_search_does_not_skip_further_points():
     manager._last_search_protection_limit = ('WS_1', 200, 200, 1)
     manager._move_to_table_position(200, 100, 'volta para o outro lado')
     assert not manager._search_position_blocked(200, 250)
+
+
+@pytest.mark.parametrize('slot_overlap', [False, True])
+@pytest.mark.parametrize('side,travel', [('left', 50), ('right', -50), (None, 0)])
+def test_departure_checks_lidar_after_centering(side, travel, slot_overlap):
+    manager = MissionManager.__new__(MissionManager)
+    manager._arena = _arena()
+    area = manager._arena.service_areas['WS_1']
+    manager._arena.service_areas['WS_1'] = replace(
+        area, departure=replace(area.departure,
+                               lateral_retreat_threshold_mm=100,
+                               lateral_retreat_distance_mm=50))
+    manager._current_location = 'WS_1'
+    manager._service_area_vision_active = False
+    manager._current_lateral_position_mm = 150.0
+    manager._current_wall_distance_mm = 200.0
+    centered = FollowWall.Result()
+    centered.has_valid_reading = True
+    centered.has_fresh_lateral_scan = True
+    centered.final_average_distance_mm = 250.0
+    centered.traveled_distance_mm = -150.0
+    if side is not None:
+        setattr(centered, f'has_valid_{side}_lateral_clearance', True)
+        setattr(centered, f'final_{side}_lateral_clearance_mm', 80.0)
+    corrected = FollowWall.Result()
+    corrected.final_average_distance_mm = 250.0
+    corrected.traveled_distance_mm = float(travel)
+    results = iter((centered, corrected))
+    calls = []
+
+    def control(*args, **kwargs):
+        calls.append((args, kwargs))
+        return next(results)
+
+    manager._control_wall = control
+    manager._depart_service_area(slot_overlap=slot_overlap)
+
+    assert calls[0][1]['travel_distance_mm'] == -150
+    assert calls[0][1]['accept_safety_abort'] is False
+    assert len(calls) == (2 if travel else 1)
+    assert manager._current_lateral_position_mm == travel
+    if travel:
+        assert calls[1][0][0] == 250
+        assert calls[1][1]['travel_distance_mm'] == travel
+        assert calls[1][1]['accept_safety_abort'] is False
+    if slot_overlap:
+        assert manager._departure_completed_for == 'WS_1'
+
+
+@pytest.mark.parametrize('failure', ['stale', 'both_close', 'limit', 'invalid_front',
+                                      'invalid_side', 'action'])
+def test_departure_blocks_navigation_when_lateral_correction_is_unsafe(failure):
+    manager = MissionManager.__new__(MissionManager)
+    _attach_world_state(manager)
+    manager._arena = _arena()
+    area = manager._arena.service_areas['WS_1']
+    manager._arena.service_areas['WS_1'] = replace(
+        area, departure=replace(area.departure,
+                               lateral_retreat_threshold_mm=100,
+                               lateral_retreat_distance_mm=500 if failure == 'limit' else 50))
+    manager._current_location = 'WS_1'
+    manager._service_area_vision_active = False
+    manager._current_lateral_position_mm = 0.0
+    manager._current_wall_distance_mm = 200.0
+    manager._prepare_for_navigation = lambda: None
+    manager._call_action = lambda *_a, **_kw: pytest.fail('Nav2 iniciado sem folga verificada')
+    result = FollowWall.Result()
+    result.has_valid_reading = failure != 'invalid_front'
+    result.final_average_distance_mm = 250.0
+    result.has_fresh_lateral_scan = failure != 'stale'
+    result.has_valid_right_lateral_clearance = True
+    result.final_right_lateral_clearance_mm = float('nan') if failure == 'invalid_side' else 80.0
+    result.has_valid_left_lateral_clearance = failure == 'both_close'
+    result.final_left_lateral_clearance_mm = 80.0
+    calls = []
+
+    def control(*_args, **_kwargs):
+        calls.append(True)
+        if len(calls) > 1:
+            raise StepFailed('falha na correcao')
+        return result
+
+    manager._control_wall = control
+    with pytest.raises(StepFailed):
+        manager._navigate('start')
+    assert len(calls) == (2 if failure == 'action' else 1)
+
+
+@pytest.mark.parametrize('clearance', [100.0, 150.0])
+def test_departure_does_not_correct_at_or_above_threshold(clearance):
+    manager = MissionManager.__new__(MissionManager)
+    result = FollowWall.Result()
+    result.has_fresh_lateral_scan = True
+    result.has_valid_left_lateral_clearance = True
+    result.final_left_lateral_clearance_mm = clearance
+    manager._control_wall = lambda *_a, **_kw: pytest.fail('Correcao desnecessaria')
+    departure = replace(_arena().departure_defaults,
+                        lateral_retreat_threshold_mm=100, lateral_retreat_distance_mm=50)
+    manager._correct_departure_lateral_clearance(departure, result)

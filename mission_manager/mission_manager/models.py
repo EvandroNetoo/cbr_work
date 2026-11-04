@@ -36,6 +36,8 @@ class DepartureConfig:
     max_alignment_error_mm: int | None = None
     alignment_recovery_distance_mm: int | None = None
     minimum_lateral_clearance_mm: int | None = None
+    lateral_retreat_threshold_mm: int = 0
+    lateral_retreat_distance_mm: int = 0
 
 
 @dataclass(frozen=True)

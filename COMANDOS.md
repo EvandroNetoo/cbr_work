@@ -39,7 +39,7 @@ bash ~/ros2_ws/src/cbr_work/bringup/scripts/robot_session.bash rviz enable_xbox_
 Executar a missão; Ctrl+C desconecta o cliente sem cancelar a missão aceita.
 ```bash
 bash ~/ros2_ws/src/cbr_work/bringup/scripts/robot_session.bash mission 7_final_test
-ros2 action send_goal /mission/execute   interfaces/action/ExecuteMission   "{plan_id: 7_final_test, start_pose: "start"}"   --feedback
+ros2 action send_goal /mission/execute   interfaces/action/ExecuteMission   "{plan_id: 7_final_test, start_pose: start}"   --feedback
 ```
 
 Consultar o estado da missão.

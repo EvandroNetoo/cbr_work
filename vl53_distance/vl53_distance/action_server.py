@@ -691,6 +691,8 @@ class VL53DistanceAction(Node):
         )
 
     def _execute_follow_wall_goal(self, goal_handle):
+        terminal_state = 'abort'
+        result = None
         started = time.monotonic()
         last_iteration = started
         last_sample: DistanceSample | None = None
@@ -716,7 +718,7 @@ class VL53DistanceAction(Node):
                 result = self._follow_wall_result(
                     None, False, 0.0, 0.0,
                     'Goal cancelado antes de ativar os sensores.')
-                goal_handle.canceled(result)
+                terminal_state = 'canceled'
                 return result
 
             goal_handle.executing()
@@ -740,7 +742,7 @@ class VL53DistanceAction(Node):
                     result = self._follow_wall_result(
                         last_sample, False, traveled_mm, elapsed,
                         'Goal cancelado antes da odometria inicial.')
-                    goal_handle.canceled(result)
+                    terminal_state = 'canceled'
                     return result
                 current_odom, fresh = self._odometry_snapshot(now)
                 if fresh:
@@ -750,13 +752,13 @@ class VL53DistanceAction(Node):
                     result = self._follow_wall_result(
                         last_sample, False, traveled_mm, elapsed,
                         'Timeout aguardando a odometria inicial.')
-                    goal_handle.abort(result)
+                    terminal_state = 'abort'
                     return result
                 if elapsed >= self._odom_start_timeout:
                     result = self._follow_wall_result(
                         last_sample, False, traveled_mm, elapsed,
                         'Odometria inicial indisponível ou obsoleta.')
-                    goal_handle.abort(result)
+                    terminal_state = 'abort'
                     return result
                 self._publish_follow_wall_feedback(
                     goal_handle, last_sample, None, 0, elapsed,
@@ -777,14 +779,14 @@ class VL53DistanceAction(Node):
                     result = self._follow_wall_result(
                         last_sample, initial_odom is not None, traveled_mm,
                         elapsed, 'Goal cancelado.')
-                    goal_handle.canceled(result)
+                    terminal_state = 'canceled'
                     return result
                 if elapsed >= duration_seconds(goal_handle.request.timeout):
                     result = self._follow_wall_result(
                         last_sample, initial_odom is not None, traveled_mm,
                         elapsed,
                         'Timeout antes de concluir o seguimento da parede.')
-                    goal_handle.abort(result)
+                    terminal_state = 'abort'
                     return result
 
                 current_odom, odom_fresh = self._odometry_snapshot(now)
@@ -794,7 +796,7 @@ class VL53DistanceAction(Node):
                     result = self._follow_wall_result(
                         last_sample, initial_odom is not None, traveled_mm,
                         elapsed, 'Odometria ficou indisponível ou obsoleta.')
-                    goal_handle.abort(result)
+                    terminal_state = 'abort'
                     return result
                 assert initial_odom is not None
                 traveled_mm = rightward_displacement_mm(
@@ -823,7 +825,7 @@ class VL53DistanceAction(Node):
                             last_sample, True, traveled_mm,
                             time.monotonic() - started,
                             'Número máximo de falhas consecutivas atingido.')
-                        goal_handle.abort(result)
+                        terminal_state = 'abort'
                         return result
                 else:
                     last_sample = sample
@@ -869,7 +871,7 @@ class VL53DistanceAction(Node):
                                 f'Desalinhamento de {abs(alignment_error)} mm '
                                 f'excede o limite de '
                                 f'{max_alignment_error} mm.')
-                            goal_handle.abort(result)
+                            terminal_state = 'abort'
                             return result
 
                         travel_direction = (
@@ -963,7 +965,7 @@ class VL53DistanceAction(Node):
                             result = self._follow_wall_result(
                                 sample, True, traveled_mm, elapsed,
                                 lateral_safety_error)
-                            goal_handle.abort(result)
+                            terminal_state = 'abort'
                             return result
                     else:
                         lateral_blocked_since = None
@@ -980,7 +982,7 @@ class VL53DistanceAction(Node):
                                 sample, True, traveled_mm, elapsed,
                                 f'Recuperação concluída após retorno lateral '
                                 f'de {recovery_distance_mm} mm.')
-                            goal_handle.abort(result)
+                            terminal_state = 'abort'
                             return result
                         if settled_since is None:
                             settled_since = now
@@ -988,7 +990,7 @@ class VL53DistanceAction(Node):
                             result = self._follow_wall_result(
                                 sample, True, traveled_mm, elapsed,
                                 'Parede e percurso lateral alcançados.')
-                            goal_handle.succeed(result)
+                            terminal_state = 'succeed'
                             return result
                     elif not lateral_safety_handled:
                         settled_since = None
@@ -1009,8 +1011,7 @@ class VL53DistanceAction(Node):
             result = self._follow_wall_result(
                 last_sample, initial_odom is not None, traveled_mm,
                 time.monotonic() - started, 'Servidor encerrado durante o goal.')
-            if goal_handle.is_active:
-                goal_handle.abort(result)
+            terminal_state = 'abort'
             return result
         except Exception as error:
             self.get_logger().error(
@@ -1018,8 +1019,7 @@ class VL53DistanceAction(Node):
             result = self._follow_wall_result(
                 last_sample, initial_odom is not None, traveled_mm,
                 time.monotonic() - started, f'Falha inesperada: {error}')
-            if goal_handle.is_active:
-                goal_handle.abort(result)
+            terminal_state = 'abort'
             return result
         finally:
             self._invalidate_command(publish=True)
@@ -1031,6 +1031,11 @@ class VL53DistanceAction(Node):
             with self._lock:
                 self._state = 'idle'
                 self._worker_thread = None
+                # Publish completion only after cleanup. Keep the reservation
+                # and terminal notification atomic with respect to new goals;
+                # the previous worker must not touch shared state afterward.
+                if result is not None and goal_handle.is_active:
+                    getattr(goal_handle, terminal_state)(result)
 
     def _set_desired_command(
         self,

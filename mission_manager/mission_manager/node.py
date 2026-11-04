@@ -52,6 +52,7 @@ from .loaders import load_arena, load_plan, PLAN_ID_PATTERN, validate_plan
 from .models import (
     Arena,
     ContainerObservation,
+    DepartureConfig,
     DeliveryOutcome,
     PickupRecoveryConfig,
     Plan,
@@ -1878,6 +1879,9 @@ class MissionManager(PrecisionRuntime, Node):
     def _depart_service_area(self, *, slot_overlap: bool = False) -> None:
         self._deactivate_service_area_vision()
         departure = self._arena.service_areas[self._current_location].departure
+        lateral_retreat_enabled = (
+            departure.lateral_retreat_threshold_mm > 0
+            and departure.lateral_retreat_distance_mm > 0)
         result = self._control_wall(
             departure.distance_mm, departure.tolerance_mm, departure.timeout_s,
             f'recuo para sair de {self._current_location}',
@@ -1887,9 +1891,9 @@ class MissionManager(PrecisionRuntime, Node):
             alignment_recovery_distance_mm=(
                 0 if slot_overlap else departure.alignment_recovery_distance_mm),
             minimum_lateral_clearance_mm=departure.minimum_lateral_clearance_mm,
-            accept_safety_abort=True,
+            accept_safety_abort=not lateral_retreat_enabled,
         )
-        if slot_overlap:
+        if slot_overlap or lateral_retreat_enabled:
             self._update_table_position(result)
             reached = (
                 abs(self._current_wall_distance_mm - departure.distance_mm)
@@ -1897,7 +1901,63 @@ class MissionManager(PrecisionRuntime, Node):
                 and abs(self._current_lateral_position_mm - departure.lateral_position_mm)
                 <= departure.tolerance_mm
             )
-            self._departure_completed_for = self._current_location if reached else None
+            if lateral_retreat_enabled:
+                self._correct_departure_lateral_clearance(departure, result)
+            if slot_overlap:
+                # The lateral correction deliberately leaves the center. Keep
+                # the completed departure so navigation does not undo it.
+                self._departure_completed_for = self._current_location if reached else None
+
+    def _correct_departure_lateral_clearance(
+        self, departure: DepartureConfig, result: FollowWall.Result
+    ) -> None:
+        if not result.has_fresh_lateral_scan:
+            raise StepFailed(
+                'LiDAR lateral indisponivel apos recuo; saida da area bloqueada.')
+        close_sides = []
+        for side in ('left', 'right'):
+            if not getattr(result, f'has_valid_{side}_lateral_clearance'):
+                continue  # No obstacle detected on this side within LiDAR range.
+            clearance = float(getattr(result, f'final_{side}_lateral_clearance_mm'))
+            if not math.isfinite(clearance) or clearance < 0:
+                raise StepFailed('Folga lateral invalida apos recuo; saida bloqueada.')
+            if clearance < departure.lateral_retreat_threshold_mm:
+                close_sides.append(side)
+        if not close_sides:
+            return
+        if len(close_sides) == 2:
+            raise StepFailed(
+                'Folga lateral abaixo do limite nos dois lados apos recuo; '
+                'saida da area bloqueada.')
+        # FollowWall uses positive travel toward the right side.
+        travel = departure.lateral_retreat_distance_mm * (
+            -1 if close_sides[0] == 'right' else 1)
+        target = self._current_lateral_position_mm + travel
+        if self._clamp_lateral_position(target) != target:
+            raise StepFailed(
+                'Limite de posicao lateral impede a correcao apos recuo; '
+                'saida da area bloqueada.')
+        if (
+            not result.has_valid_reading
+            or not math.isfinite(self._current_wall_distance_mm)
+            or self._current_wall_distance_mm <= 0
+        ):
+            raise StepFailed(
+                'Distancia frontal invalida para correcao lateral apos recuo.')
+        config = self._arena.pickup_recovery
+        correction = self._control_wall(
+            round(self._current_wall_distance_mm),
+            config.wall_tolerance_mm,
+            departure.timeout_s,
+            f'correcao de folga lateral na saida de {self._current_location}',
+            travel_distance_mm=travel,
+            travel_tolerance_mm=config.travel_tolerance_mm,
+            max_alignment_error_mm=departure.max_alignment_error_mm,
+            alignment_recovery_distance_mm=departure.alignment_recovery_distance_mm,
+            minimum_lateral_clearance_mm=departure.minimum_lateral_clearance_mm,
+            accept_safety_abort=False,
+        )
+        self._update_table_position(correction)
 
     def _clear_precision_table_memory(self, area_id: str) -> None:
         """Discard the previous PP visit's observations and search decisions."""

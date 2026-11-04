@@ -377,6 +377,23 @@ O plano `example_shelf` demonstra coleta e depósito na `SH_1`. Os valores de
 substituídos pela calibração antes de executar no robô. O perfil `shelf` de
 `manipulation/config/profiles.yaml` já aponta para essa pose e está habilitado.
 
+## Folga lateral na saída da área
+
+Após o recuo para `departure.lateral_position_mm` (centro: `0`), o resultado
+do FollowWall fornece as folgas do LiDAR medidas desde o footprint.
+`departure_defaults.lateral_retreat_threshold_mm` define o limite que aciona
+a correção; `lateral_retreat_distance_mm` define o percurso para o lado
+oposto ao obstáculo. Os valores iniciais são 100 mm e 50 mm. Cada área pode
+sobrescrever esses campos em `departure`; qualquer um como `0` desativa a
+regra (também é o padrão para arquivos antigos que não incluem os campos).
+
+A correção executa um único FollowWall mantendo a distância frontal medida
+após o recuo, antes de liberar o Nav2. Não retorna ao centro depois disso.
+Sem obstáculos detectados, não há correção. Scan desatualizado, ambos os
+lados abaixo do limite, posição lateral fora dos limites ou falha na
+correção bloqueiam a saída. Com a regra ativa, uma parada de proteção
+durante o recuo também impede iniciar a navegação.
+
 ## Recuo lateral antes de acessar o slot
 
 Cada resultado do `FollowWall` inclui a folga lateral do LiDAR para os lados
