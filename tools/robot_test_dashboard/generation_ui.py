@@ -36,9 +36,10 @@ def generation_form(store, activate):
     with c:
         settings['decoys'] = text('decoys', 'Quantidade de decoys (opcional)', 'Vazio usa o padrão do Commander.')
     with st.expander('Caminhos e opções de planejamento'):
+        st.caption('Caminhos aceitam ~ para a pasta pessoal, por exemplo ~/ros2_ws.')
         settings['commander'] = text('commander', 'Pasta do Commander')
         settings['python'] = text('python', 'Python do Commander')
-        settings['metaarena'] = text('metaarena', 'Metaarena JSON (opcional)', 'Vazio usa a metaarena configurada no Commander.')
+        settings['metaarena'] = text('metaarena', 'Metaarena JSON (opcional)', 'Padrão: metaarena versionada em mission_manager/config/metaarena.json. Vazio usa a configuração pessoal do Commander.')
         settings['setup'] = text('setup', 'Setup ROS do workspace')
         settings['arena'] = text('arena', 'Arena YAML')
         settings['map'] = text('map', 'Mapa YAML', 'A máscara <nome_do_mapa>_keepout.yaml deve estar na mesma pasta.')

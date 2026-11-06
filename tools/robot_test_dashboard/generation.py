@@ -17,6 +17,17 @@ from domain import MISSIONS, TZ, import_scenario
 WORKSPACE = Path(__file__).resolve().parents[4]
 PLANS_DIRECTORY = WORKSPACE / 'src/cbr_work/mission_manager/config/plans'
 INSTALLED_PLANS_DIRECTORY = WORKSPACE / 'install/mission_manager/share/mission_manager/config/plans'
+
+
+def portable_path(path):
+    """Keep home paths independent of the local username, without resolving symlinks."""
+    path = Path(path)
+    try:
+        return str(Path('~') / path.relative_to(Path.home()))
+    except ValueError:
+        return str(path)
+
+
 MISSION_PLAN_IDS = {
     'BMT': '1_basic_manipulation_test',
     'BTT1': '2_basic_transportation_test_i',
@@ -28,15 +39,16 @@ MISSION_PLAN_IDS = {
 }
 DEFAULTS = {
     'mission': 'ATT2', 'seed': '42', 'decoys': '',
-    'commander': str(Path.home() / 'projects/atwork_commander'),
-    'python': sys.executable, 'metaarena': '',
-    'setup': str(WORKSPACE / 'install/setup.bash'),
-    'arena': str(WORKSPACE / 'src/cbr_work/mission_manager/config/arena.yaml'),
-    'map': str(WORKSPACE / 'src/cbr_work/bringup/maps/arena.yaml'),
-    'planner_params': str(WORKSPACE / 'src/cbr_work/mission_manager/config/mission_planner.yaml'),
+    'commander': portable_path(WORKSPACE / 'src/atwork_commander'),
+    'python': portable_path(sys.executable),
+    'metaarena': portable_path(WORKSPACE / 'src/cbr_work/mission_manager/config/metaarena.json'),
+    'setup': portable_path(WORKSPACE / 'install/setup.bash'),
+    'arena': portable_path(WORKSPACE / 'src/cbr_work/mission_manager/config/arena.yaml'),
+    'map': portable_path(WORKSPACE / 'src/cbr_work/bringup/maps/arena.yaml'),
+    'planner_params': portable_path(WORKSPACE / 'src/cbr_work/mission_manager/config/mission_planner.yaml'),
     'objective': 'visits_then_distance', 'cargo_slots': 'left right',
     'time_limit': '60', 'max_states': '500000',
-    'plans_directory': str(PLANS_DIRECTORY),
+    'plans_directory': portable_path(PLANS_DIRECTORY),
 }
 
 

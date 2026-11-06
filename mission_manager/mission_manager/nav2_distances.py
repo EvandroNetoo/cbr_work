@@ -247,7 +247,7 @@ class Nav2Distances:
 
     def _static_context(self):
         from nav_msgs.srv import GetMap
-        from rclpy.serialization import serialize_message
+        from rosidl_runtime_py.convert import message_to_ordereddict
         grids = {}
         for name in (self.map_server, self.keepout_server):
             grid = self._service(name.rstrip('/') + '/map', GetMap, GetMap.Request()).map
@@ -255,7 +255,11 @@ class Nav2Distances:
                 raise ConfigurationError(f'Mapa estático vazio ou em outro frame: {name}.')
             grid.header.stamp.sec = grid.header.stamp.nanosec = 0
             grid.info.map_load_time.sec = grid.info.map_load_time.nanosec = 0
-            grids[name] = hashlib.sha256(serialize_message(grid)).hexdigest()
+            grids[name] = {
+                'frame': grid.header.frame_id,
+                'info': message_to_ordereddict(grid.info),
+                'data': hashlib.sha256(grid.data).hexdigest(),
+            }
         parameters = {name: self._all_parameters(name) for name in (
             self.planner_server, self.costmap_node, self.filter_info_server)}
         costmap = parameters[self.costmap_node]
@@ -267,7 +271,9 @@ class Nav2Distances:
         if kinds != allowed or filter_kinds != {'nav2_costmap_2d::KeepoutFilter'}:
             raise ConfigurationError('Use o costmap separado de missão, somente com StaticLayer, '
                                      'InflationLayer e KeepoutFilter; camadas de lidar não são aceitas.')
-        configurations = {name: {key: serialize_message(value).hex() for key, value in values.items()}
+        # CDR padding bytes are not deterministic. Compare fields and cells,
+        # otherwise identical maps/parameters can invalidate every path.
+        configurations = {name: {key: message_to_ordereddict(value) for key, value in values.items()}
                           for name, values in parameters.items()}
         return digest({'maps': grids, 'parameters': configurations})
 

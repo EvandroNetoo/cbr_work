@@ -46,8 +46,6 @@ def parser():
     result.add_argument('--cache', type=Path, default=Path(os.environ.get('XDG_CACHE_HOME',
                         str(Path.home() / '.cache'))) / 'mission_manager/nav2_distances.json')
     result.add_argument('--cargo-slots', nargs='+', default=['left', 'right'])
-    result.add_argument('--pp-reference', action='append', default=[], metavar='TAG=REFERENCE',
-                        help='Sobrescreve a referência PP de um cubo (padrão: mesmo ID)')
     result.add_argument('--planner-id', default='', help='Plugin Nav2; vazio usa o único plugin disponível')
     result.add_argument('--path-action', default='/mission_planning/compute_path_to_pose')
     result.add_argument('--map-server', default='/mission_planning/map_server')
@@ -61,18 +59,6 @@ def parser():
     result.add_argument('--max-states', type=int, default=500000)
     result.add_argument('--force', action='store_true')
     return result
-
-
-def references(values):
-    output = {}
-    for value in values:
-        if not re.fullmatch(r'[0-9]+=[0-9]+', value):
-            raise ConfigurationError('--pp-reference deve ter formato TAG=REFERENCE.')
-        tag, reference = map(int, value.split('='))
-        if tag in output:
-            raise ConfigurationError(f'--pp-reference repetido para tag {tag}.')
-        output[tag] = reference
-    return output
 
 
 class _PlanDumper(yaml.SafeDumper):
@@ -94,9 +80,9 @@ def serialize_plan(document, *, source_task=None):
             initial = source_task['start_state'][area]
             final = source_task['finish_state'][area]
             line = f"{area}: inicial={initial['obj_ids']}; final={final['obj_ids']}"
-            if initial.get('cont_colors') or final.get('cont_colors'):
-                line += (f"; contêineres iniciais={initial.get('cont_colors', [])}"
-                         f"; contêineres finais={final.get('cont_colors', [])}")
+            for field in ('table', 'containers', 'levels', 'slots', 'stack'):
+                if field in initial or field in final:
+                    line += f"; {field}: inicial={initial.get(field)}; final={final.get(field)}"
             lines.append(line)
         header = '\n'.join('# ' + line for entry in lines for line in entry.splitlines()) + '\n\n'
     return header + yaml.dump(document, Dumper=_PlanDumper, sort_keys=False,
@@ -157,8 +143,9 @@ def main(argv=None):
             raise ConfigurationError('Timeouts, limites e cargo-slots inválidos.')
         arena = load_arena(args.arena)
         source_task = yaml.safe_load(args.task.read_text())
-        mission = import_commander(source_task, arena, references(args.pp_reference))
-        if mission.organization and len(args.cargo_slots) < 2:
+        mission = import_commander(source_task, arena)
+        if (mission.organization and mission.organization_start is None
+                and len(args.cargo_slots) < 2):
             raise ConfigurationError('AMT com ocupação descoberta exige pelo menos dois compartimentos.')
         # Keep Python's Ctrl+C exception active during the CPU-only optimizer too.
         rclpy.init(args=command_args, signal_handler_options=SignalHandlerOptions.NO)

@@ -221,3 +221,25 @@ def test_generation_button_waits_for_ready_server(tmp_path, monkeypatch):
     app.run()
     assert not next(e for e in app.button if e.label == 'Gerar cenário e plano').disabled
     assert not app.exception
+
+
+def test_defaults_use_new_commander_and_versioned_metaarena():
+    from generation import WORKSPACE
+    assert Path(DEFAULTS['commander']).expanduser() == WORKSPACE / 'src/atwork_commander'
+    assert Path(DEFAULTS['metaarena']).expanduser() == WORKSPACE / 'src/cbr_work/mission_manager/config/metaarena.json'
+
+
+def test_background_pipeline_expands_paths_in_another_home(tmp_path, monkeypatch):
+    settings = fake_settings(tmp_path)
+    # File validation still runs before invoking the fake external programs.
+    for key in ('arena', 'map', 'planner_params', 'metaarena'):
+        path = tmp_path / (key + '.yaml')
+        path.write_text('{}')
+        settings[key] = str(path)
+    for key in ('commander', 'setup', 'arena', 'map', 'planner_params', 'metaarena'):
+        settings[key] = str(Path('~') / Path(settings[key]).relative_to(tmp_path))
+    monkeypatch.setenv('HOME', str(tmp_path))
+    directory = start_generation(tmp_path / 'jobs', settings)
+    status = wait_job(directory)
+    assert status['state'] == 'done', status
+    assert (directory / status['plan']).read_text() == 'plan_id: plano\n'

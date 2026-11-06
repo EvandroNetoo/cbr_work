@@ -38,8 +38,21 @@ e PyArrow foram fixadas para funcionar com o NumPy 1.x do workspace ROS.
 Em **Novo teste → Gerar por seed**, selecione a prova e informe a seed. Em
 **Caminhos e opções de planejamento**, confira a pasta e o Python do Commander,
 o setup ROS do workspace, arena, mapa e parâmetros do planner. Os caminhos deste
-workspace já vêm preenchidos. A metaarena e os decoys podem ficar vazios para
-usar os padrões do Commander.
+workspace já vêm preenchidos. O Commander padrão é `src/atwork_commander`
+(branch `feat/contrato-yaml-2026`) e a metaarena versionada é
+`src/cbr_work/mission_manager/config/metaarena.json`. Os decoys podem ficar
+vazios para usar o padrão do Commander. Se você já tem preferências salvas,
+atualize os campos de Commander e metaarena; valores salvos têm prioridade
+sobre esses padrões. A importação de planos exige o contrato de equipe v2,
+com posições explícitas e referências PP/ST no YAML.
+
+Os caminhos aceitam `~` para a pasta pessoal do usuário que executa o painel.
+Os padrões usam essa forma quando o workspace está dentro da pasta pessoal,
+por exemplo `~/ros2_ws/install/setup.bash` e
+`~/ros2_ws/src/cbr_work/mission_manager/config/metaarena.json`. Assim, os mesmos
+valores funcionam em outros PCs com o workspace em `~/ros2_ws`, sem fixar o nome
+do usuário. A expansão também vale para o Python, o servidor do planner e a
+pasta de saída dos planos.
 
 Todos os campos são salvos automaticamente no SQLite local ao confirmar a edição
 (Enter ou sair do campo). Ao voltar à tela ou reiniciar o painel, os valores

@@ -630,7 +630,7 @@ somente a geração de missões. Mantenha-os compatíveis com o robô ao recalib
 essas dimensões.
 
 Gere a missão a partir do arquivo `*_equipe.yaml` exportado
-pelo `~/projects/atwork_commander`:
+pelo `src/atwork_commander` na branch `feat/contrato-yaml-2026` (contrato de equipe v2):
 
 ```bash
 ros2 run mission_manager generate_plan \
@@ -679,13 +679,14 @@ Objetivos:
 | `visits_then_distance` (padrão) | Mesmo critério de `visits`, com prioridade explícita. |
 
 O empilhamento deve ser concluído em uma única viagem à ST, em qualquer
-objetivo. O gerador coleta os cubos necessários antes de concluir a pilha,
-respeitando a ordem de baixo para cima. Se a capacidade de carga e da garra
+objetivo. O gerador coleta os cubos necessários antes de concluir a pilha;
+a ordem dos cubos é livre e o executor atualiza o apoio após cada depósito.
+Se a capacidade de carga e da garra
 não permitir essa viagem única, a geração falha sem gravar um plano parcial.
 
 O cabeçalho de comentários mostra os objetos iniciais e finais de cada área
 ativa, conforme o arquivo de equipe do Commander, incluindo áreas vazias e
-objetos que permanecem no lugar. As cores dos contêineres também aparecem
+objetos que permanecem no lugar. As posições `table`, `containers`, `levels`, `slots` e `stack` também aparecem
 quando declaradas nesses estados.
 
 Todos os planos começam em `start` e têm `finish: true`. O trajeto de `start`
@@ -725,20 +726,76 @@ seu quadrado de busca. O início aceita a quantização da grade (diagonal de um
 célula). Desvios acima desses limites continuam causando erro, com o par de
 áreas, o desvio medido em centímetros e os limites utilizados.
 
-Conversão das provas:
+Conversão do contrato de equipe v2 (edição 2026):
 
-- BMT mantém no lugar os objetos cujo destino não mudou.
-- Coleta e entrega na mesma SH representam transporte do nível inferior ao superior.
-- Containers são identificados pelas cores declaradas. Quando as duas cores
-  dividem uma mesa de destino, as entregas usam `possible_tag_ids` e `tag_color`.
-- Entregas PP usam a referência de mesmo ID do cubo. Para outra mesa, informe
-  `--pp-reference 9=25 --pp-reference 5=26`, por exemplo.
-- AMT gera uma organização PP com `final_state`, descobrindo a ocupação na
-  execução porque o arquivo de equipe omite cavidades vazias. Exige os dois
-  compartimentos disponíveis para organização descoberta.
-- Em ST, a ordem de `finish_state.obj_ids` do Commander é interpretada de baixo
-  para cima: primeiro depósito em mesa, depois `stack` sobre o cubo anterior.
-  Não é criado um ID de suporte externo que não conste da missão.
+| Campo do Commander | Uso no plano |
+| --- | --- |
+| `obj_ids` | Conjunto de objetos da área; a ordem não define posição nem pilha. |
+| `table` | `place_on_table`, mesmo quando há contêineres na mesma WS. |
+| `containers: {RED: [...], BLUE: [...]}` | `place_in_container` com `tag_ids` e `container_color` explícitos. |
+| `levels: {BOTTOM: [...], TOP: [...]}` | Coleta no nível inferior e `place_on_shelf` no superior; pode ser na mesma SH. |
+| `slots: {referência: objeto ou null}` | `place_on_precision_table` na referência indicada, sem relação com o ID do cubo. |
+| `stack: [...]` | Uma tarefa `stack` agrupada sobre `stacking_areas.<área>.reference_tag`, sem impor a ordem dos cubos. |
+| `precision_tables.<área>.slot_tags` | Todas as referências PP, na ordem física da esquerda para a direita. |
+
+A pilha de `stack: [13, 8]`, com `reference_tag: 200`, gera
+`{action: stack, tag_ids: [8, 13], support_tag_id: 200}`. A ordem da lista
+`stack` do Commander não restringe o plano: o executor escolhe o primeiro cubo
+e usa o topo confirmado como apoio para o seguinte. Se já houver cubos na
+pilha, preserva-os e usa seu topo como apoio para os novos cubos.
+A referência da pilha pertence à **ST**; as referências da **PP**
+identificam os slots.
+
+O gerador usa somente o arquivo de equipe. Entregas em contêiner não usam
+`possible_tag_ids`/`tag_color`, inclusive quando os dois contêineres dividem a
+mesma mesa. A identidade de cada contêiner é **cor + workstation**: a mesma
+cor pode existir em mesas diferentes. Objetos cujo destino semântico não mudou
+permanecem no lugar, inclusive um cubo solto numa mesa com contêiner.
+
+AMT usa exatamente `finish_state.PP.slots`, incluindo slots vazios (`null`).
+Com `start_state.PP.slots: null`, descobre a ocupação durante a execução e exige
+dois compartimentos disponíveis. Se o estado inicial vier explícito, gera a
+organização a partir desse mapa. A opção `--pp-reference` foi removida: as
+referências vêm sempre da missão.
+
+O parser valida a união das posições contra `obj_ids`, IDs únicos, inventário
+idêntico nos dois estados, contêineres presentes em ambas as fases, referências
+fixas únicas e o mapa de slots completo. Rejeita o formato antigo (`cont_colors`,
+`obj_ids` sem posições) antes de iniciar o planner. O YAML de saída continua no
+schema de plano 2 do executor.
+
+A ordem das listas `table`/`levels` fica registrada no cabeçalho; o depósito em
+mesa/prateleira continua escolhendo espaço com a percepção, sem controlar uma
+coordenada horizontal por cubo. Como nas provas do gerador, coleta em prateleira
+é BOTTOM e entrega é TOP. Coleta dentro de contêiner, desmontagem de pilha e
+reorganização PP numa missão mista são rejeitadas quando necessárias; não são
+operações geradas pelas sete provas atuais.
+
+A metaarena local agora está versionada em `config/metaarena.json`, no schema 5
+do Commander. Foi migrada de `~/.config/atwork_commander/metaarena.json`,
+preservando as oito áreas, alturas nominais do rulebook, lado marcado,
+inventário de 14 cubos e dois contêineres de cada cor. As poses e alturas
+calibradas do robô continuam em `config/arena.yaml`. O arquivo antigo não tinha
+referências: foram acrescentados os padrões do Commander, **PP 101..107 e ST
+200**. Ajuste esses campos aos IDs físicos antes de gerar missões; o Commander
+atual valida referências >= 100. O importador de planos usa os IDs declarados
+na task, inclusive uma referência 41 fornecida por outro exportador.
+
+Para gerar tasks com a metaarena versionada, execute a partir de `~/ros2_ws`:
+
+```bash
+python3 src/atwork_commander/main.py \
+  --metaarena src/cbr_work/mission_manager/config/metaarena.json \
+  checar
+python3 src/atwork_commander/main.py \
+  --metaarena src/cbr_work/mission_manager/config/metaarena.json \
+  gerar FINAL --seed 42 --saida /tmp/commander
+```
+
+O painel `tools/robot_test_dashboard` usa esses caminhos como padrão para novas
+preferências. Em instalações com preferências já salvas, atualize os campos
+**Pasta do Commander** e **Metaarena JSON** para esses arquivos. A configuração
+pessoal antiga não é sobrescrita. O JSON também é instalado no share do pacote.
 
 `--planner-id`, `--path-action`, `--map-server`, `--planner-server`,
 `--costmap-node`, `--costmap-service`, `--keepout-server`, `--filter-info-server`

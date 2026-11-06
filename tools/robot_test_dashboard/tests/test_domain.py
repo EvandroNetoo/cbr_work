@@ -146,9 +146,13 @@ def test_completed_requires_all_tasks(record):
 
 
 def test_invalid_yaml_and_incomplete_scenario(scenario):
+    import yaml
+
     with pytest.raises(ValueError):
         import_scenario('objects: [', 'bad.yaml')
     with pytest.raises(ValueError):
         import_scenario('task_id: UNKNOWN', 'bad.yaml')
     with pytest.raises(ValueError, match='todos os objetos'):
-        import_scenario(scenario['file']['text'].replace('obj_ids: [15, 13]', 'obj_ids: [15]'), 'bad.yaml')
+        raw = yaml.safe_load(scenario['file']['text'])
+        raw['start_state']['SH_1']['obj_ids'].pop()
+        import_scenario(yaml.safe_dump(raw), 'bad.yaml')

@@ -1,0 +1,103 @@
+# @Work Commander — task da RoboCup@Work Brasil (Entry-Level), edicao 2026
+# Prova: FINAL — Final Test | Duracao: 30 min
+#
+# Arquivo ENTREGUE AS EQUIPES. Contrato campo a campo: config/schema_task_equipe.yaml
+#
+# Como ler start_state / finish_state, area por area:
+#   obj_ids    = TODOS os objetos de tarefa na area (ordem crescente, SEM
+#                significado de posicao).
+#   table      = soltos sobre a mesa, da esquerda para a direita (WS).
+#   containers = dentro do container daquela cor (WS que hospeda container).
+#   levels     = prateleira: BOTTOM e TOP, cada nivel da esquerda para a direita.
+#   slots      = mesa de precisao: tag de referencia do slot -> ID do objeto
+#                (null = slot vazio). As tags estao em precision_tables.
+#   stack      = area de empilhamento: pilha sobre a tag de referencia, da BASE
+#                ao TOPO. A tag esta em stacking_areas.
+#   A uniao de table/containers/levels/slots/stack e' SEMPRE igual a obj_ids.
+# Objetos sao identificados so pelo ID da AprilTag; IDs nao se repetem nesta
+# task. A cor dos ATTCs nao e' informada: identificar cor e' tarefa do robo.
+task_id: FINAL
+name: Final Test
+duration_min: 30
+active_service_areas: [SH_1, WS_1, PP, WS_2, WS_3, ST, WS_5, WS_4]
+objects:
+- {id: 1}
+- {id: 2}
+- {id: 3}
+- {id: 4}
+- {id: 5}
+- {id: 6}
+- {id: 8}
+- {id: 11}
+- {id: 12}
+- {id: 13}
+containers:
+- {color: BLUE, at: WS_4}
+- {color: RED, at: WS_5}
+precision_tables:
+  PP:
+    slot_tags: [101, 102, 103, 104, 105, 106, 107]
+stacking_areas:
+  ST: {reference_tag: 200}
+start_state:
+  SH_1:
+    obj_ids: [11, 13]
+    levels:
+      BOTTOM: [11, 13]
+      TOP: []
+  WS_1:
+    obj_ids: [1, 3]
+    table: [3, 1]
+  PP:
+    obj_ids: []
+    slots: {101: null, 102: null, 103: null, 104: null, 105: null, 106: null, 107: null}
+  WS_2:
+    obj_ids: [5, 12]
+    table: [12, 5]
+  WS_3:
+    obj_ids: [2, 8]
+    table: [8, 2]
+  ST:
+    obj_ids: []
+    stack: []
+  WS_5:
+    obj_ids: [6]
+    table: [6]
+    containers:
+      RED: []
+  WS_4:
+    obj_ids: [4]
+    table: [4]
+    containers:
+      BLUE: []
+finish_state:
+  SH_1:
+    obj_ids: [4, 11]
+    levels:
+      BOTTOM: []
+      TOP: [4, 11]
+  WS_1:
+    obj_ids: []
+    table: []
+  PP:
+    obj_ids: [8, 13]
+    slots: {101: 13, 102: null, 103: null, 104: null, 105: null, 106: null, 107: 8}
+  WS_2:
+    obj_ids: []
+    table: []
+  WS_3:
+    obj_ids: []
+    table: []
+  ST:
+    obj_ids: [3, 12]
+    stack: [12, 3]
+  WS_5:
+    obj_ids: [2, 5]
+    table: []
+    containers:
+      RED: [2, 5]
+  WS_4:
+    obj_ids: [1, 6]
+    table: []
+    containers:
+      BLUE: [1, 6]

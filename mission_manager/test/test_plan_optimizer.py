@@ -26,13 +26,33 @@ def team(sources, destinations, task_id='BTT1', containers=()):
     active = list(dict.fromkeys([*sources.values(), *destinations.values()]))
     raw = {'task_id': task_id, 'active_service_areas': active,
            'objects': [{'id': tag} for tag in sources], 'containers': list(containers)}
+    if 'PP' in active:
+        raw['precision_tables'] = {'PP': {'slot_tags': list(range(101, 108))}}
+    if 'ST' in active:
+        raw['stacking_areas'] = {'ST': {'reference_tag': 200}}
     for name, locations in [('start_state', sources), ('finish_state', destinations)]:
         raw[name] = {}
         for area in active:
-            entry = {'obj_ids': [t for t, a in locations.items() if a == area]}
+            tags = [t for t, a in locations.items() if a == area]
+            entry = {'obj_ids': sorted(tags)}
             colors = [c['color'] for c in containers if c['at'] == area]
-            if colors:
-                entry['cont_colors'] = colors
+            if area == 'PP':
+                entry['slots'] = (None if task_id == 'AMT' and name == 'start_state'
+                                  else {slot: tags[i] if i < len(tags) else None
+                                        for i, slot in enumerate(range(101, 108))})
+            elif area == 'ST':
+                entry['stack'] = tags
+            elif area.startswith('SH_'):
+                entry['levels'] = {'BOTTOM': tags if name == 'start_state' else [],
+                                   'TOP': tags if name == 'finish_state' else []}
+            else:
+                entry['table'] = tags
+                if colors:
+                    entry['containers'] = {c: [] for c in colors}
+                    if name == 'finish_state':
+                        entry['table'] = []
+                        for i, tag in enumerate(tags):
+                            entry['containers'][colors[i % len(colors)]].append(tag)
             raw[name][area] = entry
     return raw
 
@@ -79,22 +99,25 @@ def test_same_shelf_is_transport_but_bmt_stationary_cube_is_ignored(tmp_path, ar
     assert plan.visits[0].tasks[1].action == 'place_on_shelf'
 
 
-def test_pp_requires_store_and_retrieve_and_reference_can_be_overridden(tmp_path, arena):
+def test_pp_requires_store_and_retrieve_using_explicit_slot_references(tmp_path, arena):
     raw = team({3: 'WS_1', 4: 'WS_1'}, {3: 'PP', 4: 'PP'}, task_id='ATT2')
-    mission = import_commander(raw, arena, {3: 23, 4: 24})
+    raw['finish_state']['PP']['slots'] = {slot: {103: 4, 106: 3}.get(slot)
+                                          for slot in range(101, 108)}
+    mission = import_commander(raw, arena)
     _, plan = generate(tmp_path, arena, mission)
-    assert sorted(t.reference_tag_id for t in plan.visits[-1].tasks) == [23, 24]
+    assert sorted(t.reference_tag_id for t in plan.visits[-1].tasks) == [103, 106]
 
 
-def test_stack_places_bottom_before_upper_cube_without_invented_support(tmp_path, arena):
+def test_stack_groups_all_cubes_on_fixed_reference(tmp_path, arena):
     raw = team({7: 'WS_1', 2: 'WS_2'}, {7: 'ST', 2: 'ST'}, task_id='FINAL')
     mission = import_commander(raw, arena)
-    bottom = next(t for t in mission.transports if t.tag == 7)
-    upper = next(t for t in mission.transports if t.tag == 2)
-    assert bottom.action == 'place_on_table'
-    assert upper.action == 'stack' and upper.support_tag_id == 7
+    assert all(t.action == 'stack' and t.support_tag_id == 200 for t in mission.transports)
+    raw['finish_state']['ST']['stack'].reverse()
+    assert import_commander(raw, arena) == mission
     _, plan = generate(tmp_path, arena, mission)
-    assert any(t.action == 'stack' and t.support_tag_id == 7 for v in plan.visits for t in v.tasks)
+    stacks = [t for v in plan.visits for t in v.tasks if t.action == 'stack']
+    assert len(stacks) == 1
+    assert set(stacks[0].tag_ids) == {2, 7} and stacks[0].support_tag_id == 200
     assert sum(v.target == 'ST' for v in plan.visits) == 1
 
 
@@ -112,8 +135,10 @@ def test_stack_single_visit_even_when_two_trips_are_shorter(tmp_path, arena, obj
     plan = write_validated(result.document, tmp_path / 'test_plan.yaml', arena, ['left', 'right'])
     assert sum(v.target == 'ST' for v in plan.visits) == 1
     assert {v.target for v in plan.visits[:3]} == {'WS_1', 'WS_2', 'WS_3'}
-    assert [(t.action, t.tag_ids, t.support_tag_id) for t in plan.visits[-1].tasks] == [
-        ('place_on_table', (7,), None), ('stack', (2,), 7), ('stack', (5,), 2)]
+    tasks = plan.visits[-1].tasks
+    assert len(tasks) == 1
+    assert tasks[0].action == 'stack' and tasks[0].support_tag_id == 200
+    assert set(tasks[0].tag_ids) == {2, 5, 7}
 
 
 def test_stack_rejects_pile_exceeding_single_trip_capacity(arena):
@@ -130,23 +155,35 @@ def test_stack_keeps_existing_base_at_st(tmp_path, arena):
     assert plan.visits[-1].tasks[0].support_tag_id == 7
 
 
-def test_two_containers_same_destination_route_is_valid_for_both_colors(tmp_path, arena):
+def test_existing_stack_order_is_ignored_and_new_cubes_share_its_top(tmp_path, arena):
+    raw = team({7: 'ST', 2: 'ST', 3: 'WS_1', 4: 'WS_1'},
+               {4: 'ST', 2: 'ST', 3: 'ST', 7: 'ST'}, task_id='FINAL')
+    mission = import_commander(raw, arena)
+    assert {t.tag for t in mission.transports} == {3, 4}
+    assert all(t.support_tag_id == 2 for t in mission.transports)
+    _, plan = generate(tmp_path, arena, mission)
+    assert len(plan.visits[-1].tasks) == 1
+    assert set(plan.visits[-1].tasks[0].tag_ids) == {3, 4}
+    assert plan.visits[-1].tasks[0].support_tag_id == 2
+
+
+def test_two_containers_same_destination_use_explicit_assignments(tmp_path, arena):
     raw = team({1: 'WS_1', 2: 'WS_1'}, {1: 'WS_2', 2: 'WS_2'}, task_id='ATT1',
                containers=[{'at': 'WS_2', 'color': 'BLUE'}, {'at': 'WS_2', 'color': 'RED'}])
-    _, plan = generate(tmp_path, arena, import_commander(raw, arena))
-    assert len(plan.visits[-1].tasks) == 2
-    for one in ('red', 'blue'):
-        for two in ('red', 'blue'):
-            scheduler = Scheduler(plan, ('left', 'right'))
-            scheduler.set_tag_colors({1: one, 2: two})
-            assert scheduler.feasible(scheduler.initial_state)
+    result, plan = generate(tmp_path, arena, import_commander(raw, arena))
+    assert {(t.container_color, t.tag_ids) for t in plan.visits[-1].tasks} == {
+        ('blue', (1,)), ('red', (2,))}
+    assert all(not t.possible_tag_ids and t.tag_color is None
+               for v in plan.visits for t in v.tasks)
+    assert 'possible_tag_ids' not in yaml.safe_dump(result.document)
 
 
 def test_amt_discovers_occupancy_instead_of_inventing_missing_cavities(tmp_path, arena):
     raw = team({2: 'PP', 1: 'PP'}, {1: 'PP', 2: 'PP'}, task_id='AMT')
     _, plan = generate(tmp_path, arena, import_commander(raw, arena))
     assert plan.visits[0].pp_start_state is None
-    assert dict(plan.visits[0].pp_final_state) == {1: 1, 2: 2}
+    assert dict(plan.visits[0].pp_final_state) == {
+        101: 1, 102: 2, 103: None, 104: None, 105: None, 106: None, 107: None}
 
 
 @pytest.mark.parametrize('mutation', [
@@ -352,6 +389,8 @@ def test_nav2_adapter_uses_explicit_start_real_messages_and_disk_cache(tmp_path,
         get_logger=lambda: SimpleNamespace(info=lambda *args: None, warning=lambda *args: None))
     cache = tmp_path / 'distances.json'
     distances = Nav2Distances(node, arena, map_path, cache, planner_id='GridBased')
+    for _ in range(10):
+        distances.verify_costmap()  # Identical parameter values have stable identity.
     first = distances.distance('start', 'WS_1')
     request = calls[0]
     assert request.use_start and request.planner_id == 'GridBased'

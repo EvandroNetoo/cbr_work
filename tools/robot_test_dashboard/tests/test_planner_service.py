@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 
 from generation import DEFAULTS
 from planner_service import ENDPOINTS, ensure_service, fingerprint, identity, planner_arguments, save, service_status
@@ -86,3 +88,32 @@ def test_configuration_change_stops_owned_worker_before_relaunch(tmp_path, monke
     second = ensure_service(root, settings)
     assert first['key'] != second['key']
     assert calls == ['launch', 'stop', 'launch']
+
+
+def test_supervisor_expands_home_before_constructing_ros_planner(tmp_path, monkeypatch):
+    from planner_service import serve
+
+    monkeypatch.setenv('HOME', str(tmp_path))
+    settings = {name: '~/ros2_ws/' + name + '.yaml'
+                for name in ('map', 'arena', 'planner_params')}
+    save(tmp_path / 'request.json', {'settings': settings, 'namespace': '/test'})
+    captured = []
+
+    def planner(node, args):
+        captured.append(args)
+        raise KeyboardInterrupt  # Stop before starting external ROS processes.
+
+    node = SimpleNamespace(destroy_node=lambda: None)
+    monkeypatch.setitem(sys.modules, 'rclpy', SimpleNamespace(
+        init=lambda **kwargs: None, shutdown=lambda: None, create_node=lambda name: node))
+    monkeypatch.setitem(sys.modules, 'rclpy.signals', SimpleNamespace(
+        SignalHandlerOptions=SimpleNamespace(NO=0)))
+    monkeypatch.setitem(sys.modules, 'mission_manager', SimpleNamespace())
+    monkeypatch.setitem(sys.modules, 'mission_manager.generate_plan', SimpleNamespace(
+        parser=lambda: SimpleNamespace(parse_args=lambda args: SimpleNamespace())))
+    monkeypatch.setitem(sys.modules, 'mission_manager.planner_process', SimpleNamespace(
+        MissionPlannerProcess=planner))
+    serve(tmp_path)
+    assert len(captured) == 1
+    for name in settings:
+        assert getattr(captured[0], name) == tmp_path / 'ros2_ws' / (name + '.yaml')

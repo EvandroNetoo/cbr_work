@@ -1,0 +1,150 @@
+{
+  "schema_version": 5,
+  "nome": "arena_exemplo",
+  "areas": [
+    {
+      "id": "SH_1",
+      "tipo": "SHELF",
+      "altura_cm": null,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "WS_1",
+      "tipo": "WORKSTATION",
+      "altura_cm": 10,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "PP",
+      "tipo": "PRECISION",
+      "altura_cm": null,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 7,
+      "max_pilha": 0,
+      "slot_tags": [
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107
+      ]
+    },
+    {
+      "id": "WS_2",
+      "tipo": "WORKSTATION",
+      "altura_cm": 5,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "WS_3",
+      "tipo": "WORKSTATION",
+      "altura_cm": 5,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "ST",
+      "tipo": "STACKING",
+      "altura_cm": 15,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 3,
+      "tag_referencia": 200
+    },
+    {
+      "id": "WS_5",
+      "tipo": "WORKSTATION",
+      "altura_cm": 15,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "WS_4",
+      "tipo": "WORKSTATION",
+      "altura_cm": 15,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    }
+  ],
+  "cubos": [
+    {
+      "id": 1,
+      "cor": "BLUE"
+    },
+    {
+      "id": 2,
+      "cor": "RED"
+    },
+    {
+      "id": 3,
+      "cor": "RED"
+    },
+    {
+      "id": 4,
+      "cor": "BLUE"
+    },
+    {
+      "id": 5,
+      "cor": "RED"
+    },
+    {
+      "id": 6,
+      "cor": "BLUE"
+    },
+    {
+      "id": 8,
+      "cor": "BLUE"
+    },
+    {
+      "id": 9,
+      "cor": "RED"
+    },
+    {
+      "id": 10,
+      "cor": "BLUE"
+    },
+    {
+      "id": 11,
+      "cor": "RED"
+    },
+    {
+      "id": 12,
+      "cor": "BLUE"
+    },
+    {
+      "id": 13,
+      "cor": "RED"
+    },
+    {
+      "id": 14,
+      "cor": "BLUE"
+    },
+    {
+      "id": 15,
+      "cor": "RED"
+    }
+  ],
+  "containers": {
+    "BLUE": 2,
+    "RED": 2
+  }
+}

@@ -13,6 +13,7 @@ import math
 import time
 from typing import Callable
 
+from .commander_task import parse_commander
 from .errors import ConfigurationError
 from .models import Arena
 
@@ -26,7 +27,6 @@ class Transport:
     container_color: str | None = None
     reference_tag_id: int | None = None
     support_tag_id: int | None = None
-    conditional_colors: tuple[str, ...] = ()
 
     def delivery(self):
         task = {'action': self.action, 'tag_ids': [self.tag]}
@@ -36,19 +36,13 @@ class Transport:
                 task[key] = value
         return task
 
-    def deliveries(self):
-        if self.conditional_colors:
-            return [{'action': 'place_in_container', 'possible_tag_ids': [self.tag],
-                     'tag_color': color, 'container_color': color}
-                    for color in self.conditional_colors]
-        return [self.delivery()]
-
 
 @dataclass(frozen=True)
 class Mission:
     transports: tuple[Transport, ...]
-    organization: tuple[str, dict[int, int]] | None = None
+    organization: tuple[str, dict[int, int | None]] | None = None
     single_visit_destinations: tuple[str, ...] = ()
+    organization_start: dict[int, int | None] | None = None
 
     @property
     def targets(self):
@@ -58,118 +52,59 @@ class Mission:
                             {t.destination for t in self.transports}))
 
 
-def import_commander(raw, arena: Arena, pp_references=None) -> Mission:
-    """Read the team export only. Never infer hidden colors from the judge file."""
-    if not isinstance(raw, dict) or raw.get('task_id') not in {
-            'BMT', 'BTT1', 'BTT2', 'AMT', 'ATT1', 'ATT2', 'FINAL'}:
-        raise ConfigurationError('Informe um YAML de equipe do Commander (task_id válido).')
-    active = raw.get('active_service_areas')
-    if (not isinstance(active, list) or not active
-            or any(not isinstance(a, str) for a in active) or len(set(active)) != len(active)):
-        raise ConfigurationError('active_service_areas inválidas.')
-    if set(active) - arena.service_areas.keys():
-        raise ConfigurationError(f'Áreas ausentes da arena: {sorted(set(active) - arena.service_areas.keys())}.')
-    objects = raw.get('objects')
-    if not isinstance(objects, list) or not objects:
-        raise ConfigurationError('objects deve ser uma lista não vazia.')
-    tags = []
-    for obj in objects:
-        if (not isinstance(obj, dict) or set(obj) != {'id'}
-                or type(obj['id']) is not int or not 1 <= obj['id'] <= 30):
-            raise ConfigurationError('Cada objeto deve conter somente id inteiro entre 1 e 30.')
-        tags.append(obj['id'])
-    if len(set(tags)) != len(tags):
-        raise ConfigurationError('IDs de objetos duplicados.')
-
-    states = []
-    for name in ('start_state', 'finish_state'):
-        state = raw.get(name)
-        if not isinstance(state, dict) or set(state) != set(active):
-            raise ConfigurationError(f'{name} deve declarar exatamente as áreas ativas.')
-        locations = {}
-        for area, entry in state.items():
-            if (not isinstance(entry, dict) or set(entry) - {'obj_ids', 'cont_colors'}
-                    or not isinstance(entry.get('obj_ids'), list)):
-                raise ConfigurationError(f'{name}.{area} inválido.')
-            for tag in entry['obj_ids']:
-                if type(tag) is not int or tag not in tags or tag in locations:
-                    raise ConfigurationError(f'{name}: objeto inválido ou duplicado: {tag}.')
-                locations[tag] = area
-            colors = entry.get('cont_colors', [])
-            if (not isinstance(colors, list) or any(c not in ('RED', 'BLUE') for c in colors)
-                    or len(set(colors)) != len(colors)):
-                raise ConfigurationError(f'{name}.{area}.cont_colors inválido.')
-        if set(locations) != set(tags):
-            raise ConfigurationError(f'{name}: conjunto de objetos diferente de objects.')
-        states.append(locations)
-    sources, destinations = states
-    containers = raw.get('containers', [])
-    if not isinstance(containers, list):
-        raise ConfigurationError('containers inválido.')
-    by_area = {a: [] for a in active}
-    used_colors = set()
-    for container in containers:
-        if (not isinstance(container, dict) or set(container) != {'color', 'at'}
-                or container['color'] not in ('RED', 'BLUE') or container['at'] not in active
-                or container['color'] in used_colors):
-            raise ConfigurationError('Container inválido ou cor duplicada.')
-        used_colors.add(container['color'])
-        by_area[container['at']].append(container['color'])
-    for state_name in ('start_state', 'finish_state'):
-        for area in active:
-            if set(raw[state_name][area].get('cont_colors', [])) != set(by_area[area]):
-                raise ConfigurationError(f'{state_name}.{area}: containers inconsistentes.')
-
-    references = {tag: tag for tag in tags}
-    if set(pp_references or {}) - set(tags):
-        raise ConfigurationError('--pp-reference menciona cubo ausente de objects.')
-    references.update(pp_references or {})
-    if any(type(k) is not int or type(v) is not int or v < 0 for k, v in references.items()):
-        raise ConfigurationError('Referências PP inválidas.')
+def import_commander(raw, arena: Arena) -> Mission:
+    """Use explicit team positions and references; colors need no runtime guess."""
+    task = parse_commander(raw, arena)
     if raw['task_id'] == 'AMT':
-        if len(active) != 1 or arena.service_areas[active[0]].area_type != 'PP':
-            raise ConfigurationError('AMT exige uma única área PP.')
-        final = {references[tag]: tag for tag in tags}
-        if len(final) != len(tags):
-            raise ConfigurationError('Referências PP duplicadas.')
-        # The export omits empty cavities, so discover occupancy at runtime.
-        return Mission((), (active[0], final))
+        area = raw['active_service_areas'][0]
+        return Mission((), (area, dict(raw['finish_state'][area]['slots'])),
+                       organization_start=raw['start_state'][area]['slots'])
 
+    # Stack membership matters, but the requested layer order does not. Cubes
+    # already in the destination pile stay there, regardless of list order.
+    moving = {tag for tag, source in task.start.items()
+              if source != task.finish[tag] and not (
+                  source.kind == task.finish[tag].kind == 'stack'
+                  and source.area == task.finish[tag].area)}
     transports = []
-    for tag in sorted(tags):
-        source, destination = sources[tag], destinations[tag]
-        area_type = arena.service_areas[destination].area_type
-        if source == destination and area_type != 'SH' and not by_area[destination]:
-            # BMT's unsolicited fourth cube stays untouched.
-            continue
-        colors = by_area[destination]
-        if colors:
-            transports.append(Transport(tag, source, destination, 'place_in_container',
-                                        container_color=colors[0].lower() if len(colors) == 1 else None,
-                                        conditional_colors=tuple(c.lower() for c in colors)
-                                        if len(colors) > 1 else ()))
-        elif area_type == 'PP':
-            transports.append(Transport(tag, source, destination, 'place_on_precision_table',
-                                        reference_tag_id=references[tag]))
-        elif area_type == 'SH':
-            transports.append(Transport(tag, source, destination, 'place_on_shelf'))
-        elif area_type == 'ST':
-            # obj_ids preserves the bottom-to-top order supplied by Commander.
-            pile = raw['finish_state'][destination]['obj_ids']
-            index = pile.index(tag)
-            transports.append(Transport(tag, source, destination,
-                                        'stack' if index else 'place_on_table',
-                                        support_tag_id=pile[index - 1] if index else None))
+    for tag in sorted(moving):
+        source, destination = task.start[tag], task.finish[tag]
+        if source.kind == 'container':
+            raise ConfigurationError(f'Tag {tag}: coleta dentro de container não é suportada pelo executor.')
+        if source.kind == 'shelf' and source.reference != 'BOTTOM':
+            raise ConfigurationError(f'Tag {tag}: coleta em SH exige nível BOTTOM.')
+        if source.kind == 'slot':
+            raise ConfigurationError('Reorganização de slots PP exige uma missão AMT exclusiva.')
+        if source.kind == 'stack' and any(
+                p.kind == 'stack' and p.area == source.area and p.reference == tag
+                for p in task.start.values()):
+            raise ConfigurationError('Desmontagem de pilha inicial não é suportada pelo gerador.')
+        parameters = {}
+        if destination.kind == 'container':
+            action = 'place_in_container'
+            parameters['container_color'] = destination.reference.lower()
+        elif destination.kind == 'slot':
+            action = 'place_on_precision_table'
+            parameters['reference_tag_id'] = destination.reference
+        elif destination.kind == 'shelf':
+            if destination.reference != 'TOP':
+                raise ConfigurationError(f'Tag {tag}: entrega em SH exige nível TOP.')
+            action = 'place_on_shelf'
+        elif destination.kind == 'stack':
+            action = 'stack'
+            # All incoming cubes share one stack task. The executor updates its
+            # support to the confirmed top after each placement, in any order.
+            existing = raw['start_state'][destination.area]['stack']
+            parameters['support_tag_id'] = next(
+                (cube for cube in reversed(existing) if cube not in moving),
+                raw['stacking_areas'][destination.area]['reference_tag'])
         else:
-            transports.append(Transport(tag, source, destination, 'place_on_table'))
+            action = 'place_on_table'
+        transports.append(Transport(tag, source.area, destination.area, action, **parameters))
     if not transports:
         raise ConfigurationError('A missão não contém transportes executáveis.')
-    pp = [(t.destination, t.reference_tag_id) for t in transports if t.reference_tag_id is not None]
-    if len(set(pp)) != len(pp):
-        raise ConfigurationError('Mais de um objeto destinado à mesma referência PP.')
     return Mission(tuple(transports), single_visit_destinations=tuple(sorted({
-        t.destination for t in transports
-        if arena.service_areas[t.destination].area_type == 'ST'})))
+        t.destination for t in transports if t.action == 'stack'})))
 
 
 @dataclass(frozen=True)
@@ -199,7 +134,10 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
     base = {'schema_version': 2, 'plan_id': plan_id, 'initial_location': 'start', 'finish': True}
     if mission.organization:
         target, final = mission.organization
-        base['visits'] = [{'target': target, 'tasks': [{'final_state': final}]}]
+        tasks = [{'final_state': final}]
+        if mission.organization_start is not None:
+            tasks.insert(0, {'start_state': mission.organization_start})
+        base['visits'] = [{'target': target, 'tasks': tasks}]
         meters = distance('start', target) + distance(target, 'finish')
         if not math.isfinite(meters) or meters < 0:
             raise ConfigurationError('Rota AMT inacessível pelo Nav2.')
@@ -322,15 +260,14 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
         elif action in {'pick', 'deliver'}:
             item = items[value]
             tasks = visits_out[-1]['tasks']
-            additions = [{'action': 'pick', 'tag_ids': [item.tag]}] if action == 'pick' else item.deliveries()
-            for task in additions:
-                field = 'possible_tag_ids' if 'possible_tag_ids' in task else 'tag_ids'
-                group = {k: v for k, v in task.items() if k != field}
-                previous = next((t for t in tasks if {k: v for k, v in t.items() if k != field} == group), None)
-                if previous is None:
-                    tasks.append(task)
-                else:
-                    previous[field].extend(task[field])
+            task = {'action': 'pick', 'tag_ids': [item.tag]} if action == 'pick' else item.delivery()
+            group = {k: v for k, v in task.items() if k != 'tag_ids'}
+            previous = next((t for t in tasks if {k: v for k, v in t.items()
+                                                  if k != 'tag_ids'} == group), None)
+            if previous is None:
+                tasks.append(task)
+            else:
+                previous['tag_ids'].extend(task['tag_ids'])
     base['visits'] = visits_out
     total = best[terminal][0 if objective == 'distance' else 1]
     return OptimizationResult(base, total, expanded)

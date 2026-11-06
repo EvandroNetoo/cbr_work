@@ -110,6 +110,9 @@ def import_scenario(text, filename):
             raise ValueError(f'{state}: todos os objetos devem ter uma localização.')
         locations[state] = found
     seed = re.search(r'seed[_-]?(\d+)', Path(filename).stem, re.IGNORECASE)
+    # Slots use integer YAML keys, while persisted JSON keys are strings.
+    # Normalize snapshots at import so reopening/restoring keeps them equal.
+    raw = json.loads(canonical(raw))
     # O hash usa o conteúdo semântico, preservando ordem relevante dos objetos.
     digest = hashlib.sha256(canonical(raw).encode()).hexdigest()
     return {

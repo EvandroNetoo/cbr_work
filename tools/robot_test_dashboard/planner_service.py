@@ -132,9 +132,9 @@ def serve(directory):
         settings = request['settings']
         args = parser().parse_args(['--task', '/unused', '--output', '/unused.yaml',
                                    *planner_arguments(directory)[1:]])
-        args.map = Path(settings['map'])
-        args.arena = Path(settings['arena'])
-        args.planner_params = Path(settings['planner_params'])
+        args.map = Path(settings['map']).expanduser().resolve()
+        args.arena = Path(settings['arena']).expanduser().resolve()
+        args.planner_params = Path(settings['planner_params']).expanduser().resolve()
         rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
         initialized = True
         node = rclpy.create_node('dashboard_planner_supervisor')
