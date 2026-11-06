@@ -88,7 +88,8 @@ tarefas realizadas e tempo acumulado. As abas separam o trabalho:
   marcadas; desmarque as falhas. Chegadas às áreas, alteração em lote, data,
   limite, observações e reinício ficam em grupos próprios. Perfect Run fica
   nessa primeira aba: **Automático** acompanha tarefas, incidentes e tempo;
-  **Manual** libera o checkbox e mantém sua escolha até voltar ao automático.
+  **Manual** libera a alteração. Logo abaixo das opções, alinhado à esquerda,
+  o checkbox mostra o estado atual e fica desabilitado no modo automático.
 - **Incidentes:** registre o ocorrido, com área/objeto e observação. Decisões
   excepcionais ficam recolhidas. O reinício por colisão grave continua automático
   quando essa decisão é selecionada.
@@ -111,7 +112,10 @@ permite retomá-lo após recarregar a página.
 **Histórico** exibe uma tabela de testes e filtros por prova, seed, situação e
 período. Abra um rascunho para continuar; correções mantêm as revisões anteriores.
 **Estatísticas** mantém comparações por missão e condições equivalentes. Apenas
-registros finalizados e sem pendências entram nas comparações.
+registros finalizados e sem pendências entram nas comparações. No gráfico, o eixo X
+numera os testes em ordem de realização. Passe o mouse sobre um ponto para ver
+data, seed, pontuação e tempo; clique para consultar tarefas, incidentes,
+observações e arquivos daquele teste. Duplo clique limpa a seleção.
 
 ### Configurar o ambiente uma vez
 

@@ -12,6 +12,7 @@ from domain import (INCIDENTS, TZ, add_incident, canonical, import_scenario,
 from storage import Store
 from generation_ui import generation_form, settings_form
 from ui import apply_theme, workflow_step
+from statistics_chart import score_history_chart
 
 
 st.set_page_config(page_title='Bancada de testes · CBR', page_icon='🤖', layout='wide')
@@ -178,10 +179,12 @@ def adjustment_editor(store, payload, attempt, prefix):
     for adjustment in list(attempt['adjustments']):
         key = prefix + ':adj:' + adjustment['id']
         with st.expander(adjustment['label'], expanded=not adjustment['resolved']):
-            adjustment['points'] = st.number_input('Valor em pontos (+ / −)', value=float(adjustment['points']), key=key + ':points')
-            adjustment['reason'] = st.text_area('Justificativa e base do cálculo', value=adjustment['reason'], key=key + ':reason')
-            checked = st.checkbox('Decisão resolvida', value=adjustment['resolved'], key=key + ':resolved')
-            adjustment['resolved'] = checked and bool(adjustment['reason'].strip())
+            st.number_input('Valor em pontos (+ / −)', value=float(adjustment['points']), key=key + ':points',
+                            on_change=update_adjustment, args=(payload, adjustment, key))
+            st.text_area('Justificativa e base do cálculo', value=adjustment['reason'], key=key + ':reason',
+                         on_change=update_adjustment, args=(payload, adjustment, key))
+            checked = st.checkbox('Decisão resolvida', value=adjustment['resolved'], key=key + ':resolved',
+                                  on_change=update_adjustment, args=(payload, adjustment, key))
             if checked and not adjustment['reason'].strip():
                 st.warning('Preencha a justificativa para resolver a decisão.')
             if not any(i['id'] == adjustment['id'] for i in attempt['incidents']):
@@ -205,6 +208,21 @@ def update_result_field(payload, target, field, widget_key, multiplier=1):
     update_completion(payload)
 
 
+def update_test_datetime(payload, prefix):
+    current = datetime.fromisoformat(payload['tested_at']).astimezone(TZ)
+    day = st.session_state.get(prefix + ':day', current.date())
+    clock = st.session_state.get(prefix + ':clock', current.time().replace(microsecond=0))
+    payload['tested_at'] = datetime.combine(day, clock, tzinfo=TZ).isoformat()
+
+
+def update_adjustment(payload, adjustment, key):
+    adjustment['points'] = st.session_state.get(key + ':points', adjustment['points'])
+    adjustment['reason'] = st.session_state.get(key + ':reason', adjustment['reason'])
+    checked = st.session_state.get(key + ':resolved', adjustment['resolved'])
+    adjustment['resolved'] = checked and bool(adjustment['reason'].strip())
+    update_completion(payload)
+
+
 def perfect_editor(payload, prefix):
     attempt = payload['attempts'][-1]
     mode_key = prefix + ':perfect_mode'
@@ -222,14 +240,11 @@ def perfect_editor(payload, prefix):
         if st.session_state[mode_key] == 'Manual':
             attempt['perfect_override'] = st.session_state[perfect_key]
 
-    a, b = st.columns([2, 1], vertical_alignment='center')
-    a.radio('Cálculo do Perfect Run', ['Automático', 'Manual'], horizontal=True,
-            key=mode_key, on_change=select_mode,
-            help='Automático acompanha tarefas, incidentes e limite de tempo. Manual mantém a sua escolha.')
+    st.radio('Cálculo do Perfect Run', ['Automático', 'Manual'], horizontal=True,
+             key=mode_key, on_change=select_mode,
+             help='Automático acompanha tarefas, incidentes e tempo. Manual libera o checkbox para fixar sua escolha.')
     st.session_state[perfect_key] = perfect_run(payload)
-    b.checkbox('Perfect Run', key=perfect_key, disabled=not manual, on_change=select_perfect)
-    st.caption('Manual: sua escolha fica fixa. Selecione Automático para acompanhar as alterações.'
-               if manual else 'Automático: todas as tarefas realizadas, dentro do tempo e sem incidentes.')
+    st.checkbox('Perfect Run', key=perfect_key, disabled=not manual, on_change=select_perfect)
 
 
 def task_editor(store, payload, attempt, prefix):
@@ -244,7 +259,7 @@ def task_editor(store, payload, attempt, prefix):
             cols[0].write(f"**Cubo {obj['id']}** · {obj['source']} → {obj['destination']}")
             for col, key, text in zip(cols[1:], ['identified', 'captured', 'delivered'],
                                       ['Identificado', 'Capturado', 'Entrega correta']):
-                obj[key] = col.checkbox(text + f" · cubo {obj['id']}", value=obj[key],
+                col.checkbox(text + f" · cubo {obj['id']}", value=obj[key],
                                        key=f"{prefix}:{key}:{obj['id']}", label_visibility='collapsed',
                                        on_change=update_result_field,
                                        args=(payload, obj, key, f"{prefix}:{key}:{obj['id']}"))
@@ -252,7 +267,7 @@ def task_editor(store, payload, attempt, prefix):
     with st.expander(f"Chegadas às áreas · {reached}/{len(attempt['arrivals'])} realizadas"):
         cols = st.columns(4)
         for n, area in enumerate(attempt['arrivals']):
-            attempt['arrivals'][area] = cols[n % 4].checkbox(
+            cols[n % 4].checkbox(
                 'Chegou a ' + area, value=attempt['arrivals'][area], key=prefix + ':arrival:' + area,
                 on_change=update_result_field,
                 args=(payload, attempt['arrivals'], area, prefix + ':arrival:' + area))
@@ -307,13 +322,34 @@ def render_editor(store):
         return
     workflow_step(3 if st.session_state.get('editor_tab') == 'Revisão' else 2)
     st.caption('Rascunho salvo automaticamente. Registre as falhas e o tempo; depois abra Revisão para finalizar.')
-    # Keep these regions mounted and reserve their height while values update.
-    with st.container(key='result_summary'):
-        summary = st.empty()
-    with st.container(key='save_status'):
-        saved_notice = st.empty()
     prefix = f"{payload['id']}:{st.session_state['editor_epoch']}:{len(payload['attempts'])}"
     enable_perfect_selection(payload)
+    update_completion(payload)
+    # Callbacks update the model before this render. Compute and save first,
+    # then emit the same metric/caption elements once, in their screen order.
+    saved = store.latest(payload['id'])
+    save_error = None
+    try:
+        calculated = score(payload)
+        if canonical(saved['payload']) != canonical(payload):
+            persist(store, payload)
+    except ValueError as exc:
+        calculated = saved['score']
+        save_error = str(exc)
+    with st.container(key='result_summary'):
+        a, b, c = st.columns(3)
+        a.metric('Pontuação provisória' if calculated['pending'] else 'Pontuação do rascunho', f"{calculated['total']:g}")
+        done = sum(payload['attempts'][-1]['arrivals'].values()) + sum(
+            obj[field] for obj in payload['attempts'][-1]['objects']
+            for field in ('identified', 'captured', 'delivered'))
+        total = len(payload['attempts'][-1]['arrivals']) + 3 * len(payload['attempts'][-1]['objects'])
+        b.metric('Tarefas realizadas', f'{done}/{total}')
+        c.metric('Tempo acumulado', f"{calculated['elapsed_s']/60:.2f} min")
+    with st.container(key='save_status'):
+        notice = 'Última revisão salva' if save_error else 'Salvo automaticamente'
+        st.caption(f"{notice} · revisão {st.session_state['work_revision']}")
+    if save_error:
+        st.error(save_error)
     result_tab, incidents_tab, review_tab = st.tabs(['Resultado', 'Incidentes', 'Revisão'], key='editor_tab', on_change='rerun')
     with result_tab:
         if not payload['rules'].get('automatic_percentages', False):
@@ -326,22 +362,22 @@ def render_editor(store):
                     st.rerun()
         attempt = payload['attempts'][-1]
         a, b = st.columns(2)
-        attempt['elapsed_s'] = a.number_input('Tempo consumido (segundos)', min_value=0.0,
+        a.number_input('Tempo consumido (segundos)', min_value=0.0,
             value=float(attempt['elapsed_s']), key=prefix + ':elapsed',
             on_change=update_result_field, args=(payload, attempt, 'elapsed_s', prefix + ':elapsed'),
             help=f"Tempo desta tentativa, a {len(payload['attempts'])}ª do teste.")
         if payload['rules'].get('automatic_percentages', False):
-            attempt['followed_line'] = b.checkbox('Usou seguidor de linha', value=attempt['followed_line'],
-                                                  key=prefix + ':followed_line')
+            b.checkbox('Usou seguidor de linha', value=attempt['followed_line'],
+                       key=prefix + ':followed_line', on_change=update_result_field,
+                       args=(payload, attempt, 'followed_line', prefix + ':followed_line'))
             b.caption('Sem bônus de navegação.' if attempt['followed_line'] else 'Bônus de navegação: +20%.')
-        update_completion(payload)
         perfect_editor(payload, prefix)
         fatal = any(i['type'] in ('colisao_grave', 'desclassificacao') for i in attempt['incidents'])
         if len(payload['attempts']) == 2:
             previous = payload['attempts'][0]
             st.info(f"Tentativa 2. O reinício descartou os pontos da primeira; seus {previous['elapsed_s']:g} s continuam consumidos.")
             with st.expander('Primeira tentativa preservada'):
-                previous['elapsed_s'] = st.number_input('Tempo consumido na primeira tentativa (segundos)',
+                st.number_input('Tempo consumido na primeira tentativa (segundos)',
                     min_value=0.0, value=float(previous['elapsed_s']), key=prefix + ':previous_elapsed',
                     on_change=update_result_field,
                     args=(payload, previous, 'elapsed_s', prefix + ':previous_elapsed'))
@@ -352,16 +388,18 @@ def render_editor(store):
         with st.expander('Dados do teste e observações'):
             date = datetime.fromisoformat(payload['tested_at']).astimezone(TZ)
             a, b, c = st.columns(3)
-            day = a.date_input('Data do teste', value=date.date(), key=prefix + ':day')
-            clock = b.time_input('Hora do teste (São Paulo)', value=date.time().replace(microsecond=0), key=prefix + ':clock')
-            payload['tested_at'] = datetime.combine(day, clock, tzinfo=TZ).isoformat()
-            payload['limit_s'] = c.number_input('Limite (minutos)', min_value=1/60,
+            a.date_input('Data do teste', value=date.date(), key=prefix + ':day',
+                         on_change=update_test_datetime, args=(payload, prefix))
+            b.time_input('Hora do teste (São Paulo)', value=date.time().replace(microsecond=0), key=prefix + ':clock',
+                         on_change=update_test_datetime, args=(payload, prefix))
+            c.number_input('Limite (minutos)', min_value=1/60,
                 value=float(payload['limit_s']/60), key=prefix + ':limit',
                 on_change=update_result_field,
-                args=(payload, payload, 'limit_s', prefix + ':limit', 60)) * 60
+                args=(payload, payload, 'limit_s', prefix + ':limit', 60))
             if payload['scenario']['mission'] == 'FINAL' and payload['limit_s'] != 1200:
                 st.caption('Este treino usa o limite do cenário. A final do PDF tem 20 minutos; as estatísticas separam limites diferentes.')
-            payload['notes'] = st.text_area('Observações do teste', value=payload['notes'], key=prefix + ':notes')
+            st.text_area('Observações do teste', value=payload['notes'], key=prefix + ':notes',
+                         on_change=update_result_field, args=(payload, payload, 'notes', prefix + ':notes'))
         if len(payload['attempts']) == 1 and not fatal:
             with st.expander('Reiniciar tentativa'):
                 st.caption('Descarta os pontos desta tentativa e mantém o tempo consumido. Permitido uma vez por teste.')
@@ -376,29 +414,11 @@ def render_editor(store):
         if not attempt['incidents']:
             st.caption('Nenhum incidente registrado nesta tentativa.')
         incident_editor(store, payload, attempt, prefix)
-    update_completion(payload)
     with review_tab:
         st.subheader('Conferir pontuação')
         with st.expander('Regras de pontuação'):
             st.caption('O bônus de tempo só é aplicado com Perfect Run.')
             st.json(payload['rules'])
-        try:
-            calculated = score(payload)
-            saved = store.latest(payload['id'])
-            if canonical(saved['payload']) != canonical(payload):
-                persist(store, payload)
-            saved_notice.caption(f"Salvo automaticamente · revisão {st.session_state['work_revision']}")
-        except ValueError as exc:
-            st.error(str(exc))
-            return
-        with summary.container():
-            a, b, c = st.columns(3)
-            a.metric('Pontuação provisória' if calculated['pending'] else 'Pontuação do rascunho', f"{calculated['total']:g}")
-            done = sum(attempt['arrivals'].values()) + sum(o[k] for o in attempt['objects']
-                                                       for k in ('identified', 'captured', 'delivered'))
-            total = len(attempt['arrivals']) + 3 * len(attempt['objects'])
-            b.metric('Tarefas realizadas', f'{done}/{total}')
-            c.metric('Tempo acumulado', f"{calculated['elapsed_s']/60:.2f} min")
         score_view(calculated)
         reviewed = st.checkbox('Revisei as tarefas, o tempo, os incidentes e a memória de cálculo', key=prefix + ':reviewed')
         if st.button('Finalizar teste', type='primary', disabled=not reviewed, key=prefix + ':finalize'):
@@ -524,10 +544,19 @@ def mission_statistics(rows):
     d.metric('Missões concluídas', f"{data['completion_rate']:.0%}")
     a.metric('Testes com Perfect Run', f"{data['perfect_rate']:.0%}")
     b.metric('Tempo médio com todas as tarefas realizadas', '—' if data['mean_completed_s'] is None else f"{data['mean_completed_s']/60:.2f} min")
-    timeline = pd.DataFrame(data['timeline'])
-    timeline['data'] = pd.to_datetime(timeline['data'], utc=True).dt.tz_convert('America/Sao_Paulo')
     st.subheader('Evolução da pontuação')
-    st.line_chart(timeline, x='data', y='pontos')
+    st.caption('Testes em ordem de realização, com espaçamento igual. Passe o mouse para ver data e seed; clique em um ponto para abrir os detalhes. Duplo clique limpa a seleção.')
+    chart_state = st.altair_chart(score_history_chart(data['timeline']), width='stretch',
+        key=f'statistics_timeline_{mission}_{index}', on_select='rerun',
+        selection_mode='teste_selecionado',
+        alt='Evolução da pontuação por número do teste. Passe o mouse ou selecione um ponto para consultar o teste.')
+    picked = chart_state.get('selection', {}).get('teste_selecionado', [])
+    if picked:
+        picked_id = picked[0].get('teste')
+        selected_row = next((row for row in selected if row['record_id'] == picked_id), None)
+        if selected_row is not None:
+            number = next(i for i, item in enumerate(data['timeline'], 1) if item['teste'] == picked_id)
+            statistics_test_details(selected_row, number)
     st.subheader('Tempos das missões concluídas')
     completed = [r for r in selected if r['score']['completed']]
     if completed:
@@ -541,6 +570,38 @@ def mission_statistics(rows):
         st.bar_chart(frame.groupby('Causa', as_index=False)['Pontos perdidos'].sum(), x='Causa', y='Pontos perdidos')
     else:
         st.success('Nenhuma perda registrada nesses testes.')
+
+
+def statistics_test_details(row, number):
+    payload = row['payload']
+    tested = datetime.fromisoformat(payload['tested_at']).astimezone(TZ)
+    with st.container(border=True):
+        st.subheader(f"Teste {number} · {payload['scenario']['mission']} / seed {payload['seed']}")
+        st.caption(f"{tested.strftime('%d/%m/%Y %H:%M:%S')} (São Paulo) · "
+                   f"{len(payload['attempts'])} tentativa(s) · limite de {payload['limit_s']/60:g} min")
+        score_view(row['score'])
+        st.markdown('**Resultado por objeto**')
+        st.dataframe([{'Objeto': obj['id'], 'Origem': obj['source'], 'Destino': obj['destination'],
+                       'Identificado': obj['identified'], 'Capturado': obj['captured'],
+                       'Entrega correta': obj['delivered']}
+                      for obj in payload['attempts'][-1]['objects']], hide_index=True, width='stretch')
+        with st.expander('Incidentes e observações'):
+            incidents = [{'Tentativa': i, 'Incidente': INCIDENTS[item['type']],
+                          'Área': item['area'] or '—', 'Objeto': item['object'],
+                          'Observação': item['cause']}
+                         for i, attempt in enumerate(payload['attempts'], 1) for item in attempt['incidents']]
+            if incidents:
+                st.dataframe(incidents, hide_index=True, width='stretch')
+            else:
+                st.caption('Nenhum incidente registrado.')
+            st.write(payload['notes'] or 'Sem observações.')
+        with st.expander('Arquivos deste teste'):
+            files = [('scenario', payload['scenario']['file']), ('plan', payload.get('plan'))]
+            for kind, attachment in files:
+                if attachment:
+                    st.download_button('Baixar cenário' if kind == 'scenario' else 'Baixar plano',
+                        attachment['text'], file_name=attachment['name'], mime='application/x-yaml',
+                        key=f"statistics_file_{row['record_id']}_{kind}")
 
 
 def global_errors_view(rows):

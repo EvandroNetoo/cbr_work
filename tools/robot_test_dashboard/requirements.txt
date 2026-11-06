@@ -1,4 +1,5 @@
 streamlit==1.66.0
+altair==6.3.0
 pandas==2.3.3
 # Compatível com NumPy 1.x usado pelos pacotes ROS deste workspace.
 numpy>=1.26,<2

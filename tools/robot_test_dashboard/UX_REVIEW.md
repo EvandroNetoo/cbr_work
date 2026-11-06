@@ -127,3 +127,37 @@ Perfect Run e a pontuação com variação medida de **0 px** na rolagem e na po
 do controle. Também foram verificados tempo, incidentes, seleção manual, retorno
 ao automático e recarga da página, sem erros JavaScript. Evidências em
 `/tmp/cbr-perfect-check/`.
+
+
+## Resumo persistente durante a edição
+
+A reserva de altura não impedia o conteúdo de piscar: o editor ainda emitia
+`st.empty()` e só preenchia o resumo e o aviso de salvamento ao final da ficha.
+Os placeholders foram removidos. Callbacks atualizam os dados antes do render;
+pontuação e persistência são calculadas primeiro, e métricas e status são
+emitidos diretamente, uma vez, na mesma posição da árvore da interface.
+
+O teste opcional `tests/test_summary_stability_browser.py` verifica a identidade
+dos elementos do resumo, as três métricas, o status de salvamento e a posição
+do controle durante uma edição real no Chrome. Ele reproduziu remoções e um
+resumo temporariamente vazio no código anterior, e passou com a correção. Assim,
+a validação cobre a continuidade dos elementos, além da altura e da rolagem.
+
+Os testes funcionais também conferem que resumo, revisão salva e metadados
+refletem a primeira alteração, sem exigir outra interação. O teste de navegador
+usa seu próprio servidor e banco temporário e requer Playwright e Chromium
+(ou o Google Chrome instalado); ele é opcional na execução comum do pytest.
+
+
+## Posição do checkbox de Perfect Run
+
+A lógica usa Automático/Manual. O checkbox e seu rótulo ficam logo abaixo das
+opções, alinhados à esquerda, na posição anteriormente ocupada pelo texto de
+status. Em Automático ele mostra o estado calculado e permanece desabilitado;
+em Manual fica habilitado e preserva a escolha. O controle deixa de ficar
+isolado na coluna direita. O resumo persistente e o salvamento mantêm a correção
+que evita remover e recriar os blocos durante a edição.
+
+Validação: **99 testes aprovados** e conferência no Chrome do alinhamento à
+esquerda, checkbox abaixo das opções, bloqueio em Automático, edição em Manual
+e retorno ao estado automático. Prévia: `/tmp/cbr-perfect-aligned/perfect-run.png`.
