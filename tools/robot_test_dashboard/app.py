@@ -10,25 +10,19 @@ from analytics import accumulated_errors, eligible_rows, groups, summarize, summ
 from domain import (INCIDENTS, TZ, add_incident, canonical, import_scenario,
                     new_record, restart, score, upgrade_rules, enable_perfect_selection, perfect_run)
 from storage import Store
-from generation_ui import generation_form
+from generation_ui import generation_form, settings_form
+from ui import apply_theme, workflow_step
 
 
 st.set_page_config(page_title='Bancada de testes · CBR', page_icon='🤖', layout='wide')
-st.markdown('''<style>
-    .stApp {background: #f5f8fc; color: #15324f;}
-    h1,h2,h3 {font-family: "DejaVu Sans", sans-serif; color: #15324f;}
-    .block-container {padding-top: 2rem; max-width: 1300px;}
-    [data-testid="stSidebar"] {background: #e7eff8;}
-    [data-testid="stMetric"] {border-left: 4px solid #2463a6; padding-left: 1rem;}
-    button:focus-visible, input:focus-visible {outline: 3px solid #ba630c;}
-</style>''', unsafe_allow_html=True)
+apply_theme()
 
 STATUS = {'draft': 'Rascunho', 'finalized': 'Finalizado', 'void': 'Anulado'}
 
 
 def label(row):
     p = row['payload']
-    return f"{p['scenario']['mission']} / seed {p['seed']} — {datetime.fromisoformat(p['tested_at']).strftime('%d/%m/%Y %H:%M')} — {STATUS[row['status']]} — {row['record_id'][:8]}"
+    return f"{p['scenario']['mission']} / seed {p['seed']} — {datetime.fromisoformat(p['tested_at']).strftime('%d/%m/%Y %H:%M:%S')} — {STATUS[row['status']]}"
 
 
 def activate(row):
@@ -36,6 +30,9 @@ def activate(row):
     st.session_state['work_revision'] = row['revision']
     st.session_state['work_status'] = row['status']
     st.session_state['editor_epoch'] = st.session_state.get('editor_epoch', 0) + 1
+    st.session_state['navigation_next'] = 'Registrar resultado'
+    st.session_state['editor_tab'] = 'Resultado'
+    st.query_params['teste'] = row['record_id']
 
 
 def persist(store, payload, status='draft', reason='', reviewed=False):
@@ -74,12 +71,13 @@ def score_view(calculated):
 
 
 def import_form(store):
-    st.header('Novo teste')
-    mode = st.radio('Origem do cenário', ['Importar cenário', 'Gerar por seed'], horizontal=True)
+    st.title('Preparar missão')
+    mode = st.radio('Origem do cenário', ['Gerar por seed', 'Importar cenário'], horizontal=True)
     if mode == 'Gerar por seed':
         generation_form(store, activate)
         return
-    st.write('Importe o cenário da equipe. A ficha começa com as tarefas realizadas; marque as falhas durante a revisão.')
+    workflow_step(1)
+    st.caption('Use o arquivo de equipe para abrir um teste com um cenário existente.')
     upload = st.file_uploader('Cenário do Commander (*_equipe.yaml)', type=['yaml', 'yml'], key='scenario_upload')
     if upload is None:
         return
@@ -94,7 +92,7 @@ def import_form(store):
     current = st.session_state.get('work')
     if current:
         st.info('A ficha atual permanece salva. Criar outro teste fecha a edição atual.')
-    if st.button('Criar rascunho', type='primary'):
+    if st.button('Registrar teste com estes arquivos', type='primary'):
         try:
             attachment = {'name': plan.name, 'text': plan.getvalue().decode('utf-8-sig')} if plan else None
             payload = new_record(scenario, seed, attachment)
@@ -109,7 +107,7 @@ def incident_editor(store, payload, attempt, prefix):
     automatic = payload['rules'].get('automatic_percentages', False)
     areas = payload['scenario']['areas']
     objects = [o['id'] for o in attempt['objects']]
-    with st.expander('Adicionar incidente'):
+    with st.container(border=True):
         kind = st.selectbox('Tipo de incidente', list(INCIDENTS), format_func=INCIDENTS.get, key=prefix + ':incident_kind')
         with st.form(prefix + ':incident', clear_on_submit=True):
             a, b = st.columns(2)
@@ -193,141 +191,219 @@ def adjustment_editor(store, payload, attempt, prefix):
                     st.rerun()
 
 
+def update_completion(payload):
+    attempt = payload['attempts'][-1]
+    all_tasks = all(attempt['arrivals'].values()) and all(
+        obj[field] for obj in attempt['objects'] for field in ('identified', 'captured', 'delivered'))
+    fatal = any(i['type'] in ('colisao_grave', 'desclassificacao') for i in attempt['incidents'])
+    attempt['completed'] = all_tasks and not fatal
+
+
+def update_result_field(payload, target, field, widget_key, multiplier=1):
+    value = st.session_state[widget_key]
+    target[field] = value if multiplier == 1 else value * multiplier
+    update_completion(payload)
+
+
+def perfect_editor(payload, prefix):
+    attempt = payload['attempts'][-1]
+    mode_key = prefix + ':perfect_mode'
+    perfect_key = prefix + ':perfect'
+    manual = attempt.get('perfect_override') is not None
+    st.session_state[mode_key] = 'Manual' if manual else 'Automático'
+
+    def select_mode():
+        if st.session_state[mode_key] == 'Automático':
+            attempt.pop('perfect_override', None)
+        else:
+            attempt['perfect_override'] = perfect_run(payload)
+
+    def select_perfect():
+        if st.session_state[mode_key] == 'Manual':
+            attempt['perfect_override'] = st.session_state[perfect_key]
+
+    a, b = st.columns([2, 1], vertical_alignment='center')
+    a.radio('Cálculo do Perfect Run', ['Automático', 'Manual'], horizontal=True,
+            key=mode_key, on_change=select_mode,
+            help='Automático acompanha tarefas, incidentes e limite de tempo. Manual mantém a sua escolha.')
+    st.session_state[perfect_key] = perfect_run(payload)
+    b.checkbox('Perfect Run', key=perfect_key, disabled=not manual, on_change=select_perfect)
+    st.caption('Manual: sua escolha fica fixa. Selecione Automático para acompanhar as alterações.'
+               if manual else 'Automático: todas as tarefas realizadas, dentro do tempo e sem incidentes.')
+
+
 def task_editor(store, payload, attempt, prefix):
-    st.subheader('Tarefas da tentativa atual')
-    st.caption('Os resultados são independentes. Uma queda não apaga uma captura que já aconteceu.')
-    choices = {}
-    for area in attempt['arrivals']:
-        choices[f'Chegada · {area}'] = ('arrival', area)
-    for obj in attempt['objects']:
-        for name, label_text in [('identified', 'Identificar'), ('captured', 'Capturar'), ('delivered', 'Entregar')]:
-            choices[f"{label_text} · objeto {obj['id']}"] = (name, obj['id'])
-    remaining = st.multiselect('Tarefas que ficaram sem realizar ao interromper', list(choices), key=prefix + ':remaining')
-    if st.button('Marcar selecionadas como não realizadas', key=prefix + ':mark_remaining', disabled=not remaining):
-        for selected in remaining:
-            kind, identifier = choices[selected]
-            if kind == 'arrival':
-                attempt['arrivals'][identifier] = False
-                st.session_state[prefix + ':arrival:' + identifier] = False
-            else:
-                next(o for o in attempt['objects'] if o['id'] == identifier)[kind] = False
-                st.session_state[f'{prefix}:{kind}:{identifier}'] = False
-        attempt['completed'] = False
-        st.session_state[prefix + ':completed'] = False
-        persist(store, payload)
-        st.rerun()
-    cols = st.columns(4)
-    for n, area in enumerate(attempt['arrivals']):
-        attempt['arrivals'][area] = cols[n % 4].checkbox('Chegou a ' + area, value=attempt['arrivals'][area], key=prefix + ':arrival:' + area)
-    st.markdown('**Objeto e transporte esperado**')
-    for obj in attempt['objects']:
-        a, b, c, d = st.columns([3, 2, 2, 2])
-        a.write(f"**{obj['id']}** · {obj['source']} → {obj['destination']}")
-        for col, key, text in [(b, 'identified', 'Identificado'), (c, 'captured', 'Capturado'), (d, 'delivered', 'Entrega correta')]:
-            obj[key] = col.checkbox(text, value=obj[key], key=f"{prefix}:{key}:{obj['id']}")
+    st.subheader('Resultado por objeto')
+    st.caption('As tarefas começam marcadas. Desmarque o que não foi realizado; cada resultado é independente.')
+    with st.container(key='task_grid'):
+        headers = st.columns([3, 2, 2, 2])
+        for col, title in zip(headers, ['Transporte', 'Identificado', 'Capturado', 'Entrega correta']):
+            col.markdown('**' + title + '**')
+        for obj in attempt['objects']:
+            cols = st.columns([3, 2, 2, 2])
+            cols[0].write(f"**Cubo {obj['id']}** · {obj['source']} → {obj['destination']}")
+            for col, key, text in zip(cols[1:], ['identified', 'captured', 'delivered'],
+                                      ['Identificado', 'Capturado', 'Entrega correta']):
+                obj[key] = col.checkbox(text + f" · cubo {obj['id']}", value=obj[key],
+                                       key=f"{prefix}:{key}:{obj['id']}", label_visibility='collapsed',
+                                       on_change=update_result_field,
+                                       args=(payload, obj, key, f"{prefix}:{key}:{obj['id']}"))
+    reached = sum(attempt['arrivals'].values())
+    with st.expander(f"Chegadas às áreas · {reached}/{len(attempt['arrivals'])} realizadas"):
+        cols = st.columns(4)
+        for n, area in enumerate(attempt['arrivals']):
+            attempt['arrivals'][area] = cols[n % 4].checkbox(
+                'Chegou a ' + area, value=attempt['arrivals'][area], key=prefix + ':arrival:' + area,
+                on_change=update_result_field,
+                args=(payload, attempt['arrivals'], area, prefix + ':arrival:' + area))
+    with st.expander('Marcar várias tarefas como não realizadas'):
+        choices = {f'Chegada · {area}': ('arrival', area) for area in attempt['arrivals']}
+        for obj in attempt['objects']:
+            for name, title in [('identified', 'Identificar'), ('captured', 'Capturar'), ('delivered', 'Entregar')]:
+                choices[f"{title} · objeto {obj['id']}"] = (name, obj['id'])
+        remaining = st.multiselect('Tarefas que ficaram sem realizar ao interromper', list(choices), key=prefix + ':remaining')
+        def mark_remaining():
+            for selected in remaining:
+                kind, identifier = choices[selected]
+                if kind == 'arrival':
+                    attempt['arrivals'][identifier] = False
+                    st.session_state[prefix + ':arrival:' + identifier] = False
+                else:
+                    next(o for o in attempt['objects'] if o['id'] == identifier)[kind] = False
+                    st.session_state[f'{prefix}:{kind}:{identifier}'] = False
+            attempt['completed'] = False
+            persist(store, payload)
+        st.button('Marcar selecionadas como não realizadas', key=prefix + ':mark_remaining',
+                  disabled=not remaining, on_click=mark_remaining)
 
 
+def go_to(page):
+    st.session_state['navigation_next'] = page
+    st.rerun()
+
+
+@st.fragment
 def render_editor(store):
     payload = st.session_state.get('work')
     if not payload:
+        st.title('Registrar resultado')
+        st.info('Prepare uma missão ou abra um rascunho do Histórico para registrar o resultado.')
+        if st.button('Preparar missão', type='primary'):
+            go_to('Preparar missão')
         return
+    st.title(f"{payload['scenario']['mission']} / seed {payload['seed']}")
     if st.session_state['work_status'] != 'draft':
-        st.success('Registro salvo. Abra uma correção pelo Histórico se precisar alterar a ficha.')
+        workflow_step(3)
+        if st.session_state['work_status'] == 'finalized':
+            st.success('Teste finalizado e salvo no Histórico.')
+        else:
+            st.warning('Este registro está anulado. Consulte as revisões no Histórico.')
         score_view(store.latest(payload['id'])['score'])
+        if st.button('Preparar próxima missão', type='primary'):
+            st.session_state.pop('work', None)
+            go_to('Preparar missão')
+        if st.button('Consultar no Histórico'):
+            go_to('Histórico')
         return
-    st.divider()
-    st.header(f"Ficha · {payload['scenario']['mission']} / seed {payload['seed']}")
-    st.caption('Rascunho com salvamento automático a cada alteração. Não participa das estatísticas até ser revisado e finalizado.')
+    workflow_step(3 if st.session_state.get('editor_tab') == 'Revisão' else 2)
+    st.caption('Rascunho salvo automaticamente. Registre as falhas e o tempo; depois abra Revisão para finalizar.')
+    # Keep these regions mounted and reserve their height while values update.
+    with st.container(key='result_summary'):
+        summary = st.empty()
+    with st.container(key='save_status'):
+        saved_notice = st.empty()
     prefix = f"{payload['id']}:{st.session_state['editor_epoch']}:{len(payload['attempts'])}"
     enable_perfect_selection(payload)
-    if not payload['rules'].get('automatic_percentages', False):
-        st.info('Ficha antiga: seu cálculo original foi preservado. Atualize para calcular navegação e fita automaticamente, mantendo a revisão anterior no histórico.')
-        if st.button('Atualizar ficha para cálculo automático'):
-            upgrade_rules(payload)
-            st.session_state['editor_epoch'] += 1
-            persist(store, payload)
-            st.rerun()
-    date = datetime.fromisoformat(payload['tested_at']).astimezone(TZ)
-    a, b, c = st.columns(3)
-    day = a.date_input('Data do teste', value=date.date(), key=prefix + ':day')
-    clock = b.time_input('Hora do teste (São Paulo)', value=date.time().replace(microsecond=0), key=prefix + ':clock')
-    payload['tested_at'] = datetime.combine(day, clock, tzinfo=TZ).isoformat()
-    payload['limit_s'] = c.number_input('Limite (minutos)', min_value=1/60, value=float(payload['limit_s']/60), key=prefix + ':limit') * 60
-    if payload['scenario']['mission'] == 'FINAL' and payload['limit_s'] != 1200:
-        st.info('Treino com limite diferente do PDF CBR 2026: a final no regulamento tem 20 minutos. Este teste usa o limite indicado acima e será comparado somente com testes do mesmo limite.')
-    attempt = payload['attempts'][-1]
-    if payload['rules'].get('automatic_percentages', False):
-        attempt['followed_line'] = st.checkbox('Usou seguidor de linha', value=attempt['followed_line'], key=prefix + ':followed_line')
-        st.caption('Sem bônus de navegação.' if attempt['followed_line'] else 'Navegação sem seguir linha: bônus automático de 20%.')
-    attempt['elapsed_s'] = st.number_input(f"Tempo consumido nesta tentativa (segundos) · tentativa {len(payload['attempts'])}", min_value=0.0, value=float(attempt['elapsed_s']), key=prefix + ':elapsed')
-    fatal = any(i['type'] in ('colisao_grave', 'desclassificacao') for i in attempt['incidents'])
-    if len(payload['attempts']) == 2:
-        previous = payload['attempts'][0]
-        st.info(f"Reinício utilizado. {previous['elapsed_s']:g} s da primeira tentativa continuam consumidos; seus pontos foram descartados.")
-        with st.expander('Consultar a primeira tentativa preservada'):
-            previous['elapsed_s'] = st.number_input('Tempo consumido na primeira tentativa (segundos)', min_value=0.0,
-                                                    value=float(previous['elapsed_s']), key=prefix + ':previous_elapsed')
-            st.json(previous)
-        if previous['adjustments']:
-            st.caption('Decisões da primeira tentativa: permanecem no histórico, com seus pontos descartados após o reinício.')
-            adjustment_editor(store, payload, previous, prefix + ':previous')
-    task_editor(store, payload, attempt, prefix)
-    incident_editor(store, payload, attempt, prefix)
-    all_tasks = all(attempt['arrivals'].values()) and all(o[k] for o in attempt['objects'] for k in ('identified', 'captured', 'delivered'))
-    attempt['completed'] = all_tasks and not fatal
-    perfect_key = prefix + ':perfect'
-    st.session_state[perfect_key] = perfect_run(payload)
-
-    def select_perfect():
-        attempt['perfect_override'] = st.session_state[perfect_key]
-
-    st.checkbox('Perfect Run', key=perfect_key, on_change=select_perfect)
-    if attempt.get('perfect_override') is not None:
-        st.caption('Perfect Run definido manualmente.')
-        if st.button('Voltar ao automático', key=prefix + ':perfect_auto'):
-            attempt.pop('perfect_override', None)
-            persist(store, payload)
-            st.rerun()
-    else:
-        st.caption('Automático: todas as tarefas dentro do tempo e nenhum incidente. Você pode marcar ou desmarcar manualmente.')
-    perfect = perfect_run(payload)
-    bonus = len(attempt['objects']) * payload['rules']['perfect_per_object'] if perfect else 0
-    st.caption(f'Bônus Perfect Run: +{bonus:g} pontos.')
-    st.caption('O tempo restante só acrescenta pontos com Perfect Run marcado.')
-    payload['notes'] = st.text_area('Observações do teste', value=payload['notes'], key=prefix + ':notes')
-    try:
-        calculated = score(payload)
-        saved = store.latest(payload['id'])
-        if canonical(saved['payload']) != canonical(payload):
-            persist(store, payload)
-        st.caption(f"Salvo automaticamente · revisão {st.session_state['work_revision']}")
-    except ValueError as exc:
-        st.error(str(exc))
-        return
-    score_view(calculated)
-    st.sidebar.metric('Prévia da ficha aberta', f"{calculated['total']:g} pontos")
-    st.sidebar.caption('Rascunho · ainda fora das estatísticas')
-    with st.expander('Regras e interpretações deste teste'):
-        st.json(payload['rules'])
-    reviewed = st.checkbox('Revisei as tarefas, o tempo, os incidentes e a memória de cálculo', key=prefix + ':reviewed')
-    if st.button('Finalizar teste', type='primary', disabled=not reviewed, key=prefix + ':finalize'):
+    result_tab, incidents_tab, review_tab = st.tabs(['Resultado', 'Incidentes', 'Revisão'], key='editor_tab', on_change='rerun')
+    with result_tab:
+        if not payload['rules'].get('automatic_percentages', False):
+            with st.expander('Cálculo de fichas anteriores'):
+                st.caption('A pontuação original foi preservada. Atualize para calcular navegação e fita automaticamente.')
+                if st.button('Atualizar ficha para cálculo automático'):
+                    upgrade_rules(payload)
+                    st.session_state['editor_epoch'] += 1
+                    persist(store, payload)
+                    st.rerun()
+        attempt = payload['attempts'][-1]
+        a, b = st.columns(2)
+        attempt['elapsed_s'] = a.number_input('Tempo consumido (segundos)', min_value=0.0,
+            value=float(attempt['elapsed_s']), key=prefix + ':elapsed',
+            on_change=update_result_field, args=(payload, attempt, 'elapsed_s', prefix + ':elapsed'),
+            help=f"Tempo desta tentativa, a {len(payload['attempts'])}ª do teste.")
+        if payload['rules'].get('automatic_percentages', False):
+            attempt['followed_line'] = b.checkbox('Usou seguidor de linha', value=attempt['followed_line'],
+                                                  key=prefix + ':followed_line')
+            b.caption('Sem bônus de navegação.' if attempt['followed_line'] else 'Bônus de navegação: +20%.')
+        update_completion(payload)
+        perfect_editor(payload, prefix)
+        fatal = any(i['type'] in ('colisao_grave', 'desclassificacao') for i in attempt['incidents'])
+        if len(payload['attempts']) == 2:
+            previous = payload['attempts'][0]
+            st.info(f"Tentativa 2. O reinício descartou os pontos da primeira; seus {previous['elapsed_s']:g} s continuam consumidos.")
+            with st.expander('Primeira tentativa preservada'):
+                previous['elapsed_s'] = st.number_input('Tempo consumido na primeira tentativa (segundos)',
+                    min_value=0.0, value=float(previous['elapsed_s']), key=prefix + ':previous_elapsed',
+                    on_change=update_result_field,
+                    args=(payload, previous, 'elapsed_s', prefix + ':previous_elapsed'))
+                st.json(previous)
+                if previous['adjustments']:
+                    adjustment_editor(store, payload, previous, prefix + ':previous')
+        task_editor(store, payload, attempt, prefix)
+        with st.expander('Dados do teste e observações'):
+            date = datetime.fromisoformat(payload['tested_at']).astimezone(TZ)
+            a, b, c = st.columns(3)
+            day = a.date_input('Data do teste', value=date.date(), key=prefix + ':day')
+            clock = b.time_input('Hora do teste (São Paulo)', value=date.time().replace(microsecond=0), key=prefix + ':clock')
+            payload['tested_at'] = datetime.combine(day, clock, tzinfo=TZ).isoformat()
+            payload['limit_s'] = c.number_input('Limite (minutos)', min_value=1/60,
+                value=float(payload['limit_s']/60), key=prefix + ':limit',
+                on_change=update_result_field,
+                args=(payload, payload, 'limit_s', prefix + ':limit', 60)) * 60
+            if payload['scenario']['mission'] == 'FINAL' and payload['limit_s'] != 1200:
+                st.caption('Este treino usa o limite do cenário. A final do PDF tem 20 minutos; as estatísticas separam limites diferentes.')
+            payload['notes'] = st.text_area('Observações do teste', value=payload['notes'], key=prefix + ':notes')
+        if len(payload['attempts']) == 1 and not fatal:
+            with st.expander('Reiniciar tentativa'):
+                st.caption('Descarta os pontos desta tentativa e mantém o tempo consumido. Permitido uma vez por teste.')
+                confirm = st.checkbox('Confirmo o reinício da rodada', key=prefix + ':confirm_restart')
+                if st.button('Reiniciar rodada', disabled=not confirm, key=prefix + ':restart'):
+                    attempt['completed'] = False
+                    restart(payload)
+                    persist(store, payload)
+                    st.session_state['editor_epoch'] += 1
+                    st.rerun()
+    with incidents_tab:
+        if not attempt['incidents']:
+            st.caption('Nenhum incidente registrado nesta tentativa.')
+        incident_editor(store, payload, attempt, prefix)
+    update_completion(payload)
+    with review_tab:
+        st.subheader('Conferir pontuação')
+        with st.expander('Regras de pontuação'):
+            st.caption('O bônus de tempo só é aplicado com Perfect Run.')
+            st.json(payload['rules'])
         try:
-            persist(store, payload, status='finalized', reviewed=True)
-            st.rerun()
+            calculated = score(payload)
+            saved = store.latest(payload['id'])
+            if canonical(saved['payload']) != canonical(payload):
+                persist(store, payload)
+            saved_notice.caption(f"Salvo automaticamente · revisão {st.session_state['work_revision']}")
         except ValueError as exc:
             st.error(str(exc))
-    if len(payload['attempts']) == 1 and not fatal:
-        st.caption('O reinício abaixo descarta os pontos desta tentativa e mantém seu tempo consumido.')
-        confirm = st.checkbox('Confirmo o reinício da rodada', key=prefix + ':confirm_restart')
-        if st.button('Reiniciar rodada', disabled=not confirm, key=prefix + ':restart'):
-            try:
-                attempt['completed'] = False
-                restart(payload)
-                persist(store, payload)
-                st.session_state['editor_epoch'] += 1
-                st.rerun()
-            except ValueError as exc:
-                st.error(str(exc))
+            return
+        with summary.container():
+            a, b, c = st.columns(3)
+            a.metric('Pontuação provisória' if calculated['pending'] else 'Pontuação do rascunho', f"{calculated['total']:g}")
+            done = sum(attempt['arrivals'].values()) + sum(o[k] for o in attempt['objects']
+                                                       for k in ('identified', 'captured', 'delivered'))
+            total = len(attempt['arrivals']) + 3 * len(attempt['objects'])
+            b.metric('Tarefas realizadas', f'{done}/{total}')
+            c.metric('Tempo acumulado', f"{calculated['elapsed_s']/60:.2f} min")
+        score_view(calculated)
+        reviewed = st.checkbox('Revisei as tarefas, o tempo, os incidentes e a memória de cálculo', key=prefix + ':reviewed')
+        if st.button('Finalizar teste', type='primary', disabled=not reviewed, key=prefix + ':finalize'):
+            persist(store, payload, status='finalized', reviewed=True)
+            st.rerun()
 
 
 def archive_controls(store):
@@ -346,11 +422,11 @@ def archive_controls(store):
 
 
 def history_page(store):
-    st.header('Histórico')
-    archive_controls(store)
+    st.title('Histórico')
+    st.caption('Consulte resultados ou continue um rascunho. Exportação e backups ficam em Configurações.')
     rows = store.list_latest()
     if not rows:
-        st.info('Crie o primeiro teste na tela Novo teste.')
+        st.info('Prepare uma missão para criar o primeiro teste.')
         return
     a, b, c = st.columns(3)
     mission = a.selectbox('Missão', ['Todas'] + sorted({r['payload']['scenario']['mission'] for r in rows}))
@@ -365,8 +441,15 @@ def history_page(store):
     if not rows:
         st.info('Nenhum teste nesse filtro.')
         return
+    st.dataframe([{'Prova': r['payload']['scenario']['mission'], 'Seed': r['payload']['seed'],
+                   'Data': datetime.fromisoformat(r['payload']['tested_at']).strftime('%d/%m/%Y %H:%M'),
+                   'Situação': STATUS[r['status']], 'Pontos': r['score']['total']} for r in rows],
+                 hide_index=True, width='stretch')
     selected = st.selectbox('Escolha um teste', [r['record_id'] for r in rows], format_func=lambda x: label(next(r for r in rows if r['record_id'] == x)))
     latest = store.latest(selected)
+    if latest['status'] == 'draft' and st.button('Continuar teste', type='primary'):
+        activate(latest)
+        st.rerun()
     revisions = store.history(selected)
     rev = st.selectbox('Revisão para consultar', [r['revision'] for r in revisions],
                        format_func=lambda x: f"Revisão {x} · {STATUS[next(r for r in revisions if r['revision'] == x)['status']]}")
@@ -381,11 +464,7 @@ def history_page(store):
             attachment = attachment['file']
         if attachment:
             st.download_button(title, attachment['text'], attachment['name'], 'text/yaml', key=f"file:{selected}:{rev}:{key}")
-    if latest['status'] == 'draft':
-        if st.button('Abrir rascunho atual para edição'):
-            activate(latest)
-            st.rerun()
-    else:
+    if latest['status'] != 'draft':
         reason = st.text_input('Justificativa para corrigir ou anular o registro', key='revision_reason:' + selected)
         a, b = st.columns(2)
         if a.button('Criar revisão para correção', disabled=not reason.strip()):
@@ -394,7 +473,8 @@ def history_page(store):
                 st.rerun()
             except ValueError as exc:
                 st.error(str(exc))
-        if b.button('Anular registro', disabled=not reason.strip() or latest['status'] == 'void'):
+        confirm_void = st.checkbox('Confirmo a anulação deste registro', key='void:' + selected)
+        if b.button('Anular registro', disabled=not reason.strip() or not confirm_void or latest['status'] == 'void'):
             try:
                 store.save(latest['payload'], status='void', expected_revision=latest['revision'], reason=reason)
                 if st.session_state.get('work', {}).get('id') == selected:
@@ -405,7 +485,7 @@ def history_page(store):
 
 
 def statistics_page(store):
-    st.header('Estatísticas')
+    st.title('Estatísticas')
     rows = eligible_rows(store.list_latest())
     if not rows:
         st.info('Finalize um teste revisado e resolva as pendências para começar a comparar os resultados.')
@@ -491,29 +571,51 @@ try:
 except OSError as exc:
     st.error(f'Não foi possível criar o backup diário: {exc}')
     st.stop()
+pages = ['Preparar missão', 'Registrar resultado', 'Histórico', 'Estatísticas', 'Configurações']
+page_slugs = dict(zip(pages, ['preparar', 'resultado', 'historico', 'estatisticas', 'configuracoes']))
+requested_page = next((p for p in pages if page_slugs[p] == st.query_params.get('tela')), None)
+if (requested_page == 'Registrar resultado' and 'work' not in st.session_state
+        and 'navigation_next' not in st.session_state):
+    row = store.latest(st.query_params.get('teste', ''))
+    if row:
+        activate(row)
+if 'navigation_next' in st.session_state:
+    st.session_state['navigation'] = st.session_state.pop('navigation_next')
+if 'navigation' not in st.session_state:
+    st.session_state['navigation'] = requested_page or ('Registrar resultado' if 'work' in st.session_state else 'Preparar missão')
 with st.sidebar:
     st.title('Bancada CBR')
-    st.caption('Missões, seeds e resultados do robô')
-    page = st.radio('Navegação', ['Novo teste', 'Histórico', 'Estatísticas'])
-    st.caption('Dados locais · sem conexão com o robô')
-    st.caption('Backup diário: ' + backup_path.name)
+    st.caption('Preparar, testar e comparar')
+    def navigation_changed():
+        st.query_params['tela'] = page_slugs[st.session_state['navigation']]
+    page = st.radio('Navegação', pages, key='navigation', on_change=navigation_changed)
+    st.query_params['tela'] = page_slugs[page]
     if 'work' in st.session_state:
-        st.caption('Ficha aberta: ' + st.session_state['work']['id'][:8])
-        if st.button('Fechar ficha salva'):
+        payload = st.session_state['work']
+        st.divider()
+        st.markdown(f"**{payload['scenario']['mission']} / seed {payload['seed']}**")
+        st.caption(STATUS[st.session_state['work_status']])
+        if page != 'Registrar resultado' and st.button('Continuar teste aberto'):
+            go_to('Registrar resultado')
+        if st.button('Fechar ficha salva', type='tertiary'):
             st.session_state.pop('work', None)
-            st.rerun()
+            go_to('Preparar missão')
+    with st.expander('Armazenamento local'):
+        st.caption('Backup diário: ' + backup_path.name)
+        st.caption('O painel não envia comandos ao robô.')
 try:
-    if page == 'Novo teste':
-        if 'work' in st.session_state:
-            with st.expander('Criar outro teste'):
-                import_form(store)
-        else:
-            import_form(store)
+    if page == 'Preparar missão':
+        import_form(store)
+    elif page == 'Registrar resultado':
+        render_editor(store)
     elif page == 'Histórico':
         history_page(store)
-    else:
+    elif page == 'Estatísticas':
         statistics_page(store)
-    if page != 'Estatísticas':
-        render_editor(store)
+    else:
+        settings_form(store)
+        st.divider()
+        st.subheader('Dados e backups')
+        archive_controls(store)
 except (OSError, ValueError) as exc:
     st.error(str(exc))

@@ -53,7 +53,7 @@ def test_edit_autosave_reopen_review_and_finalize(tmp_path, monkeypatch, record)
     reopened = AppTest.from_file(str(APP), default_timeout=20).run()
     by_label(reopened.radio, 'Navegação').set_value('Histórico').run()
     assert not reopened.exception
-    by_label(reopened.button, 'Abrir rascunho atual para edição').click().run()
+    by_label(reopened.button, 'Continuar teste').click().run()
     assert not reopened.exception
     assert not reopened.error
     by_label(reopened.checkbox, 'Revisei as tarefas, o tempo, os incidentes e a memória de cálculo').check().run()
@@ -70,7 +70,7 @@ def test_bulk_unperformed_and_restart(tmp_path, monkeypatch, record):
     assert not app.exception
     assert not app.error
     assert store.latest(record['id'])['score']['missing'] == 200
-    by_label(app.number_input, 'Tempo consumido nesta tentativa (segundos) · tentativa 1').set_value(120).run()
+    by_label(app.number_input, 'Tempo consumido (segundos)').set_value(120).run()
     by_label(app.checkbox, 'Confirmo o reinício da rodada').check().run()
     by_label(app.button, 'Reiniciar rodada').click().run()
     assert not app.exception
@@ -120,7 +120,9 @@ def test_history_correction_void_and_statistics(tmp_path, monkeypatch, record):
     assert store.latest(record['id'])['status'] == 'draft'
     by_label(app.checkbox, 'Revisei as tarefas, o tempo, os incidentes e a memória de cálculo').check().run()
     by_label(app.button, 'Finalizar teste').click().run()
+    by_label(app.radio, 'Navegação').set_value('Histórico').run()
     by_label(app.text_input, 'Justificativa para corrigir ou anular o registro').input('Teste duplicado').run()
+    by_label(app.checkbox, 'Confirmo a anulação deste registro').check().run()
     by_label(app.button, 'Anular registro').click().run()
     assert not app.exception
     assert not app.error
@@ -173,7 +175,7 @@ def test_perfect_automatic_with_deductions_tasks_and_time(tmp_path, monkeypatch,
     record = new_record(scenario, '8')
     app, store = start_app(tmp_path, monkeypatch, record)
     assert by_label(app.checkbox, 'Perfect Run').value
-    assert not by_label(app.checkbox, 'Perfect Run').disabled
+    assert by_label(app.checkbox, 'Perfect Run').disabled
     assert not any('Missão concluída' in e.label for e in app.checkbox)
     by_label(app.selectbox, 'Tipo de incidente').set_value(incident).run()
     by_label(app.button, 'Adicionar incidente').click().run()
@@ -183,13 +185,14 @@ def test_perfect_automatic_with_deductions_tasks_and_time(tmp_path, monkeypatch,
     assert latest['score']['penalties'] == penalty
     if incident == 'fita':
         assert latest['score']['tape_loss'] > 0
+    by_label(app.radio, 'Cálculo do Perfect Run').set_value('Manual').run()
     by_label(app.checkbox, 'Perfect Run').check().run()
     assert store.latest(record['id'])['score']['perfect_bonus'] == 300
     assert store.latest(record['id'])['score']['time_bonus'] == 1800
     by_label(app.checkbox, 'Perfect Run').uncheck().run()
     assert store.latest(record['id'])['score']['perfect_bonus'] == 0
     assert store.latest(record['id'])['score']['time_bonus'] == 0
-    by_label(app.button, 'Voltar ao automático').click().run()
+    by_label(app.radio, 'Cálculo do Perfect Run').set_value('Automático').run()
     assert not by_label(app.checkbox, 'Perfect Run').value
     by_label(app.button, 'Remover').click().run()
     assert by_label(app.checkbox, 'Perfect Run').value
@@ -200,7 +203,7 @@ def test_perfect_automatic_with_deductions_tasks_and_time(tmp_path, monkeypatch,
     app.checkbox(key=key).check().run()
     assert by_label(app.checkbox, 'Perfect Run').value
     assert store.latest(record['id'])['score']['perfect_bonus'] == 300
-    by_label(app.number_input, 'Tempo consumido nesta tentativa (segundos) · tentativa 1').set_value(1801).run()
+    by_label(app.number_input, 'Tempo consumido (segundos)').set_value(1801).run()
     assert store.latest(record['id'])['score']['completed']
     assert not by_label(app.checkbox, 'Perfect Run').value
     assert store.latest(record['id'])['score']['perfect_bonus'] == 0
@@ -214,14 +217,114 @@ def test_manual_perfect_survives_reopening(tmp_path, monkeypatch, scenario):
     by_label(app.selectbox, 'Tipo de incidente').set_value('queda').run()
     by_label(app.button, 'Adicionar incidente').click().run()
     assert not by_label(app.checkbox, 'Perfect Run').value
+    by_label(app.radio, 'Cálculo do Perfect Run').set_value('Manual').run()
     by_label(app.checkbox, 'Perfect Run').check().run()
     by_label(app.button, 'Fechar ficha salva').click().run()
     by_label(app.radio, 'Navegação').set_value('Histórico').run()
-    by_label(app.button, 'Abrir rascunho atual para edição').click().run()
+    by_label(app.button, 'Continuar teste').click().run()
     assert by_label(app.checkbox, 'Perfect Run').value
     assert store.latest(record['id'])['score']['perfect_bonus'] == 300
-    by_label(app.button, 'Voltar ao automático').click().run()
+    by_label(app.radio, 'Cálculo do Perfect Run').set_value('Automático').run()
     assert not by_label(app.checkbox, 'Perfect Run').value
     assert store.latest(record['id'])['score']['perfect_bonus'] == 0
     assert not app.exception
     assert not app.error
+
+
+def test_preparation_keeps_technical_settings_off_the_main_flow(tmp_path, monkeypatch):
+    app, _ = start_app(tmp_path, monkeypatch)
+    assert app.radio(key='navigation').value == 'Preparar missão'
+    assert app.text_input(key='generation:seed')
+    assert not any(e.label in {'Pasta do Commander', 'Mapa YAML', 'Máximo de estados da busca'}
+                   for e in app.text_input)
+    assert not any(e.label == 'Salvar plano e registrar teste' for e in app.button)
+
+
+def test_history_does_not_render_editor_and_navigation_preserves_draft(tmp_path, monkeypatch, record):
+    app, store = start_app(tmp_path, monkeypatch, record)
+    by_label(app.number_input, 'Tempo consumido (segundos)').set_value(125).run()
+    by_label(app.radio, 'Navegação').set_value('Histórico').run()
+    assert not any(e.label == 'Tempo consumido (segundos)' for e in app.number_input)
+    by_label(app.button, 'Continuar teste aberto').click().run()
+    assert by_label(app.number_input, 'Tempo consumido (segundos)').value == 125
+    assert store.latest(record['id'])['payload']['attempts'][0]['elapsed_s'] == 125
+    assert not app.exception and not app.error
+
+
+def test_result_link_reopens_saved_draft_after_reload(tmp_path, monkeypatch, record):
+    monkeypatch.setenv('ROBOT_TEST_DB', str(tmp_path / 'linked.sqlite3'))
+    store = Store()
+    store.save(record)
+    app = AppTest.from_file(str(APP))
+    app.query_params['tela'] = 'resultado'
+    app.query_params['teste'] = record['id']
+    app.run()
+    assert app.radio(key='navigation').value == 'Registrar resultado'
+    assert app.session_state['work']['id'] == record['id']
+    assert by_label(app.number_input, 'Tempo consumido (segundos)')
+    assert not app.exception and not app.error
+
+
+def test_settings_page_does_not_start_planner(tmp_path, monkeypatch):
+    monkeypatch.setenv('ROBOT_TEST_DB', str(tmp_path / 'settings.sqlite3'))
+    calls = []
+    monkeypatch.setattr('generation_ui.ensure_service', lambda *args, **kwargs: calls.append(args))
+    app = AppTest.from_file(str(APP))
+    app.query_params['tela'] = 'configuracoes'
+    app.run()
+    assert app.text_input(key='generation:commander')
+    assert not calls
+    assert not app.exception and not app.error
+
+
+@pytest.mark.parametrize('finalized', [False, True])
+def test_close_or_next_mission_does_not_reopen_record_from_url(tmp_path, monkeypatch, record, finalized):
+    monkeypatch.setenv('ROBOT_TEST_DB', str(tmp_path / 'close.sqlite3'))
+    store = Store()
+    store.save(record, status='finalized' if finalized else 'draft', reviewed=finalized)
+    app = AppTest.from_file(str(APP))
+    app.query_params['tela'] = 'resultado'
+    app.query_params['teste'] = record['id']
+    app.run()
+    by_label(app.button, 'Preparar próxima missão' if finalized else 'Fechar ficha salva').click().run()
+    assert app.radio(key='navigation').value == 'Preparar missão'
+    assert 'work' not in app.session_state
+    assert store.latest(record['id'])['status'] == ('finalized' if finalized else 'draft')
+    assert not app.exception and not app.error
+
+
+def test_automatic_perfect_is_on_result_and_tracks_arrivals_and_limit(tmp_path, monkeypatch, scenario):
+    record = new_record(scenario, '8')
+    app, store = start_app(tmp_path, monkeypatch, record)
+    assert any(e.label == 'Perfect Run' for e in app.tabs[0].checkbox)
+    assert not any(e.label == 'Perfect Run' for e in app.tabs[2].checkbox)
+    assert by_label(app.checkbox, 'Perfect Run').value
+    arrival = next(iter(record['attempts'][0]['arrivals']))
+    by_label(app.checkbox, 'Chegou a ' + arrival).uncheck().run()
+    assert not by_label(app.checkbox, 'Perfect Run').value
+    by_label(app.checkbox, 'Chegou a ' + arrival).check().run()
+    assert by_label(app.checkbox, 'Perfect Run').value
+    by_label(app.number_input, 'Tempo consumido (segundos)').set_value(700).run()
+    by_label(app.number_input, 'Limite (minutos)').set_value(10).run()
+    assert not by_label(app.checkbox, 'Perfect Run').value
+    by_label(app.number_input, 'Limite (minutos)').set_value(30).run()
+    assert by_label(app.checkbox, 'Perfect Run').value
+    assert store.latest(record['id'])['payload']['attempts'][0].get('perfect_override') is None
+    assert not app.exception and not app.error
+
+
+def test_explicit_automatic_mode_releases_saved_manual_perfect(tmp_path, monkeypatch, scenario):
+    record = new_record(scenario, '8')
+    record['attempts'][0]['perfect_override'] = True
+    record['attempts'][0]['objects'][0]['delivered'] = False
+    app, store = start_app(tmp_path, monkeypatch, record)
+    assert by_label(app.radio, 'Cálculo do Perfect Run').value == 'Manual'
+    assert by_label(app.checkbox, 'Perfect Run').value
+    by_label(app.radio, 'Cálculo do Perfect Run').set_value('Automático').run()
+    assert not by_label(app.checkbox, 'Perfect Run').value
+    assert by_label(app.checkbox, 'Perfect Run').disabled
+    key = f"{record['id']}:1:1:delivered:{scenario['objects'][0]['id']}"
+    app.checkbox(key=key).check().run()
+    assert by_label(app.checkbox, 'Perfect Run').value
+    assert store.latest(record['id'])['payload']['attempts'][0].get('perfect_override') is None
+    assert not app.exception and not app.error

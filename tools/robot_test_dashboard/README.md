@@ -31,71 +31,27 @@ O script procura primeiro `.venv` do painel, depois `.venv` do workspace.
 Também aceita `ROBOT_TEST_PYTHON=/caminho/absoluto/python`. As versões de pandas
 e PyArrow foram fixadas para funcionar com o NumPy 1.x do workspace ROS.
 
-## Registrar um teste
+## Fluxo do painel
 
-### Gerar cenário e plano por seed
+A navegação acompanha o trabalho da bancada: **Preparar missão**, **Registrar
+resultado**, **Histórico**, **Estatísticas** e **Configurações**. Cada tela tem
+uma finalidade; a ficha não aparece mais acrescentada ao Histórico. A barra de
+etapas mostra preparar, registrar e revisar.
 
-Em **Novo teste → Gerar por seed**, selecione a prova e informe a seed. Em
-**Caminhos e opções de planejamento**, confira a pasta e o Python do Commander,
-o setup ROS do workspace, arena, mapa e parâmetros do planner. Os caminhos deste
-workspace já vêm preenchidos. O Commander padrão é `src/atwork_commander`
-(branch `feat/contrato-yaml-2026`) e a metaarena versionada é
-`src/cbr_work/mission_manager/config/metaarena.json`. Os decoys podem ficar
-vazios para usar o padrão do Commander. Se você já tem preferências salvas,
-atualize os campos de Commander e metaarena; valores salvos têm prioridade
-sobre esses padrões. A importação de planos exige o contrato de equipe v2,
-com posições explícitas e referências PP/ST no YAML.
+### 1. Preparar missão
 
-Os caminhos aceitam `~` para a pasta pessoal do usuário que executa o painel.
-Os padrões usam essa forma quando o workspace está dentro da pasta pessoal,
-por exemplo `~/ros2_ws/install/setup.bash` e
-`~/ros2_ws/src/cbr_work/mission_manager/config/metaarena.json`. Assim, os mesmos
-valores funcionam em outros PCs com o workspace em `~/ros2_ws`, sem fixar o nome
-do usuário. A expansão também vale para o Python, o servidor do planner e a
-pasta de saída dos planos.
+A tela inicial abre em **Gerar por seed**. Escolha **Prova** e **Seed desejada**
+e clique em **Gerar cenário e plano**. O planejamento é preparado automaticamente;
+a tela informa quando está pronto. Os decoys ficam em **Opções desta geração**.
+Caminhos, parâmetros e limites ficam em **Configurações**, fora da rotina de uso.
 
-Todos os campos são salvos automaticamente no SQLite local ao confirmar a edição
-(Enter ou sair do campo). Ao voltar à tela ou reiniciar o painel, os valores
-continuam preenchidos, inclusive a seed. Não é necessário clicar em gerar para
-salvar as preferências.
+O resultado aparece automaticamente com a missão, seed, rota e quantidade de
+objetos. **Conferir objetos e destinos** distingue mesa, contêiner azul/vermelho,
+slot PP e referência de empilhamento. A ordem dos cubos da pilha é livre.
 
-Clique em **Gerar cenário e plano**. O Commander gera os YAMLs de equipe e juiz;
-depois o `mission_manager generate_plan` calcula as distâncias e otimiza o plano.
-A geração usa processos em segundo plano e mostra andamento e logs. Requer
-Commander instalado, workspace ROS compilado e máscara keepout junto ao mapa.
-Ao abrir **Gerar por seed**, o painel inicia um servidor local de planejamento
-em segundo plano e mostra **Iniciando / Pronto / Erro**, com logs e opção de tentar
-novamente. O botão de geração fica disponível quando o servidor está pronto.
-O servidor é reutilizado entre seeds, em um namespace próprio, e não envia
-comandos de movimento. Ao encerrar o processo do painel, o servidor também encerra;
-fechar apenas a aba do navegador mantém ambos ativos.
-
-Alterar mapa, imagem do mapa, máscara keepout, arena, setup ROS ou parâmetros
-reinicia o servidor antes da próxima geração. Se houver uma geração em andamento,
-a troca aguarda sua conclusão. As distâncias ficam em `data/generations/cache/`,
-compartilhadas entre seeds com a mesma configuração. O conteúdo dos arquivos
-identifica o cache: mudanças no mapa, na máscara ou nos parâmetros usam outro
-cache. Os arquivos e logs de cada geração continuam separados. O supervisor usa
-o Python do sistema (`/usr/bin/python3`) com o setup ROS selecionado.
-
-Cada execução mantém seus arquivos e logs em `data/generations/<execução>/`
-(ao lado do banco configurado por `ROBOT_TEST_DB`). Consulte execuções anteriores
-em **Gerações salvas** e baixe os YAMLs. Falhas preservam os arquivos já gerados
-e os logs. Fechar a aba não interrompe a geração. O limite de busca configurado
-vale após as distâncias; há um limite adicional de 30 minutos para essa etapa e
-inicialização. As preferências e essas pastas não fazem parte da exportação JSON
-de fichas; os cenários e planos anexados às fichas fazem.
-
-Se o otimizador atingir o limite de tempo ou de estados, consulte o log, aumente
-**Limite da busca** ou **Máximo de estados da busca** e gere novamente. Um plano
-parcial não é publicado como resultado concluído.
-
-Para o plano, use **Salvar plano na pasta de missões**: o painel grava diretamente
-em `src/cbr_work/mission_manager/config/plans`, sem depender da pasta Downloads do
-navegador. Na configuração padrão, também grava no pacote instalado em
-`install/mission_manager/share/mission_manager/config/plans`, se o pacote já está
-instalado, disponibilizando o plano ao executor sem recompilar. O nome do arquivo
-e o `plan_id` seguem o tipo da missão, substituindo o plano anterior:
+Clique em **Salvar plano e registrar teste** para concluir a preparação em uma
+única ação: o plano é publicado na pasta configurada e uma ficha é aberta com
+os arquivos exatos anexados. O nome e o `plan_id` seguem a prova:
 
 | Prova | Arquivo |
 |---|---|
@@ -107,49 +63,83 @@ e o `plan_id` seguem o tipo da missão, substituindo o plano anterior:
 | ATT2 | `6_advanced_transportation_test_ii.yaml` |
 | FINAL | `7_final_test.yaml` |
 
-O original da geração permanece preservado. O ID para execução aparece na tela.
-**Pasta para salvar os planos** permite escolher outro
-destino, que também fica salvo; nesse caso, configure o executor para esse destino.
+A tela informa que o plano anterior da prova será substituído. Na pasta padrão,
+o painel também atualiza o pacote instalado, se disponível, permitindo ao
+executor usar o plano sem recompilar. O arquivo original da geração é preservado.
+Para usar o plano sem ficha, abra **Usar somente o plano, sem registrar teste**.
+Downloads e logs ficam em **Arquivos e diagnósticos**.
 
-Ao terminar, confira o resumo e use **Criar rascunho com cenário e plano**. A ficha
-recebe cópias dos arquivos exatos, sem precisar fazer upload novamente.
+**Gerações anteriores** mostra prova, seed, data e um identificador de execução.
+A situação aparece no acompanhamento da geração selecionada. Não exibe um
+resultado antigo como se tivesse sido gerado com os campos atuais. Falhas
+preservam arquivos e logs; consulte o diagnóstico, ajuste a configuração e tente
+novamente. Fechar a aba não interrompe uma geração em andamento.
 
-### Importar arquivos existentes
+Em **Importar cenário**, envie `*_equipe.yaml`, confira a seed e anexe
+opcionalmente o plano usado. **Registrar teste com estes arquivos** abre a ficha
+sem publicar esse plano no executor.
 
-1. Em **Novo teste**, importe `*_equipe.yaml` do Commander, confira a seed e
-   associe opcionalmente o YAML do plano otimizado utilizado.
-2. Crie o rascunho. A duração vem de `duration_min`; altere o limite se necessário.
-   A FINAL do PDF tem 20 minutos; um arquivo de 30 minutos continua com 30 e
-   recebe um aviso de divergência.
-3. Informe a data/hora em São Paulo e o tempo consumido em **segundos**.
-   Desmarque as chegadas, identificações, capturas e entregas que falharam.
-   Para uma interrupção, selecione as tarefas restantes e marque o grupo como
-   não realizado. Os resultados são independentes: não há desmarcação em cascata.
-4. Adicione incidentes, suas áreas/objetos e causas. Para manipulação deduzida,
-   use um identificador por processo, como `captura_objeto4_WS2_1`.
-   Repetir esse identificador na mesma tentativa cobra apenas uma dedução;
-   um novo processo usa outro identificador.
-5. Marque **Usou seguidor de linha** somente se o robô seguiu linha. Sem seguir
-   linha, o painel acrescenta 20% automaticamente. Cada incidente de fita aplica
-   automaticamente a faixa correspondente, sem pedir pontos ou justificativa.
-   **Perfect Run** é marcado automaticamente quando todas as tarefas estão
-   realizadas dentro do tempo e não há nenhum incidente na tentativa avaliada.
-   Qualquer incidente retira automaticamente esse bônus. Você também pode marcar
-   ou desmarcar **Perfect Run** manualmente; essa escolha fica salva até clicar
-   em **Voltar ao automático**. A escolha manual altera somente o bônus de
-   Perfect Run e habilita o bônus de tempo restante. Sem Perfect Run, o tempo
-   continua registrado, mas não acrescenta pontos. Os descontos dos incidentes
-   continuam sendo aplicados.
-6. Confira a memória de cálculo, marque a revisão e finalize. Qualquer edição
-   posterior ao aceite da revisão exige revisar novamente. É possível finalizar
-   com decisões pendentes; esses registros continuam provisórios e fora das
-   estatísticas até serem corrigidos e revisados.
+### 2. Registrar resultado
 
-Os campos fora dos formulários salvam a cada alteração confirmada pelo navegador
-(campos de texto ao perder o foco ou pressionar Enter). Incidentes e novos
-ajustes salvam ao enviar seus formulários. Aguarde a indicação **Salvo
-automaticamente** antes de fechar a aba. Para continuar depois de fechar, abra
-o rascunho na tela **Histórico**.
+A ficha abre diretamente na tela **Registrar resultado**, com resumo de pontos,
+tarefas realizadas e tempo acumulado. As abas separam o trabalho:
+
+- **Resultado:** tempo em segundos e resultados por cubo. As tarefas começam
+  marcadas; desmarque as falhas. Chegadas às áreas, alteração em lote, data,
+  limite, observações e reinício ficam em grupos próprios. Perfect Run fica
+  nessa primeira aba: **Automático** acompanha tarefas, incidentes e tempo;
+  **Manual** libera o checkbox e mantém sua escolha até voltar ao automático.
+- **Incidentes:** registre o ocorrido, com área/objeto e observação. Decisões
+  excepcionais ficam recolhidas. O reinício por colisão grave continua automático
+  quando essa decisão é selecionada.
+- **Revisão:** confira o cálculo, resolva pendências, confirme a revisão e use
+  **Finalizar teste**. O controle de Perfect Run fica na aba Resultado; as
+  interpretações do cálculo continuam disponíveis em **Regras de pontuação**.
+
+Cada resultado é independente: uma queda não apaga uma captura já realizada.
+O reinício descarta os pontos da tentativa e preserva seu tempo, e continua
+exigindo confirmação. Uma anulação no Histórico também exige confirmação e motivo.
+
+Campos salvam automaticamente ao confirmar a alteração (Enter ou perda de foco
+em textos). Incidentes e exceções salvam ao enviar o formulário. **Salvo
+automaticamente** indica a revisão atual. Mudar de tela preserva a ficha; use
+**Continuar teste aberto** para voltar. A URL do resultado identifica o teste e
+permite retomá-lo após recarregar a página.
+
+### 3. Consultar e comparar
+
+**Histórico** exibe uma tabela de testes e filtros por prova, seed, situação e
+período. Abra um rascunho para continuar; correções mantêm as revisões anteriores.
+**Estatísticas** mantém comparações por missão e condições equivalentes. Apenas
+registros finalizados e sem pendências entram nas comparações.
+
+### Configurar o ambiente uma vez
+
+Em **Configurações → Arquivos e workspace**, defina Commander, Python,
+metaarena, setup ROS, arena, mapa e destino dos planos. Em **Planejamento**,
+configure objetivo, compartimentos e limites de busca. As alterações são salvas
+neste computador. Os caminhos aceitam `~`, por exemplo `~/ros2_ws`.
+
+O Commander padrão é `~/ros2_ws/src/atwork_commander`, branch
+`feat/contrato-yaml-2026`, e a metaarena versionada é
+`~/ros2_ws/src/cbr_work/mission_manager/config/metaarena.json`. Valores já salvos
+têm prioridade. A geração exige o contrato de equipe v2, com posições e
+referências PP/ST explícitas.
+
+O servidor é reutilizado entre seeds e não movimenta o robô. Mudar mapa, máscara
+keepout, arena, setup ou parâmetros reinicia o planejamento; uma geração ativa
+termina antes dessa troca. O cache de distâncias fica em
+`data/generations/cache/`. As gerações ficam em `data/generations/<execução>/`,
+ao lado do banco selecionado por `ROBOT_TEST_DB`.
+
+O supervisor usa `/usr/bin/python3` com o setup ROS configurado. O limite de
+busca vale após calcular as distâncias, com um limite adicional de 30 minutos
+para inicialização e essa etapa. Se atingir os limites, aumente-os em
+Configurações; um plano parcial não é publicado.
+
+**Dados e backups**, ao final de Configurações, reúne exportação JSON/CSV e
+restauração. As preferências e pastas de geração não entram no JSON de fichas;
+os arquivos anexados a cada teste entram. O backup diário continua automático.
 
 ## Pontuação e interpretações
 

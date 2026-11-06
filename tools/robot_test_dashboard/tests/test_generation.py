@@ -77,12 +77,13 @@ def test_generation_fields_survive_new_browser_session(tmp_path, monkeypatch):
     app = AppTest.from_file(str(APP)).run()
     next(e for e in app.radio if e.label == 'Origem do cenário').set_value('Gerar por seed').run()
     app.text_input(key='generation:seed').input('123').run()
+    next(e for e in app.radio if e.label == 'Navegação').set_value('Configurações').run()
     app.text_input(key='generation:commander').input('/tmp/meu commander').run()
     assert not app.exception
     assert Store().generation_settings()['seed'] == '123'
     reopened = AppTest.from_file(str(APP)).run()
-    next(e for e in reopened.radio if e.label == 'Origem do cenário').set_value('Gerar por seed').run()
     assert reopened.text_input(key='generation:seed').value == '123'
+    next(e for e in reopened.radio if e.label == 'Navegação').set_value('Configurações').run()
     assert reopened.text_input(key='generation:commander').value == '/tmp/meu commander'
     assert not reopened.exception
 
@@ -90,17 +91,22 @@ def test_generation_fields_survive_new_browser_session(tmp_path, monkeypatch):
 def test_completed_generation_can_create_attached_draft(tmp_path, monkeypatch):
     monkeypatch.setenv('ROBOT_TEST_DB', str(tmp_path / 'tests.sqlite3'))
     settings = fake_settings(tmp_path)
+    Store().save_generation_setting('plans_directory', str(tmp_path / 'plans'))
     directory = start_generation(tmp_path / 'generations', settings)
     assert wait_job(directory)['state'] == 'done'
-    app = AppTest.from_file(str(APP)).run()
+    app = AppTest.from_file(str(APP))
+    app.session_state['generation:selected'] = str(directory)
+    app.run()
     next(e for e in app.radio if e.label == 'Origem do cenário').set_value('Gerar por seed').run()
     assert not app.exception
-    next(e for e in app.button if e.label == 'Criar rascunho com cenário e plano').click().run()
+    next(e for e in app.button if e.label == 'Salvar plano e registrar teste').click().run()
     assert not app.exception
     assert not app.error
     row = Store().list_latest()[0]
     assert row['payload']['seed'] == '8'
-    assert row['payload']['plan']['text'] == 'plan_id: plano\n'
+    assert row['payload']['plan']['text'] == 'plan_id: 7_final_test\n'
+    assert (tmp_path / 'plans/7_final_test.yaml').read_text() == row['payload']['plan']['text']
+    assert app.radio(key='navigation').value == 'Registrar resultado'
     assert row['payload']['scenario']['file']['text'] == FIXTURE.read_text()
 
 
@@ -138,10 +144,12 @@ def test_save_plan_button_uses_remembered_destination(tmp_path, monkeypatch):
     Store().save_generation_setting('plans_directory', str(destination))
     directory = start_generation(tmp_path / 'generations', fake_settings(tmp_path))
     assert wait_job(directory)['state'] == 'done'
-    app = AppTest.from_file(str(APP)).run()
+    app = AppTest.from_file(str(APP))
+    app.session_state['generation:selected'] = str(directory)
+    app.run()
     next(e for e in app.radio if e.label == 'Origem do cenário').set_value('Gerar por seed').run()
-    assert app.text_input(key='generation:plans_directory').value == str(destination)
-    next(e for e in app.button if e.label == 'Salvar plano na pasta de missões').click().run()
+    assert Store().generation_settings()['plans_directory'] == str(destination)
+    next(e for e in app.button if e.label == 'Salvar apenas o plano').click().run()
     assert not app.exception
     assert not app.error
     assert len(list(destination.glob('7_final_test.yaml'))) == 1
@@ -243,3 +251,77 @@ def test_background_pipeline_expands_paths_in_another_home(tmp_path, monkeypatch
     status = wait_job(directory)
     assert status['state'] == 'done', status
     assert (directory / status['plan']).read_text() == 'plan_id: plano\n'
+
+
+def test_prepared_mission_shows_explicit_deposit_targets():
+    from domain import import_scenario
+    from generation_ui import scenario_rows
+    rows = scenario_rows(import_scenario(FIXTURE.read_text(), FIXTURE.name))
+    deposits = {row['Depósito'] for row in rows}
+    assert {'Contêiner azul', 'Contêiner vermelho', 'Prateleira superior'} <= deposits
+    assert any(value.startswith('Slot ') for value in deposits)
+    assert any(value.startswith('Pilha sobre a tag ') for value in deposits)
+
+
+def ui_generation(root, name, seed, state):
+    from generation import write_json
+    directory = root / name
+    directory.mkdir(parents=True, exist_ok=True)
+    write_json(directory / 'request.json', {'mission': 'FINAL', 'seed': str(seed)})
+    status = {'state': state, 'message': 'Gerando cenário…' if state == 'running' else 'Cenário e plano gerados.',
+              'seed': str(seed), 'team': f'FINAL_seed{seed}_equipe.yaml', 'plan': 'plano.yaml'}
+    if state == 'done':
+        (directory / status['team']).write_text(FIXTURE.read_text())
+        (directory / status['plan']).write_text('plan_id: plano\n')
+    write_json(directory / 'status.json', status)
+    return directory
+
+
+def test_starting_generation_with_history_keeps_path_through_completion(tmp_path, monkeypatch):
+    monkeypatch.setenv('ROBOT_TEST_DB', str(tmp_path / 'tests.sqlite3'))
+    root = tmp_path / 'generations'
+    old = ui_generation(root, '20261106-151113_aaaaaaaa', 32, 'done')
+    monkeypatch.setattr('generation_ui.ensure_service', lambda *args, **kwargs: {'state': 'ready'})
+    created = root / '20261106-151543_bbbbbbbb'
+    monkeypatch.setattr('generation_ui.start_generation', lambda *args, **kwargs:
+                        ui_generation(root, created.name, 33, 'running'))
+    app = AppTest.from_file(str(APP)).run()
+    # The history widget has already been instantiated with only the old run.
+    assert app.selectbox(key='generation:history').options
+    next(e for e in app.button if e.label == 'Gerar cenário e plano').click().run()
+    assert app.session_state['generation:selected'] == str(created)
+    assert app.selectbox(key='generation:history').value == str(created)
+    assert any('Gerando cenário' in e.value for e in app.info)
+    assert not app.exception and not app.error
+    before = list(app.selectbox(key='generation:history').options)
+    ui_generation(root, created.name, 33, 'done')
+    app.run()
+    assert app.session_state['generation:selected'] == str(created)
+    assert app.selectbox(key='generation:history').value == str(created)
+    assert app.selectbox(key='generation:history').options == before
+    assert any(e.label == 'Salvar plano e registrar teste' for e in app.button)
+    assert not app.exception and not app.error
+    app.selectbox(key='generation:history').select(str(old)).run()
+    assert app.session_state['generation:selected'] == str(old)
+    assert not app.exception and not app.error
+
+
+def test_previously_corrupted_generation_title_recovers_existing_run(tmp_path, monkeypatch):
+    monkeypatch.setenv('ROBOT_TEST_DB', str(tmp_path / 'tests.sqlite3'))
+    directory = ui_generation(tmp_path / 'generations', '20261106-151543_1e450226', 33, 'done')
+    app = AppTest.from_file(str(APP))
+    app.session_state['generation:selected'] = 'FINAL / seed 33 · 06/11 15:15 · Em andamento'
+    app.run()
+    assert app.session_state['generation:selected'] == str(directory)
+    assert app.selectbox(key='generation:history').value == str(directory)
+    assert not app.exception and not app.error
+
+
+def test_unknown_generation_title_is_never_used_as_a_path(tmp_path, monkeypatch):
+    monkeypatch.setenv('ROBOT_TEST_DB', str(tmp_path / 'tests.sqlite3'))
+    ui_generation(tmp_path / 'generations', '20261106-151543_1e450226', 33, 'done')
+    app = AppTest.from_file(str(APP))
+    app.session_state['generation:selected'] = 'A label that is not a directory'
+    app.run()
+    assert app.session_state['generation:selected'] is None
+    assert not app.exception and not app.error
