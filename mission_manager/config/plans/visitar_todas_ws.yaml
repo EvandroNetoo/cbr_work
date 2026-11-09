@@ -1,4 +1,4 @@
-# Visita todas as áreas do tipo WS cadastradas em arena.yaml, sem tarefas.
+# Visita todas as áreas de serviço de arena.yaml, exceto as áreas 67, sem tarefas.
 # Mantém o alinhamento de chegada e o recuo de saída padrão das visitas.
 schema_version: 2
 plan_id: visitar_todas_ws
@@ -6,16 +6,9 @@ initial_location: start
 finish: true
 visits:
   - target: WS_1
-    tasks: []
-  - target: WS_2
-    tasks: []
-  - target: WS_3
-    tasks: []
-  - target: WS_4
-    tasks: []
-  - target: WS_5
-    tasks: []
-  - target: ST
-    tasks: []
   - target: PP
-    tasks: []
+  - target: WS_2
+  - target: SH_1
+  - target: WS_4
+  - target: WS_5
+  - target: WS_3

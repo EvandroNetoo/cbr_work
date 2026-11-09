@@ -93,20 +93,19 @@ table_place_search_positions_mm: [0, -160, -325, 160, 325]
 
 # Preencher com poses medidas no mapa antes da primeira execução.
 start:
-  x_m: 4.000
-  y_m: 3.000
-  yaw_rad: -3.14
-
+  x_m: 5.000
+  y_m: 2.500
+  yaw_rad: 1.570
 finish:
-  x_m: 4.000
-  y_m: 3.000
-  yaw_rad: 3.14
+  x_m: 5.000
+  y_m: 2.500
+  yaw_rad: 1.570
 
 service_areas:
   SH_1:
-    x_m: 1.333
-    y_m: 1.414
-    yaw_rad: -1.570
+    x_m: 3.000
+    y_m: 4.250
+    yaw_rad: 1.570
     height_cm: 10.0
     type: SH
     alignment:
@@ -115,80 +114,61 @@ service_areas:
       table_mode: disabled
 
   WS_1:
-    x_m: 3.13
-    y_m: 1.36
+    x_m: 2.600
+    y_m: 2.500
     yaw_rad: 1.570
-    height_cm: 10.5
+    height_cm: 11.0
     type: WS
     async_motion:
       table_mode: always
 
+  WS_2:
+    x_m: 3.400
+    y_m: 3.450
+    yaw_rad: 0
+    height_cm: 5.0
+    type: WS
+    async_motion:
+      table_mode: always
+
+  WS_3:
+    x_m: 4.700
+    y_m: 3.450
+    yaw_rad: 3.14
+    height_cm: 5.0
+    type: WS
+
   PP:
-    x_m: 3.13
-    y_m: 2.67
+    x_m: 2.600
+    y_m: 3.750
     yaw_rad: -1.570
-    height_cm: 10.5
+    height_cm: 11.0
     type: PP
     alignment:
       distance_mm: 80
     async_motion:
       table_mode: always
 
-  WS_2:
-    x_m: 2.2
-    y_m: 2.476
-    yaw_rad: 1.570
-    height_cm: 6
-    type: WS
-    async_motion:
-      table_mode: always
-
-  WS_3:
-    x_m: 2.2
-    y_m: 3.755
-    yaw_rad: -1.570
-    height_cm: 6
-    type: WS
-
   ST:
-    x_m: 4.38
-    y_m: 4.830
+    x_m: 5.000
+    y_m: 5.450
     yaw_rad: 1.570
     height_cm: 16.0
     type: ST
 
   WS_4:
-    x_m: 4.38
-    y_m: 4.830
+    x_m: 5.000
+    y_m: 5.450
     yaw_rad: 1.570
     height_cm: 16.0
     type: WS
 
   WS_5:
-    x_m: 4.38
-    y_m: 6.100
+    x_m: 5.000
+    y_m: 6.700
     yaw_rad: -1.570
     height_cm: 16.0
     type: WS
-
-  PP_67:
-    x_m: 2.55
-    y_m: 3.31
-    yaw_rad: 1.570
-    height_cm: 11.0
-    type: PP
-    async_motion:
-      table_mode: always
-
-  WS_67:
-    x_m: 2.55
-    y_m: 4.51
-    yaw_rad: -1.570
-    height_cm: 0.0
-    type: ST
-    async_motion:
-      table_mode: always
-
 
   # Exemplo completo de área de serviço (valores ilustrativos).
   # Para usar, descomente o bloco abaixo e ajuste o ID e os valores.
