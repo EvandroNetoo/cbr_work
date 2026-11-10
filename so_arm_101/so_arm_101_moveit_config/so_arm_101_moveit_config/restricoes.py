@@ -143,14 +143,18 @@ def restricoes_de_deposito_acima(posicao: PoseStamped) -> ListaDeRestricoes:
     return [restricoes]
 
 
-def restricoes_de_pre_pegada(posicao: PoseStamped) -> ListaDeRestricoes:
+def restricoes_de_pre_pegada(
+    posicao: PoseStamped,
+    *,
+    tolerancia_de_inclinacao: float = TOLERANCIA_DE_INCLINACAO_DA_PRE_PEGADA,
+) -> ListaDeRestricoes:
     """Permite inclinar a garra na aproximação para ampliar as soluções de IK."""
     restricoes = Constraints()
     restricoes.position_constraints.append(_criar_restricao_de_posicao(posicao))
     restricoes.orientation_constraints.append(
         _criar_restricao_de_orientacao(
             posicao,
-            TOLERANCIA_DE_INCLINACAO_DA_PRE_PEGADA,
+            tolerancia_de_inclinacao,
         )
     )
     return [restricoes]
