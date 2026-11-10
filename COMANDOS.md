@@ -203,13 +203,27 @@ Raspberry — consultar processamento e bridge.
 systemctl --user status cbr-rasp.service cbr-zenoh.service --no-pager -l
 ```
 
-Banana — acompanhar os logs.
+Banana — acompanhar os logs dos nós do hardware (execução mais recente).
+```bash
+ROS_LOG_DIR=~/.ros/log/cbr-banana ros2 run bringup follow_logs
+```
+
+Raspberry — acompanhar os logs dos nós do processing (execução mais recente).
+```bash
+ROS_LOG_DIR=~/.ros/log/cbr-rasp ros2 run bringup follow_logs
+```
+
+Ctrl+C encerra somente a visualização. Após reiniciar o launch, execute novamente
+para selecionar a nova execução. Os comandos acima exigem o ambiente ROS e o
+overlay carregados.
+
+Banana — acompanhar as mensagens do serviço e do launch.
 ```bash
 journalctl --user -u cbr-banana.service -n 100 -f
 sudo journalctl _SYSTEMD_USER_UNIT=cbr-banana.service -f -n 100
 ```
 
-Raspberry — acompanhar os logs.
+Raspberry — acompanhar as mensagens dos serviços e do launch.
 ```bash
 journalctl --user -u cbr-rasp.service -u cbr-zenoh.service -n 100 -f
 ```

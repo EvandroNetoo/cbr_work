@@ -318,16 +318,23 @@ precision_table:
   strategy: tag_relative
   enabled: true
   calibrated_reference: true  # Somente após medir e validar o offset real.
-  reference_offset_xyz: [0.03, -0.04, 0.05]  # Exemplo ilustrativo, em metros.
+  reference_offset_xyz: [0.03, -0.04, 0.0]  # XY em metros; Z ignorado.
+  tcp_release_offset_cm: -1.25  # Ajuste da altura de soltura, em centímetros.
   yaw_offset_deg: 0.0
   approach_height_m: 0.08
   retreat_height_m: 0.08
 ```
 
 A pose detectada é transformada para `arm_base_link`. A pose de soltura do TCP é
-`XYZ_tag + reference_offset_xyz`, somando nos eixos do braço; o offset não gira
-com os eixos locais da tag. Z inclui o ajuste necessário da cavidade até o TCP
-com o objeto preso. O yaw segue a normalização usada no stack, acrescida de
+`X/Y_tag + reference_offset_xyz[0:2]`, somando nos eixos do braço; o offset não gira
+com os eixos locais da tag. O Z de soltura é fixo em relação à mesa:
+`Z_chão_em_arm_base_link + (ws_height_cm + tcp_release_offset_cm) / 100`, em metros.
+`ws_height_cm` é a altura sobre o chão; o TF de `floor_frame` (padrão:
+`base_footprint`) para `arm_base_link` desconta a altura da base do braço.
+Sem esse TF, o depósito é recusado. O Z de soltura é independente do Z
+detectado da tag e do componente Z de `reference_offset_xyz`. Configure
+`tcp_release_offset_cm` no perfil PP para ajustar a altura do TCP com o objeto
+preso. O yaw segue a normalização usada no stack, acrescida de
 `yaw_offset_deg`. Aproximação e retirada usam as alturas do perfil PP.
 
 O depósito exige `calibrated_reference: true`. Calibre a relação entre a tag e

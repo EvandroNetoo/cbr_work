@@ -3,7 +3,8 @@ import threading
 from dataclasses import replace
 from types import SimpleNamespace
 
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, TransformStamped
+from tf2_ros import TransformException
 from interfaces.action import PlaceInContainer, PlaceOnPrecisionTable, PlaceOnShelf, PlaceOnTable, StackObject
 from interfaces.msg import (
     AprilTagStampedDetection, ContainerStampedDetection,
@@ -239,6 +240,7 @@ def test_reference_placement_reports_target_before_calculating_arm_pose(
     server._profiles = SimpleNamespace(
         placements={profile_name: replace(
             _cartesian_profile(), name=profile_name, strategy='tag_relative',
+                tcp_release_offset_cm=-1.25,
             calibrated_reference=True)},
         pickup_profile=lambda _: SimpleNamespace(observation_state='detect_apriltags'),
     )
@@ -394,6 +396,10 @@ def test_gripper_failure_reports_physical_effect_as_unknown():
 def _operation_only_server():
     server = ManipulationServer.__new__(ManipulationServer)
     server._feedback = lambda *args: None
+    server._floor_frame = 'base_footprint'
+    floor_transform = TransformStamped()
+    floor_transform.transform.translation.z = -0.097
+    server._tf_buffer = SimpleNamespace(lookup_transform=lambda *_a, **_k: floor_transform)
     server._table_apriltag_clearance_radius_m = 0.02
     server._table_apriltag_blocking_enabled = True
     server._profiles = SimpleNamespace(
@@ -1167,11 +1173,13 @@ def test_shelf_deposit_uses_fixed_high_state_then_releases_and_returns_to_observ
 
 
 @pytest.mark.parametrize('alignment', [False, True])
-def test_precision_table_uses_reference_tag_and_independent_xyz_offset(alignment):
+@pytest.mark.parametrize('tag_z', [0.02, 0.10, 0.24])
+@pytest.mark.parametrize('height_cm', [12.5, 20.0])
+def test_precision_table_uses_tag_xy_and_fixed_table_z(alignment, tag_z, height_cm):
     from interfaces.action import PlaceOnPrecisionTable
     server = _operation_only_server()
     profile = replace(
-        _cartesian_profile(), name='precision_table', strategy='tag_relative',
+        _cartesian_profile(), name='precision_table', strategy='tag_relative', tcp_release_offset_cm=-1.25,
         calibrated_reference=True, reference_offset_xyz=(0.03, -0.04, 0.05),
         yaw_offset_deg=15.0,
     )
@@ -1184,10 +1192,11 @@ def test_precision_table_uses_reference_tag_and_independent_xyz_offset(alignment
     detected = []
     server._analyze_for_operation = lambda *args, **kwargs: ([], [], None)
     server._motion = SimpleNamespace(pose_da_april_tag=lambda tags, tag, duration: (
-        detected.append(tag) or (0.01, -0.22, 0.10, 20.0)))
+        detected.append(tag) or (0.01, -0.22, tag_z, 20.0)))
     releases = []
     server._release_at_pose = lambda handle, action, pose, prof, destination: releases.append((pose, prof))
-    goal = PlaceOnPrecisionTable.Goal(reference_tag_id=42, require_alignment=alignment)
+    goal = PlaceOnPrecisionTable.Goal(
+        reference_tag_id=42, require_alignment=alignment, ws_height_cm=height_cm)
     if alignment:
         with pytest.raises(PickRecoveryRequired) as error:
             server._execute_place_on_precision_table(SimpleNamespace(request=goal))
@@ -1209,18 +1218,61 @@ def test_precision_table_uses_reference_tag_and_independent_xyz_offset(alignment
         assert pose.header.frame_id == 'arm_base_link'
         assert pose.pose.position.x == pytest.approx(0.04)
         assert pose.pose.position.y == pytest.approx(-0.26)
-        assert pose.pose.position.z == pytest.approx(0.15)
+        assert pose.pose.position.z == pytest.approx(-0.097 + (height_cm - 1.25) / 100.0)
         from so_arm_101_moveit_config.restricoes import criar_pose
         expected = criar_pose(0, 0, 0, 35)
         assert pose.pose.orientation == expected.pose.orientation
     assert detected == [42]
 
 
+
+@pytest.mark.parametrize('floor_z', [-0.097, -0.15, 0.0])
+def test_pp_surface_height_converts_floor_to_arm_frame(floor_z):
+    server = _operation_only_server()
+    def lookup(target, source, stamp, *, timeout):
+        assert target == 'arm_base_link'
+        assert source == 'base_footprint'
+        transform = TransformStamped()
+        transform.transform.translation.z = floor_z
+        return transform
+    server._tf_buffer.lookup_transform = lookup
+    assert server._work_surface_z_in_arm_frame(.20) == pytest.approx(.20 + floor_z)
+
+
+def test_pp_surface_height_requires_floor_transform():
+    server = _operation_only_server()
+    def missing(*_args, **_kwargs):
+        raise TransformException('missing floor TF')
+    server._tf_buffer.lookup_transform = missing
+    with pytest.raises(PerceptionUnavailable, match='altura da mesa PP'):
+        server._work_surface_z_in_arm_frame(.20)
+
+
+@pytest.mark.parametrize('height_cm, offset_cm, error', [
+    (float('nan'), -1.25, ConfigurationError),
+    (float('inf'), -1.25, ConfigurationError),
+    (15.0, None, FeatureUnavailable),
+])
+def test_precision_table_rejects_invalid_height_or_missing_offset_before_motion(
+    height_cm, offset_cm, error,
+):
+    server = _operation_only_server()
+    server._profiles.placements['precision_table'] = replace(
+        _cartesian_profile(), name='precision_table', strategy='tag_relative',
+        calibrated_reference=True, tcp_release_offset_cm=offset_cm,
+    )
+    server._arm_state = lambda *_: pytest.fail('Não mover com altura inválida.')
+    server._release_at_pose = lambda *_: pytest.fail('Não soltar com altura inválida.')
+    with pytest.raises(error):
+        server._execute_place_on_precision_table(SimpleNamespace(
+            request=PlaceOnPrecisionTable.Goal(reference_tag_id=42, ws_height_cm=height_cm)))
+
+
 def test_precision_table_requires_calibrated_reference():
     from interfaces.action import PlaceOnPrecisionTable
     server = _operation_only_server()
     server._profiles.placements['precision_table'] = replace(
-        _cartesian_profile(), name='precision_table', strategy='tag_relative',
+        _cartesian_profile(), name='precision_table', strategy='tag_relative', tcp_release_offset_cm=-1.25,
         calibrated_reference=False,
     )
     with pytest.raises(FeatureUnavailable, match='precision_table'):
@@ -1234,7 +1286,7 @@ def test_precision_missing_reference_never_releases():
     phases = []
     server._feedback = lambda _handle, _action, phase, *_: phases.append(phase)
     server._profiles.placements['precision_table'] = replace(
-        _cartesian_profile(), name='precision_table', strategy='tag_relative',
+        _cartesian_profile(), name='precision_table', strategy='tag_relative', tcp_release_offset_cm=-1.25,
         calibrated_reference=True,
     )
     server._profiles.pickup_profile = lambda _: SimpleNamespace(observation_state='detect_apriltags')
@@ -1259,7 +1311,7 @@ def test_pp_same_id_reference_and_object_never_confuse_release_target(blocked):
     server = _operation_only_server()
     phases = []
     server._feedback = lambda _handle, _action, phase, *_: phases.append(phase)
-    profile = replace(_cartesian_profile(), name='precision_table', strategy='tag_relative',
+    profile = replace(_cartesian_profile(), name='precision_table', strategy='tag_relative', tcp_release_offset_cm=-1.25,
                       calibrated_reference=True, reference_offset_xyz=(0.0, .06, 0.0))
     server._profiles = SimpleNamespace(placements={'precision_table': profile},
                   pickup_profile=lambda _: SimpleNamespace(observation_state='detect_apriltags'))
@@ -1293,7 +1345,7 @@ def test_pp_same_id_reference_and_object_never_confuse_release_target(blocked):
         assert phases == [ManipulationFeedback.OBSERVING]
     else:
         server._execute_place_on_precision_table(SimpleNamespace(request=goal))
-        assert releases[0].pose.position.z == pytest.approx(.02)
+        assert releases[0].pose.position.z == pytest.approx(-0.097 - .0125)
         assert phases == [ManipulationFeedback.OBSERVING, ManipulationFeedback.APPROACHING]
 
 

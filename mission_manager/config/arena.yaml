@@ -117,8 +117,19 @@ service_areas:
     x_m: 2.600
     y_m: 2.500
     yaw_rad: 1.570
-    height_cm: 11.0
+    height_cm: 11.4
     type: WS
+    async_motion:
+      table_mode: always
+
+  PP:
+    x_m: 2.600
+    y_m: 3.750
+    yaw_rad: -1.570
+    height_cm: 11.4
+    type: PP
+    alignment:
+      distance_mm: 80
     async_motion:
       table_mode: always
 
@@ -137,17 +148,6 @@ service_areas:
     yaw_rad: 3.14
     height_cm: 5.0
     type: WS
-
-  PP:
-    x_m: 2.600
-    y_m: 3.750
-    yaw_rad: -1.570
-    height_cm: 11.0
-    type: PP
-    alignment:
-      distance_mm: 80
-    async_motion:
-      table_mode: always
 
   ST:
     x_m: 5.000

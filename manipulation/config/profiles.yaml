@@ -117,10 +117,11 @@ placements:
   precision_table:
     strategy: tag_relative
     enabled: true
-    # Calibrar a pose de soltura do TCP em relação à tag da mesa PP.
-    # Somar XYZ em arm_base_link, em metros (não nos eixos locais da tag).
+    # X/Y relativos à tag em arm_base_link, em metros; o componente Z é ignorado.
     calibrated_reference: true
-    reference_offset_xyz: [0.0, 0.06, -0.0125]
+    reference_offset_xyz: [0.0, 0.06, 0.0]
+    # Z do TCP no braço = Z do chão via TF + (ws_height_cm + offset) / 100.
+    tcp_release_offset_cm: 0.0
     yaw_offset_deg: 0.0
     approach_height_m: 0.015
     retreat_height_m: 0.0

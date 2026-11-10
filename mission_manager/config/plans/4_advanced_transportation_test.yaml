@@ -1,5 +1,5 @@
 # Objetos por área — estados declarados no arquivo de equipe do Commander.
-# PP: inicial=[3, 5, 1, 2, 4, 6]; final=[1, 2, 3, 4, 5, 6]
+# PP: inicial=[1, 2, 3, 4, 5, 6]; final=[1, 2, 3, 4, 5, 6]; slots: inicial=None; final={101: 1, 102: 2, 103: 3, 104: 4, 105: 5, 106: 6, 107: None}
 
 schema_version: 2
 plan_id: 4_advanced_transportation_test
@@ -9,9 +9,10 @@ visits:
   - target: PP
     tasks:
       - final_state:
-          1: 1
-          2: 2
-          3: 3
-          4: 4
-          5: 5
-          6: 6
+          101: 1
+          102: 2
+          103: 3
+          104: 4
+          105: 5
+          106: 6
+          107: null

@@ -34,6 +34,9 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.exceptions import InvalidHandle
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
+from rclpy.duration import Duration
+from rclpy.time import Time
+from tf2_ros import Buffer, TransformException, TransformListener
 from so_arm_101_moveit_config.configuracao import (
     ACELERACAO_MAXIMA,
     ACELERACAO_MAXIMA_DA_GARRA,
@@ -135,6 +138,7 @@ class ManipulationServer(Node):
             'vision_action': '/vision/analyze_scene',
             'container_target_topic': '/manipulation/container_release_target',
             'joint_states_topic': '/joint_states',
+            'floor_frame': 'base_footprint',
             'base_wiggle.cmd_vel_topic': '/cmd_vel',
             'base_wiggle.command_frame': 'base_footprint',
             'pick_action': 'manipulation/pick',
@@ -193,6 +197,9 @@ class ManipulationServer(Node):
                 'table_apriltag_clearance_radius_m deve ser finito e '
                 'não negativo.')
 
+        self._floor_frame = str(self.get_parameter('floor_frame').value)
+        self._tf_buffer = Buffer()
+        self._tf_listener = TransformListener(self._tf_buffer, self)
         self._callback_group = ReentrantCallbackGroup()
         self._busy = False
         self._active_operation = ''
@@ -1836,6 +1843,23 @@ class ManipulationServer(Node):
             int(goal_handle.request.support_tag_id),
         )
 
+    def _work_surface_z_in_arm_frame(self, height_m: float) -> float:
+        """Convert floor-relative surface height to arm_base_link, as in vision."""
+        try:
+            transform = self._tf_buffer.lookup_transform(
+                REFERENCIAL_BASE, self._floor_frame, Time(),
+                timeout=Duration(seconds=1.0),
+            )
+        except TransformException as error:
+            raise PerceptionUnavailable(
+                f'TF de {self._floor_frame} para {REFERENCIAL_BASE} indisponível '
+                'para converter a altura da mesa PP.'
+            ) from error
+        floor_z = float(transform.transform.translation.z)
+        if not math.isfinite(floor_z):
+            raise PerceptionUnavailable('TF do chão contém altura inválida.')
+        return floor_z + height_m
+
     def _execute_place_on_precision_table(self, goal_handle: Any):
         return self._execute_tag_relative_placement(
             goal_handle, PlaceOnPrecisionTable, 'place_on_precision_table',
@@ -1858,6 +1882,17 @@ class ManipulationServer(Node):
                 raise FeatureUnavailable(
                     f"O offset do perfil '{profile_name}' ainda não foi calibrado."
                 )
+            release_z = None
+            if profile_name == 'precision_table':
+                height_cm = float(goal_handle.request.ws_height_cm)
+                if not math.isfinite(height_cm):
+                    raise ConfigurationError('ws_height_cm deve ser finito.')
+                if profile.tcp_release_offset_cm is None:
+                    raise FeatureUnavailable(
+                        'Preencha tcp_release_offset_cm no perfil precision_table '
+                        'antes do depósito na PP.'
+                    )
+                release_z = (height_cm + profile.tcp_release_offset_cm) / 100.0
             observation = self._profiles.pickup_profile('tabletop').observation_state
             self._feedback(
                 goal_handle, action_type, ManipulationFeedback.OBSERVING,
@@ -1932,7 +1967,8 @@ class ManipulationServer(Node):
             release_pose = criar_pose(
                 x + dx,
                 y + dy,
-                z + dz,
+                self._work_surface_z_in_arm_frame(release_z)
+                if release_z is not None else z + dz,
                 normalizar_angulo_de_pegada(yaw) + profile.yaw_offset_deg,
             )
             return self._release_at_pose(
@@ -2024,6 +2060,7 @@ class ManipulationServer(Node):
         self._motion.parar_monitoramento_dos_estados()
         for server in self._servers:
             server.destroy()
+        self._tf_listener.unregister()
         return super().destroy_node()
 
 

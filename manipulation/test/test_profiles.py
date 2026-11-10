@@ -270,10 +270,12 @@ def test_shelf_profile_references_an_arm_state_with_all_joints():
 def test_precision_profile_loads_independent_calibration_and_requires_tag_strategy(tmp_path):
     raw = yaml.safe_load((PACKAGE / 'config/profiles.yaml').read_text())
     raw['placements']['precision_table'].update(
-        calibrated_reference=False, reference_offset_xyz=[0.01, -0.02, 0.03])
+        calibrated_reference=False, reference_offset_xyz=[0.01, -0.02, 0.03],
+        tcp_release_offset_cm=-2.5)
     path = tmp_path / 'profiles.yaml'
     path.write_text(yaml.safe_dump(raw))
     precision = load_profiles(path, PACKAGE / 'config/cargo_slots.yaml').placements['precision_table']
+    assert precision.tcp_release_offset_cm == pytest.approx(-2.5)
     assert precision.calibrated_reference is False
     assert precision.reference_offset_xyz == (0.01, -0.02, 0.03)
     raw['placements']['precision_table']['strategy'] = 'perception'
