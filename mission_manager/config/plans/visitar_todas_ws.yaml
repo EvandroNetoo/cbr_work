@@ -6,6 +6,7 @@ initial_location: start
 finish: true
 visits:
   - target: WS_1
+  - target: WS_1
   - target: PP
   - target: WS_2
   - target: SH_1

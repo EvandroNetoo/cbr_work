@@ -1343,6 +1343,57 @@ def test_navigation_returns_to_departure_lateral_origin_while_backing_away(
     assert wall_calls[0][1]['minimum_lateral_clearance_mm'] == 25
 
 
+@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP', 'ST'])
+@pytest.mark.parametrize('lateral_position', [-250.0, 0.0, 250.0])
+def test_navigation_to_same_area_departs_before_navigating_and_aligning(
+    area_type, lateral_position,
+):
+    manager = MissionManager.__new__(MissionManager)
+    manager._arena = _arena()
+    target = f'{area_type}_1'
+    area = replace(manager._arena.service_areas.pop('WS_1'),
+                   area_id=target, area_type=area_type)
+    manager._arena.service_areas[target] = area
+    manager._current_location = target
+    manager._service_area_vision_active = False
+    manager._current_wall_distance_mm = 200.0
+    manager._current_lateral_position_mm = lateral_position
+    manager._navigate_client = object()
+    manager._navigation_timeout = lambda: 120.0
+    manager.get_clock = lambda: SimpleNamespace(
+        now=lambda: SimpleNamespace(to_msg=lambda: Time()))
+    manager._run_area_motion = lambda prepare, move, **_kwargs: (prepare(), move())[1]
+    events = []
+    manager._prepare_for_navigation = lambda: events.append('prepare_navigation')
+    manager._activate_service_area_vision = lambda: events.append('vision')
+    manager._prepare_for_pick_observation = lambda: events.append('prepare_observation')
+
+    def control(distance, tolerance, timeout, description, **kwargs):
+        events.append(('wall', distance, kwargs.get('travel_distance_mm', 0)))
+        return SimpleNamespace(final_average_distance_mm=float(distance))
+
+    def navigate(client, goal, *_args):
+        assert client is manager._navigate_client
+        assert goal.pose.pose.position.x == area.pose.x_m
+        assert goal.pose.pose.position.y == area.pose.y_m
+        events.append('navigate')
+        return NavigateToPose.Result()
+
+    manager._control_wall = control
+    manager._call_action = navigate
+
+    manager._navigate(target)
+
+    assert events == [
+        'prepare_navigation', ('wall', 250, round(-lateral_position)),
+        'navigate', 'vision', 'prepare_observation', ('wall', 200, 0),
+    ]
+    assert manager._current_location == target
+    assert manager._current_wall_distance_mm == 200.0
+    assert manager._current_lateral_position_mm == 0.0
+    assert manager._departure_completed_for is None
+
+
 def test_navigation_keeps_apriltag_memory_for_later_return():
     manager = MissionManager.__new__(MissionManager)
     manager._arena = _arena()
@@ -2007,6 +2058,7 @@ def test_pp_arrival_clears_table_memory_before_vision(area_type, failure_stage):
     manager._arena.service_areas['WS_1'] = replace(
         manager._arena.service_areas['WS_1'], area_type=area_type)
     manager._current_location = 'start'
+    manager._service_area_vision_active = False
     _attach_world_state(manager)
     manager._world_state.commit_pick(7)
     manager._world_state.commit_store(7, 'left')
@@ -2713,6 +2765,7 @@ def _safety_manager():
 @pytest.mark.parametrize('failure_stage', [None, 'navigation', 'vision'])
 def test_navigation_arrival_reopens_regular_and_safety_positions(failure_stage):
     manager = _safety_manager()
+    manager._navigation_pose_recovery_radius_m = 0.5
     positions = set(manager._arena.pickup_recovery.safety_search_positions_mm)
     regular_positions = set(manager._arena.pickup_recovery.search_positions_mm)
     for history in (manager._visited_search_positions, manager._container_search_positions):

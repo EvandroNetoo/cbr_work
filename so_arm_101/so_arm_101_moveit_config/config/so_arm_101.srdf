@@ -79,12 +79,12 @@
     <joint name="link4_to_link5" value="1.5707963268"/>
   </group_state>
 
-  <!-- Posição de retirada do compartimento esquerdo: [96, 48, -71, -68, 89]°. -->
+  <!-- Posição de retirada do compartimento esquerdo: [96, 48, -71, -70, 89]°. -->
   <group_state name="pick_cube_left" group="arm">
     <joint name="base_link_to_link1" value="1.6755160819"/>
     <joint name="link1_to_link2" value="0.8377580410"/>
     <joint name="link2_to_link3" value="-1.2391837689"/>
-    <joint name="link3_to_link4" value="-1.1868238914"/>
+    <joint name="link3_to_link4" value="-1.2217304764"/>
     <joint name="link4_to_link5" value="1.5533430343"/>
   </group_state>
 
@@ -106,13 +106,13 @@
     <joint name="link4_to_link5" value="1.5707963268"/>
   </group_state>
 
-  <!-- Espelho da posição de retirada esquerda, invertendo somente a primeira junta. -->
+  <!-- Posição de retirada do compartimento direito: [-96, 48, -71, -70, 96]°. -->
   <group_state name="pick_cube_right" group="arm">
     <joint name="base_link_to_link1" value="-1.6755160819"/>
     <joint name="link1_to_link2" value="0.8377580410"/>
     <joint name="link2_to_link3" value="-1.2391837689"/>
-    <joint name="link3_to_link4" value="-1.1868238914"/>
-    <joint name="link4_to_link5" value="1.5533430343"/>
+    <joint name="link3_to_link4" value="-1.2217304764"/>
+    <joint name="link4_to_link5" value="1.6755160819"/>
   </group_state>
 
   <group_state name="place_cube_center" group="arm">

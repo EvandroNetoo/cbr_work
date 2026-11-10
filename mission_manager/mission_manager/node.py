@@ -1998,10 +1998,7 @@ class MissionManager(PrecisionRuntime, Node):
         self._stack_alignment = None
         assert self._arena is not None
         pose = self._arena.pose_for(target)
-        if (
-            self._current_location in self._arena.service_areas
-            and target != self._current_location
-        ):
+        if self._current_location in self._arena.service_areas:
             if getattr(self, '_departure_completed_for', None) == self._current_location:
                 self._prepare_for_navigation()
             else:
@@ -2870,7 +2867,7 @@ class MissionManager(PrecisionRuntime, Node):
             next_visit = following.next_state.visit
             target = (plan.visits[next_visit].target if next_visit < len(plan.visits)
                       else 'finish' if plan.finish else None)
-            if target is None or target == self._current_location:
+            if target is None:
                 return None
             departure = self._arena.service_areas[self._current_location].departure
             return SlotMovement(departure.distance_mm, departure.lateral_position_mm, True)

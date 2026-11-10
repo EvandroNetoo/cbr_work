@@ -299,7 +299,8 @@ def test_retrieve_lookahead_centers_on_container(detected_x, expected_lateral):
 
 @pytest.mark.parametrize('finish,next_target,expected', [
     (False, None, None), (True, None, SlotMovement(250, 0, True)),
-    (False, 'WS_1', None), (False, 'finish', SlotMovement(250, 0, True)),
+    (False, 'WS_1', SlotMovement(250, 0, True)),
+    (False, 'finish', SlotMovement(250, 0, True)),
 ])
 def test_departure_lookahead_requires_an_actual_next_navigation(finish, next_target, expected):
     manager = planning_manager()
