@@ -60,3 +60,14 @@ def test_pre_pegada_limita_inclinacao_e_preserva_angulo_do_objeto():
 
     assert 0.0 < TOLERANCIA_DE_INCLINACAO_DA_PRE_PEGADA < math.pi / 2.0
     assert pre_pegada.absolute_y_axis_tolerance == TOLERANCIA_DE_ANGULO
+
+
+def test_pre_pegada_accepts_custom_tilt_without_changing_default():
+    pose = criar_pose(0.0, -0.25, 0.09, 0.0)
+    custom = _orientacao_das(restricoes_de_pre_pegada(
+        pose, tolerancia_de_inclinacao=math.radians(20.0)))
+    default = _orientacao_das(restricoes_de_pre_pegada(pose))
+    assert custom.absolute_x_axis_tolerance == math.radians(20.0)
+    assert custom.absolute_z_axis_tolerance == math.radians(20.0)
+    assert custom.absolute_y_axis_tolerance == TOLERANCIA_DE_ANGULO
+    assert default.absolute_x_axis_tolerance == TOLERANCIA_DE_INCLINACAO_DA_PRE_PEGADA
