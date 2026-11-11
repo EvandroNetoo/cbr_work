@@ -856,3 +856,23 @@ def test_follow_wall_restores_alignment_abort_after_ignore_window(monkeypatch):
     assert goal.terminal == 'aborted'
     assert 'Desalinhamento de 101 mm' in result.message
     assert goal.feedback[0].linear_y_velocity_mps != 0.0
+
+
+def test_resource_transition_timeout_is_bounded(monkeypatch):
+    server = VL53DistanceAction.__new__(VL53DistanceAction)
+    server._resource_guard = SimpleNamespace(trigger=lambda: None)
+    server._shutdown_event = threading.Event()
+    server._subscription_request_lock = threading.Lock()
+    server._resource_transition_timeout = 0.5
+    server._resource_transition_attempts = 2
+    clock = [0.0]
+    class NeverProcessed:
+        def clear(self): pass
+        def wait(self, timeout):
+            clock[0] += timeout
+            return False
+    server._subscription_request_done = NeverProcessed()
+    monkeypatch.setattr(action_module.time, 'monotonic', lambda: clock[0])
+    with pytest.raises(RuntimeError, match='Timeout aguardando transição'):
+        server._request_subscription_state(True)
+    assert 1.0 <= clock[0] <= 1.1

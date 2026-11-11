@@ -18,6 +18,7 @@ from rclpy.node import Node
 
 
 SCRIPT = Path(__file__).with_name('mission_client.py')
+EXTERNAL_SCRIPT = Path(__file__).resolve().parents[2] / 'bringup/scripts/mission_client.py'
 
 
 @pytest.fixture(autouse=True)
@@ -29,11 +30,12 @@ def isolated_ros(monkeypatch):
     monkeypatch.delenv('ROS_STATIC_PEERS', raising=False)
 
 
-def launch_client(cancel_file):
+def launch_client(cancel_file, script=SCRIPT):
     environment = os.environ.copy()
     environment['CBR_MISSION_CANCEL_FILE'] = str(cancel_file)
     return subprocess.Popen(
-        [sys.executable, '-u', str(SCRIPT), 'test_plan'], env=environment,
+        [sys.executable, '-u', str(script),
+         *(['test_plan'] if script == SCRIPT else ['--plan', 'test_plan'])], env=environment,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
@@ -149,6 +151,61 @@ def test_success_returns_to_menu_without_requesting_cancel(tmp_path):
             process.wait()
         executor.shutdown(timeout_sec=10)
         thread.join(timeout=10)
+        server.destroy()
+        node.destroy_node()
+        context.try_shutdown()
+
+
+@pytest.mark.parametrize('script', [SCRIPT, EXTERNAL_SCRIPT])
+def test_missing_server_returns_after_configured_wait_budget(tmp_path, monkeypatch, script):
+    monkeypatch.setenv('CBR_MISSION_MAX_ATTEMPTS', '2')
+    monkeypatch.setenv('CBR_MISSION_WAIT_TIMEOUT_S', '0.1')
+    process = launch_client(tmp_path / 'cancelar', script)
+    try:
+        output, _ = process.communicate(timeout=10)
+        assert process.returncode == 1, output
+        assert 'tentativas limitadas' in output
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+
+
+def test_result_timeout_cancels_existing_goal_without_resubmission(tmp_path, monkeypatch):
+    monkeypatch.setenv('CBR_MISSION_RESULT_TIMEOUT_S', '0.2')
+    context = Context()
+    rclpy.init(context=context)
+    node = Node('fake_stalled_mission_test', context=context)
+    requests = []
+    canceled = []
+    def execute(handle):
+        requests.append(handle)
+        deadline = time.monotonic() + 10
+        while not handle.is_cancel_requested and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert handle.is_cancel_requested
+        canceled.append(True)
+        handle.canceled()
+        return ExecuteMission.Result(code=ExecuteMission.Result.CANCELED, message='prazo excedido')
+    server = ActionServer(
+        node, ExecuteMission, '/mission/execute', execute,
+        cancel_callback=lambda _: CancelResponse.ACCEPT,
+        callback_group=ReentrantCallbackGroup())
+    executor = MultiThreadedExecutor(num_threads=3, context=context)
+    executor.add_node(node)
+    thread = threading.Thread(target=executor.spin)
+    thread.start()
+    process = launch_client(tmp_path / 'cancelar')
+    try:
+        output, _ = process.communicate(timeout=15)
+        assert process.returncode == 130, output
+        assert len(requests) == 1 and canceled == [True]
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        executor.shutdown(timeout_sec=12)
+        thread.join(timeout=12)
         server.destroy()
         node.destroy_node()
         context.try_shutdown()

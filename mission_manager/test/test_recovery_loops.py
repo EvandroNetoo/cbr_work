@@ -20,19 +20,17 @@ def manager():
     return m, messages
 
 
-def test_unexpected_error_retries_without_consuming_domain_attempts(monkeypatch):
+@pytest.mark.parametrize('limit', [1, 2, 3])
+def test_unexpected_error_consumes_operation_budget(limit):
     m, messages = manager()
-    monkeypatch.setattr(resilience.time, 'sleep', lambda _: None)
-    ticks = iter(range(100))
-    monkeypatch.setattr(resilience.time, 'monotonic', lambda: next(ticks))
+    m._operation_max_attempts = limit
     calls = []
     def operation():
         calls.append(True)
-        if len(calls) < 5:
-            raise RuntimeError('temporary unknown error')
-    assert m._retry_operation(operation, 'pick', max_attempts=1) is None
-    assert len(calls) == 5
-    assert len(messages) == 5 and messages[-1] == ''
+        raise RuntimeError('persistent unknown error')
+    error = m._retry_operation(operation, 'pick')
+    assert isinstance(error, RuntimeError)
+    assert len(calls) == limit
 
 
 def test_unknown_inventory_is_never_replayed():
@@ -57,7 +55,7 @@ def test_confirmed_transfer_is_not_replayed_after_unexpected_error():
     assert calls == [True] and messages == []
 
 
-def test_recovery_suspends_child_timeout_but_remains_cancelable(monkeypatch):
+def test_recovery_does_not_suspend_timeout_and_remains_cancelable(monkeypatch):
     m, _ = manager()
     m._motion_recovering = threading.Event()
     m._motion_recovering.set()
@@ -71,8 +69,9 @@ def test_recovery_suspends_child_timeout_but_remains_cancelable(monkeypatch):
                 f.set_result('success')
     monkeypatch.setattr(node_module.threading, 'Event', Completion)
     monkeypatch.setattr(node_module.time, 'monotonic', lambda: clock[0])
-    assert m._wait_future(f, 0.5) == 'success'
-    assert clock[0] >= 3.0
+    with pytest.raises(TimeoutError):
+        m._wait_future(f, 0.5)
+    assert clock[0] == 0.5
     def cancel(): raise MissionCanceled('canceled')
     m._check_canceled = cancel
     with pytest.raises(MissionCanceled):

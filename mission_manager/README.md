@@ -13,7 +13,7 @@ recuos internos das actions continuam existindo dentro de cada tentativa.
 Exceções inesperadas também entram neste tratamento; cancelamento do cliente
 continua interrompendo a missão imediatamente.
 
-Retiradas da carga usam `retrieve_max_attempts: 4` (total incluindo a primeira
+Retiradas da carga usam `retrieve_max_attempts: 2` (total incluindo a primeira
 tentativa), tanto nas visitas comuns quanto na organização PP. Antes de repetir,
 o gerenciador confirma garra vazia e objeto no mesmo slot, prepara o braço na
 pose de navegação e repete a operação, incluindo os recuos exigidos pela área.
@@ -1191,3 +1191,33 @@ O identificador deve ser o nome do YAML sem extensão, iniciando por letra ou
 número e contendo apenas letras ASCII, números, hífen e sublinhado.
 Após atualizar a interface `ExecuteMission`, recompile `interfaces` e
 `mission_manager` também nos computadores que enviam essa action e reinicie os nós.
+
+### Prazos e recuperação de contêineres
+
+Erros inesperados consomem o mesmo `operation_max_attempts` dos erros de domínio.
+As esperas por actions continuam contando tempo durante a recuperação do braço.
+O YAML define `navigation_timeout_s: 120.0`, `manipulation_timeout_s: 300.0` e
+`mission_recovery_rounds: 1` (uma revisita adicional). Estados incertos suspendem
+movimentos; falhas confirmadas seguem os tratamentos de preservação de carga,
+descarte de tarefa ou fallback descritos acima.
+
+Contêiner ausente ou fora da faixa Y configurada em manipulação leva à próxima
+posição de busca. Uma cena negativa já conhecida não é analisada repetidamente.
+Se o depósito em alvo válido falhar, o executor centraliza a base pelo contêiner
+observado, faz uma nova análise e tenta novamente. Esse alinhamento usa a mesma
+memória das entregas seguintes. O limite é `operation_max_attempts` por ponto;
+após esgotá-lo, a busca continua pelos pontos restantes. O fallback da mesa só
+ocorre após esgotar as posições normais e de segurança, incluindo as análises
+com LED ligado/desligado. Se a soltura já foi confirmada, não repete o depósito.
+
+O cliente do menu possui limites por variáveis de ambiente:
+`CBR_MISSION_MAX_ATTEMPTS=2`, `CBR_MISSION_WAIT_TIMEOUT_S=10` por janela de espera
+do servidor/aceitação/cancelamento, e `CBR_MISSION_RESULT_TIMEOUT_S=3600` para o
+resultado. Ao exceder o prazo do resultado, solicita cancelamento; sem confirmação
+de encerramento, informa a incerteza e não reenvia. Consulte `/mission/get_status`
+antes de iniciar outra execução.
+
+O cliente externo de `bringup/scripts/mission_client.py` aceita as mesmas
+variáveis, além de `--max-attempts`, `--wait-timeout-s` e `--result-timeout-s`.
+Ele preserva o cancelamento explícito: ao exceder o prazo, desconecta e informa
+a incerteza, sem cancelar nem reenviar a missão.

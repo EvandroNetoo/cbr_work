@@ -100,6 +100,12 @@ class VL53DistanceAction(Node):
         super().__init__('vl53_distance_action')
         self._declare_parameters()
         self._sensor_config = self._read_sensor_config()
+        self._resource_transition_timeout = self._positive_float('resource_transition_timeout_sec')
+        self._resource_transition_attempts = self.get_parameter('resource_transition_max_attempts').value
+        if (isinstance(self._resource_transition_attempts, bool)
+                or not isinstance(self._resource_transition_attempts, int)
+                or self._resource_transition_attempts < 1):
+            raise ValueError('resource_transition_max_attempts deve ser inteiro positivo.')
         self._control_rate_hz = self._positive_float('control_rate_hz')
         command_rate = self._positive_float('command_publish_rate_hz')
         self._freshness_timeout = self._positive_float(
@@ -242,6 +248,8 @@ class VL53DistanceAction(Node):
             'control_rate_hz': 10.0,
             'command_publish_rate_hz': 20.0,
             'command_freshness_timeout_sec': 0.20,
+            'resource_transition_timeout_sec': 2.0,
+            'resource_transition_max_attempts': 2,
             'odom_start_timeout_sec': 1.0,
             'odom_freshness_timeout_sec': 0.30,
             'settle_time_sec': 0.50,
@@ -622,7 +630,13 @@ class VL53DistanceAction(Node):
             self._subscription_request_error = None
             self._subscription_request_done.clear()
         guard.trigger()
+        # Retry waiting for the same request; never duplicate a resource transition.
+        deadline = time.monotonic() + (
+            getattr(self, '_resource_transition_timeout', 2.0)
+            * getattr(self, '_resource_transition_attempts', 2))
         while not self._subscription_request_done.wait(timeout=0.1):
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Timeout aguardando transição de subscriptions do FollowWall.')
             if self._shutdown_event.is_set():
                 if active:
                     raise RuntimeError(

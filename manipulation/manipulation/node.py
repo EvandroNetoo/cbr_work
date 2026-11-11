@@ -53,6 +53,7 @@ from so_arm_101_moveit_config.configuracao import (
 from so_arm_101_moveit_config.movimento import (
     ExecutorDoMoveIt,
     FalhaDoMoveIt,
+    MovimentoIncerto,
     OperacaoCancelada,
 )
 from so_arm_101_moveit_config.restricoes import (
@@ -152,6 +153,10 @@ class ManipulationServer(Node):
             'place_at_pose_action': 'manipulation/place_at_pose',
             'prepare_action': 'manipulation/prepare',
             'moveit_server_timeout_s': 15.0,
+            'recovery_max_attempts': 2,
+            'moveit_action_timeout_s': 120.0,
+            'container_deposit_y_min_m': -0.30,
+            'container_deposit_y_max_m': -0.10,
             'vision_analysis_duration_s': 2.0,
             'table_apriltag_clearance_radius_m': 0.02,
             'table_apriltag_blocking_enabled': True,
@@ -211,6 +216,10 @@ class ManipulationServer(Node):
         self._base_wiggle_publisher = self.create_publisher(
             TwistStamped, str(self.get_parameter('base_wiggle.cmd_vel_topic').value), 1)
         self._cancel_event = threading.Event()
+        recovery_attempts = self.get_parameter('recovery_max_attempts').value
+        if isinstance(recovery_attempts, bool) or not isinstance(recovery_attempts, int) or recovery_attempts < 1:
+            raise ConfigurationError('recovery_max_attempts deve ser inteiro positivo.')
+        self._container_y_bounds()  # Reject invalid configuration before accepting goals.
         self._motion = ExecutorDoMoveIt(
             self,
             cancelamento_solicitado=self._cancel_event.is_set,
@@ -219,6 +228,8 @@ class ManipulationServer(Node):
             vision_action=str(self.get_parameter('vision_action').value),
             joint_states_topic=str(self.get_parameter('joint_states_topic').value),
             monitorar_estados_continuamente=False,
+            max_attempts=recovery_attempts,
+            action_timeout_s=float(self.get_parameter('moveit_action_timeout_s').value),
             recuperacao_por_reposicionamento=lambda: (
                 self._active_operation == 'pick'
                 and self._effect_location == ManipulationResult.LOCATION_SOURCE),
@@ -403,18 +414,17 @@ class ManipulationServer(Node):
         timeout = float(self.get_parameter('moveit_server_timeout_s').value)
         if not math.isfinite(timeout) or timeout <= 0.0:
             raise ConfigurationError('moveit_server_timeout_s deve ser positivo.')
-        recovering = False
-        try:
-            while not self._motion.cliente_do_move_group.wait_for_server(timeout_sec=min(timeout, 1.0)):
+        attempts = int(self.get_parameter('recovery_max_attempts').value)
+        for attempt in range(attempts):
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
                 self._motion._verificar_cancelamento()
-                recovering = True
-                message = f"Action '{self.get_parameter('move_group_action').value}' indisponível; aguardando recuperação."
-                self.get_logger().error(message)
-                self._motion._publicar_recuperacao(message)
-                self._motion._aguardar_retentativa()
-        finally:
-            if recovering:
-                self._motion._publicar_recuperacao('')
+                if self._motion.cliente_do_move_group.wait_for_server(
+                        timeout_sec=min(1.0, max(0.001, deadline - time.monotonic()))):
+                    return
+            self.get_logger().error(
+                f'MoveIt indisponível: tentativa {attempt + 1}/{attempts}.')
+        raise RuntimeError('Servidor MoveIt indisponível após tentativas limitadas.')
 
     @staticmethod
     def _parse_detector_names(operation: str, names: list[str]) -> int:
@@ -676,6 +686,8 @@ class ManipulationServer(Node):
                 scene_observation=scene_observation,
             )
         except Exception as error:
+            if isinstance(error, MovimentoIncerto):
+                self._mark_effect_unknown()
             code = ManipulationResult.MOTION_FAILED
             for error_type, mapped_code in _ERROR_CODES.items():
                 if isinstance(error, error_type):
@@ -1616,6 +1628,13 @@ class ManipulationServer(Node):
             release_pose,
         )
 
+    def _container_y_bounds(self) -> tuple[float, float]:
+        y_min = float(self.get_parameter('container_deposit_y_min_m').value)
+        y_max = float(self.get_parameter('container_deposit_y_max_m').value)
+        if not math.isfinite(y_min) or not math.isfinite(y_max) or y_min >= y_max:
+            raise ConfigurationError('Faixa Y do contêiner deve ser finita, com mínimo < máximo.')
+        return y_min, y_max
+
     @staticmethod
     def _container_release_pose(
         detection: Any, offset_xyz: tuple[float, float, float],
@@ -1813,8 +1832,18 @@ class ManipulationServer(Node):
             if not matches:
                 raise ObjectNotFound(
                     f'Contêiner {colors[color]} não foi encontrado.')
+            y_min, y_max = self._container_y_bounds()
+            valid_matches = []
+            for detection in matches:
+                candidate = self._container_release_pose(detection, profile.reference_offset_xyz)
+                if y_min <= candidate.pose.position.y <= y_max:
+                    valid_matches.append(detection)
+            if not valid_matches:
+                raise NoFreeSpace(
+                    f'Contêiner fora da faixa Y de depósito [{y_min:g}, {y_max:g}] m '
+                    f'em {REFERENCIAL_BASE}; movimento de depósito não enviado.')
             selected = min(
-                matches,
+                valid_matches,
                 key=lambda detection: (
                     bool(detection.partial),
                     math.hypot(float(detection.pose.position.x),

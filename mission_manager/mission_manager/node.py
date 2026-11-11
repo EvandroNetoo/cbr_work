@@ -131,7 +131,7 @@ class MissionManager(PrecisionRuntime, Node):
             'navigation_pose_recovery_radius_m': 0.5,
             'manipulation_timeout_s': 120.0,
             'operation_max_attempts': 2,
-            'retrieve_max_attempts': 4,
+            'retrieve_max_attempts': 2,
             'mission_recovery_rounds': 1,
             'camera_capture_service': '/camera/set_capture',
             'vision_led_hold_off_service': '/vision/hold_led_off',
@@ -302,7 +302,6 @@ class MissionManager(PrecisionRuntime, Node):
             Trigger, '/mission/get_status', self._get_status,
             callback_group=self._callback_group)
         self._motion_recovering = threading.Event()
-        self._retry_unknown_errors = True
         self._operation_recovery_publisher = self.create_publisher(
             String, '/mission/recovery', state_qos)
         self._operation_recovery_publisher.publish(String(data=''))
@@ -411,16 +410,10 @@ class MissionManager(PrecisionRuntime, Node):
         completed = threading.Event()
         future.add_done_callback(lambda _future: completed.set())
         deadline = time.monotonic() + timeout_s
-        last_tick = time.monotonic()
         while not future.done():
             if check_cancel:
                 self._check_canceled()
             now = time.monotonic()
-            recovery = getattr(self, '_motion_recovering', None)
-            if check_cancel and recovery is not None and recovery.is_set():
-                # O retry pertence ao movimento filho; não cancelar após 120 s.
-                deadline += now - last_tick
-            last_tick = now
             remaining = deadline - now
             if remaining <= 0.0:
                 raise TimeoutError('Operação ROS excedeu o tempo limite.')
@@ -2410,6 +2403,7 @@ class MissionManager(PrecisionRuntime, Node):
                            else self._arena.table_place_search_positions_mm)
         positions = (table_positions if step.action == 'place_on_table' and table_positions is not None
                      else self._area_pickup_config().search_positions_mm)
+        container_deposit_attempts = 0
         positioned_from_memory = False
         if step.action == 'place_in_container':
             color = int(goal.container_color)
@@ -2432,6 +2426,7 @@ class MissionManager(PrecisionRuntime, Node):
                 )
                 self._mark_current_search_position(visited, positions)
                 if self._move_to_next_place_search_position(step, visited, positions):
+                    container_deposit_attempts = 0
                     # FollowWall may be stopped before producing any physical
                     # displacement. Re-check the measured position before
                     # spending another camera session at the same viewpoint.
@@ -2471,6 +2466,31 @@ class MissionManager(PrecisionRuntime, Node):
                     f'repetido com segurança: {failure}'
                 )
 
+            if step.action == 'place_in_container':
+                container_deposit_attempts += 1
+                limit = getattr(self, '_operation_max_attempts', 2)
+                scene = getattr(result, 'scene_observation', None)
+                detected_here = (scene is not None and scene.completed and any(
+                    int(detection.color) == color for detection in scene.containers))
+                if (result.outcome.code == ManipulationResult.MOTION_FAILED
+                        and detected_here and container_deposit_attempts < limit):
+                    # Unlike a negative/invalid observation, a failed deposit
+                    # has a known target. Center using its observation, then
+                    # request a fresh analysis even if this viewpoint was seen.
+                    self._mark_current_search_position(visited, positions)
+                    positioned_from_memory = self._position_from_container_memory(color)
+                    if positioned_from_memory:
+                        self.get_logger().warning(
+                            f'Depósito no contêiner falhou: {failure}. '
+                            f'Base centralizada; nova análise e tentativa '
+                            f'{container_deposit_attempts + 1}/{limit}.')
+                        continue
+                if result.outcome.code in {
+                        ManipulationResult.OBJECT_NOT_FOUND, ManipulationResult.NO_FREE_SPACE}:
+                    # Do not reuse a remembered target rejected by this analysis.
+                    getattr(self, '_container_observations', {}).pop(
+                        (self._current_location, color), None)
+
             self.get_logger().warning(
                 f"Passo '{step.step_id}' falhou na posição lateral "
                 f'{self._current_lateral_position_mm:.0f} mm: {failure}. '
@@ -2478,6 +2498,7 @@ class MissionManager(PrecisionRuntime, Node):
             )
             self._mark_current_search_position(visited, positions)
             if self._move_to_next_place_search_position(step, visited, positions):
+                container_deposit_attempts = 0
                 continue
             break
 

@@ -91,7 +91,7 @@ def test_failed_retrieve_stops_route_and_preserves_cargo():
     manager._retrieve_client.responder = retrieve
     with pytest.raises(RetrieveFailed, match='Missão interrompida'):
         run(manager, plan)
-    assert len(attempts) == 4
+    assert len(attempts) == 2
     assert navs == ['WS_1', 'SH_1']
     assert 1 in manager._world_state.snapshot()[2].values()
     assert manager._world_state.snapshot()[:2] == (True, EMPTY)
@@ -102,6 +102,7 @@ def test_failed_retrieve_stops_route_and_preserves_cargo():
 def test_retrieve_recovers_empty_arm_and_eventually_delivers(failures):
     plan = transport()
     manager, navs, _, _ = simulated_manager(plan)
+    manager._retrieve_max_attempts = failures + 1
     original = manager._retrieve_client.responder
     attempts = []
     recoveries = []
@@ -152,7 +153,7 @@ def test_shelf_retreat_failure_never_abandons_11_or_starts_shelf_picks():
     manager._retreat_before_shelf_retrieve = retreat
     with pytest.raises(RetrieveFailed, match='Recuo para retirada'):
         run(manager, plan)
-    assert len(attempts) == 4
+    assert len(attempts) == 2
     assert navs == ['WS_4', 'SH_1']
     assert ('pick', 15) not in events and ('pick', 14) not in events
     assert not manager._retrieve_client.goals
@@ -247,7 +248,7 @@ def test_pp_retrieve_failure_propagates_without_abandoning_or_continuing_route()
     with pytest.raises(RetrieveFailed):
         run(manager, plan)
     assert navs == ['PP']
-    assert len(manager._retrieve_client.goals) == 4
+    assert len(manager._retrieve_client.goals) == 2
     assert manager._world_state.snapshot() == (True, EMPTY, {'left': 11, 'right': EMPTY})
     assert not manager._mission_failures
 

@@ -22,6 +22,9 @@ vl53_distance_action:
     control_rate_hz: 10.0
     command_publish_rate_hz: 20.0
     command_freshness_timeout_sec: 0.20
+    # Finite wait for executor resource transitions.
+    resource_transition_timeout_sec: 2.0
+    resource_transition_max_attempts: 2
     odom_start_timeout_sec: 1.0
     odom_freshness_timeout_sec: 0.30
     settle_time_sec: 0.50

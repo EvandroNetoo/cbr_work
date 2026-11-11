@@ -228,3 +228,103 @@ def test_full_pp_cargo_searches_other_vacancies_when_requested_references_are_mi
     assert (slot, cube) == ('left', 5)
     assert target in {1, 2}
     assert not robot.events
+
+
+def container_failure_sequence(codes, *, limit=2):
+    from interfaces.msg import ContainerStampedDetection
+    manager, calls, execute = placement_manager('place_in_container')
+    manager._operation_max_attempts = limit
+    events = []
+    remaining = iter(codes)
+    original_move = manager._move_to_table_position
+    def move(wall, lateral, description):
+        events.append(('move', wall, lateral))
+        return original_move(wall, lateral, description)
+    manager._move_to_table_position = move
+    def action(client, goal, *_args, **_kwargs):
+        fallback = bool(getattr(goal, 'use_fallback_pose', False))
+        events.append(('fallback' if fallback else 'analyze_and_place',
+                       manager._current_wall_distance_mm, manager._current_lateral_position_mm))
+        if fallback:
+            code = ManipulationResult.SUCCESS
+        else:
+            code = next(remaining)
+        result = (PlaceOnTable if fallback else PlaceInContainer).Result()
+        result.outcome.code = code
+        result.outcome.effect_known = True
+        result.outcome.final_object_location = (
+            ManipulationResult.LOCATION_DESTINATION if code == ManipulationResult.SUCCESS
+            else ManipulationResult.LOCATION_GRIPPER)
+        result.scene_observation.completed = True
+        result.scene_observation.requested_detectors = SceneObservation.CONTAINERS_HSV
+        if code in {ManipulationResult.MOTION_FAILED, ManipulationResult.NO_FREE_SPACE}:
+            detection = ContainerStampedDetection()
+            detection.color = PlaceInContainer.Goal.RED
+            detection.pose.position.x = 0.08
+            detection.pose.position.y = -0.50 if code == ManipulationResult.NO_FREE_SPACE else -0.22
+            result.scene_observation.containers = [detection]
+        return result
+    manager._call_action = action
+    return manager, events, execute
+
+
+def test_container_motion_failure_centers_then_reanalyzes_before_deposit():
+    manager, events, execute = container_failure_sequence([
+        ManipulationResult.MOTION_FAILED, ManipulationResult.SUCCESS])
+    execute()
+    assert events == [('analyze_and_place', 200., 0.), ('move', 200, -80.),
+                      ('analyze_and_place', 200., -80.)]
+    assert manager._world_state.snapshot()[:2] == (True, EMPTY)
+
+
+@pytest.mark.parametrize('code', [ManipulationResult.OBJECT_NOT_FOUND, ManipulationResult.NO_FREE_SPACE])
+def test_container_absent_or_invalid_searches_other_points_instead_of_recentering(code):
+    manager, events, execute = container_failure_sequence([code, ManipulationResult.SUCCESS])
+    execute()
+    assert events == [('analyze_and_place', 200., 0.), ('move', 200, 250),
+                      ('analyze_and_place', 200., 250.)]
+
+
+def test_container_lost_after_centering_continues_search_before_fallback():
+    manager, events, execute = container_failure_sequence([
+        ManipulationResult.MOTION_FAILED, ManipulationResult.OBJECT_NOT_FOUND,
+        ManipulationResult.SUCCESS])
+    execute()
+    assert events == [('analyze_and_place', 200., 0.), ('move', 200, -80.),
+                      ('analyze_and_place', 200., -80.), ('move', 200, -250),
+                      ('analyze_and_place', 200., -250.)]
+
+
+@pytest.mark.parametrize('limit', [1, 2, 3])
+def test_container_centering_retry_budget_does_not_restart_search(limit):
+    manager, events, execute = container_failure_sequence(
+        [ManipulationResult.MOTION_FAILED] * limit + [ManipulationResult.SUCCESS], limit=limit)
+    execute()
+    attempts = [event for event in events if event[0] == 'analyze_and_place']
+    assert len(attempts) == limit + 1
+    # Exhausted deposit attempts advance to an unvisited normal search point.
+    assert attempts[-1][1:] == (200., 250. if limit == 1 else -250.)
+    assert not any(event[0] == 'fallback' for event in events)
+
+
+def test_persistent_container_motion_failures_exhaust_all_views_before_fallback():
+    manager, events, execute = container_failure_sequence([ManipulationResult.MOTION_FAILED] * 100)
+    execute()
+    attempts = [event for event in events if event[0] == 'analyze_and_place']
+    assert 17 <= len(attempts) <= 34
+    assert events[-1][0] == 'fallback'
+    assert sum(event[0] == 'fallback' for event in events) == 1
+    normal_points = {lateral for _, wall, lateral in attempts if wall == 200.}
+    assert set(manager._arena.pickup_recovery.search_positions_mm) <= normal_points
+    assert any(wall == 60. for _, wall, lateral in attempts)
+
+
+@pytest.mark.parametrize('code', [ManipulationResult.OBJECT_NOT_FOUND, ManipulationResult.NO_FREE_SPACE])
+def test_container_absent_or_invalid_exhausts_all_views_before_fallback(code):
+    manager, events, execute = container_failure_sequence([code] * 100)
+    execute()
+    attempts = [event for event in events if event[0] == 'analyze_and_place']
+    assert len(attempts) == 17
+    assert events[-1][0] == 'fallback'
+    assert sum(event[0] == 'fallback' for event in events) == 1
+    assert len([event for event in events if event[0] == 'move']) == 16

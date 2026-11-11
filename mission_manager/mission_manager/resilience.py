@@ -1,10 +1,8 @@
 """Bounded retries and failure reporting without inventing physical effects."""
 
 from types import SimpleNamespace
-import time
-from std_msgs.msg import String
 
-from .errors import ActionUncertain, MissionError, MissionCanceled, RetrieveFailed, StepFailed, TaskNotFound
+from .errors import ActionUncertain, MissionCanceled, RetrieveFailed, StepFailed, TaskNotFound
 from .models import Step
 from .world_state import EMPTY
 
@@ -30,7 +28,7 @@ class MissionResilience:
             try:
                 if retrying and before_retry is not None:
                     before_retry()
-                self._retry_unexpected(operation, description, expected=expected)
+                operation()
                 if expected is not None and not self._inventory_matches(expected):
                     raise StepFailed(f'{description}: efeito físico esperado não confirmado.')
                 attempts.pop(key, None)
@@ -63,37 +61,6 @@ class MissionResilience:
                     raise
         return StepFailed(f'{description}: tentativas esgotadas.')
 
-    def _retry_unexpected(self, operation, description, *, expected=None):
-        """Erros sem tratamento de domínio aguardam recuperação com carga conhecida."""
-        recovering = False
-        attempt = 0
-        publisher = getattr(self, '_operation_recovery_publisher', None)
-        try:
-            while True:
-                self._check_canceled()
-                try:
-                    return operation()
-                except MissionError:
-                    raise
-                except Exception as error:
-                    if (not getattr(self, '_retry_unknown_errors', False)
-                            or not self._world_state.snapshot()[0]
-                            or (expected is not None and self._inventory_matches(expected))):
-                        raise
-                    attempt += 1
-                    recovering = True
-                    message = f'{description}: erro inesperado, retentativa {attempt}: {error}'
-                    self.get_logger().error(message)
-                    if publisher is not None:
-                        publisher.publish(String(data=message))
-                    deadline = time.monotonic() + 1.0
-                    while time.monotonic() < deadline:
-                        self._check_canceled()
-                        time.sleep(0.05)
-        finally:
-            if recovering and publisher is not None:
-                publisher.publish(String(data=''))
-
     def _retry_retrieve(self, operation, step, *, expected, key=None):
         """Recover known cargo transfers; never skip a cube still on board."""
         def recover():
@@ -106,7 +73,7 @@ class MissionResilience:
         error = self._retry_operation(
             operation, f'retrieve: tag {step.tag_id}, slot {step.slot_id}',
             expected=expected, key=key, before_retry=recover,
-            max_attempts=getattr(self, '_retrieve_max_attempts', 4))
+            max_attempts=getattr(self, '_retrieve_max_attempts', 2))
         if error is not None:
             raise RetrieveFailed(
                 f'Retirada da tag {step.tag_id} do slot {step.slot_id} não confirmada '

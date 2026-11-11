@@ -21,6 +21,12 @@ manipulation_server:
     place_at_pose_action: manipulation/place_at_pose
     prepare_action: manipulation/prepare
     moveit_server_timeout_s: 20.0
+    # Total attempts, including the initial movement/server wait.
+    recovery_max_attempts: 2
+    moveit_action_timeout_s: 120.0
+    # Release target Y, including profile offset, in arm_base_link (meters).
+    container_deposit_y_min_m: -0.40
+    container_deposit_y_max_m: 0.0
     vision_analysis_duration_s: 2.0
     # Controla apenas o veto de depósito próximo a tags; a análise segue a lista abaixo.
     table_apriltag_blocking_enabled: false

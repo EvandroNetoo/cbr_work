@@ -435,22 +435,39 @@ os nós com o ambiente atualizado.
 
 ### Recuperação de movimentos
 
-Falhas retornadas pelo MoveIt, inclusive `GOAL_STATE_INVALID (-27)` e códigos
-desconhecidos, repetem o movimento atual a cada segundo até concluir ou receber
-cancelamento. O alvo é replanejado a partir do estado atual; etapas anteriores
-da coleta ou depósito não são reiniciadas. Depois de fechar a garra, uma falha
-no retorno repete somente o retorno, mantendo a garra fechada. O tratamento
-existente de reposicionamento da base para a falha genérica `99999` antes de
-agarrar o objeto continua disponível.
+`recovery_max_attempts: 2` em `config/manipulation.yaml` limita o total de
+execuções de cada movimento, incluindo a primeira. Falhas terminais do MoveIt
+repetem somente o movimento que falhou; esgotado o limite, a action retorna a
+falha para o gerenciador tratar. Etapas físicas anteriores não são reiniciadas.
+O tratamento de reposicionamento de pick antes da pegada permanece disponível.
 
-Durante a recuperação, `/manipulation/motion_recovery` publica a descrição do
-erro (`std_msgs/String`, transient local); uma string vazia indica o término.
-O timeout de espera da missão fica suspenso e o OLED mostra `morto`, com olhos
-em X e língua para fora. O cancelamento permanece disponível. A indisponibilidade
-do servidor MoveIt também aguarda recuperação nesse modo.
+A espera pelo servidor também tem esse limite de tentativas, cada uma com
+`moveit_server_timeout_s`. Aceitação e resultado dos movimentos usam
+`moveit_action_timeout_s: 120.0`. Movimento enviado sem resultado confirmado
+solicita cancelamento e sinaliza efeito incerto; não reenvia o objetivo nem
+autoriza novas movimentações automáticas da missão.
 
-Erros inesperados nas operações da missão são repetidos enquanto o inventário
-físico permanecer conhecido, sinalizados em `/mission/recovery`. Transferências
-já confirmadas não são repetidas. Erros de domínio conservam seus tratamentos
-específicos. Uma resposta de movimento perdida é reconciliada antes de reenviar;
-ações com efeito físico incerto continuam bloqueadas para evitar duplicação.
+Durante uma repetição, `/manipulation/motion_recovery` publica o erro; uma string
+vazia indica o término. Essa sinalização não suspende o timeout da missão.
+Cancelamento continua disponível.
+
+`container_deposit_y_min_m: -0.30` e `container_deposit_y_max_m: -0.10` delimitam
+Y do alvo de soltura em `arm_base_link`, em metros, incluindo o offset do perfil.
+As bordas são inclusivas. Somente detecções da cor solicitada dentro dessa faixa
+participam da seleção. Sem candidato válido, retorna `NO_FREE_SPACE` antes de
+enviar o movimento ao contêiner. Ajuste a faixa à calibração de alcance do robô.
+
+O gerenciador mantém a busca em outras posições quando a análise não encontra
+contêiner válido. Se a cena já foi analisada sem esse contêiner, procura nos
+outros pontos. Ao encontrar um alvo válido, tenta o depósito. Se esse movimento
+falhar com o cubo confirmado na garra, centraliza a base usando a observação do
+contêiner (o mesmo alinhamento usado nas entregas seguintes), analisa novamente
+e tenta depositar. `operation_max_attempts: 2` limita essas tentativas por ponto;
+esgotado o limite, continua a busca pelos pontos ainda não examinados, incluindo
+as fases de segurança e iluminação. Somente ao esgotar a busca usa o fallback
+calibrado da mesa, registrado como falha de destino. Efeito físico incerto
+interrompe o fluxo antes de qualquer repetição ou fallback.
+
+Os limites do movimento e da recuperação da missão são independentes: no padrão,
+cada análise permite até duas execuções do movimento; a recuperação permite até
+duas tentativas de depósito antes de avançar a outro ponto da busca.

@@ -1019,7 +1019,11 @@ def _container_operation_server(detections):
         ),
     )
     server._arm_state = lambda *_args: None
-    server.get_parameter = lambda _name: SimpleNamespace(value=2.0)
+    server.get_parameter = lambda name: SimpleNamespace(value={
+        'container_deposit_y_min_m': -0.30,
+        'container_deposit_y_max_m': -0.10,
+        'vision_analysis_duration_s': 2.0,
+    }[name])
     server._motion = SimpleNamespace(
         analisar_cena=lambda _duration, **_kwargs: ([], detections),
     )
@@ -1446,3 +1450,42 @@ def test_confirmed_fallback_pose_is_returned_for_next_stack_even_after_retreat_f
     next_result = server._run(PlaceOnTable, handle, 'place_on_table', fail_before_release,
                               requires_moveit=False)
     assert next_result.placed_pose.header.frame_id == ''
+
+
+@pytest.mark.parametrize('y,valid', [(-0.31, False), (-0.30, True), (-0.10, True), (-0.09, False)])
+def test_container_y_bounds_gate_motion(y, valid):
+    server = _container_operation_server([_container_detection(PlaceInContainer.Goal.RED, y=y)])
+    releases = []
+    server._release_in_container = lambda *args: releases.append(args) or ('ok', 4, args[1])
+    if valid:
+        server._execute_place_in_container(_container_goal(PlaceInContainer.Goal.RED))
+    else:
+        with pytest.raises(NoFreeSpace, match='faixa Y'):
+            server._execute_place_in_container(_container_goal(PlaceInContainer.Goal.RED))
+    assert len(releases) == int(valid)
+
+
+def test_container_selects_reachable_match_before_nearest_distance():
+    unreachable = _container_detection(PlaceInContainer.Goal.RED, x=0.0, y=-0.05)
+    reachable = _container_detection(PlaceInContainer.Goal.RED, x=0.1, y=-0.20)
+    server = _container_operation_server([unreachable, reachable])
+    server._release_in_container = lambda *args: ('ok', 4, args[1])
+    _, _, pose = server._execute_place_in_container(_container_goal(PlaceInContainer.Goal.RED))
+    assert pose.pose.position.y == -0.20
+
+
+@pytest.mark.parametrize('bounds', [(0.0, 0.0), (-0.1, -0.3), (float('nan'), 0.0), (0.0, float('inf'))])
+def test_container_rejects_invalid_y_configuration(bounds):
+    server = _container_operation_server([])
+    server.get_parameter = lambda name: SimpleNamespace(value=bounds[0] if name.endswith('min_m') else bounds[1])
+    with pytest.raises(ConfigurationError):
+        server._container_y_bounds()
+
+
+def test_container_y_filter_includes_release_offset():
+    server = _container_operation_server([_container_detection(PlaceInContainer.Goal.RED, y=-0.29)])
+    server._profiles.placements['container'] = replace(
+        server._profiles.placements['container'], reference_offset_xyz=(0.0, -0.02, 0.07))
+    server._release_in_container = lambda *args: pytest.fail('out-of-range target sent')
+    with pytest.raises(NoFreeSpace):
+        server._execute_place_in_container(_container_goal(PlaceInContainer.Goal.RED))

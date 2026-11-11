@@ -52,6 +52,10 @@ class OperacaoCancelada(RuntimeError):
     """A operação pai recebeu uma solicitação de cancelamento."""
 
 
+class MovimentoIncerto(RuntimeError):
+    """A motion has no confirmed terminal result; automatic replay is forbidden."""
+
+
 class FalhaDoMoveIt(RuntimeError):
     """Falha devolvida pelo MoveIt, preservando o código numérico original."""
 
@@ -74,7 +78,15 @@ class ExecutorDoMoveIt:
         joint_states_topic: str = "/joint_states",
         monitorar_estados_continuamente: bool = True,
         recuperacao_por_reposicionamento: Callable[[], bool] | None = None,
+        max_attempts: int = 2,
+        action_timeout_s: float = 120.0,
     ) -> None:
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or max_attempts < 1:
+            raise ValueError('max_attempts deve ser inteiro positivo.')
+        if not math.isfinite(action_timeout_s) or action_timeout_s <= 0.0:
+            raise ValueError('action_timeout_s deve ser finito e positivo.')
+        self._max_attempts = max_attempts
+        self._action_timeout_s = action_timeout_s
         self._possui_no = no is None
         self.no = no or rclpy.create_node("pegar_e_colocar")
         self._cancelamento_solicitado = cancelamento_solicitado or (lambda: False)
@@ -176,22 +188,20 @@ class ExecutorDoMoveIt:
 
     def _aguardar_futuro(self, futuro, timeout_sec: float | None = None):
         """Wait without recursively spinning a node owned by another executor."""
-        if self._possui_no:
-            rclpy.spin_until_future_complete(
-                self.no, futuro, timeout_sec=timeout_sec
-            )
-            if not futuro.done():
+        if timeout_sec is None:
+            timeout_sec = getattr(self, '_action_timeout_s', 120.0)
+        concluido = threading.Event()
+        futuro.add_done_callback(lambda _futuro: concluido.set())
+        prazo = time.monotonic() + timeout_sec
+        while not futuro.done():
+            self._verificar_cancelamento()
+            restante = prazo - time.monotonic()
+            if restante <= 0.0:
                 raise TimeoutError("Operação ROS excedeu o tempo limite.")
-        else:
-            concluido = threading.Event()
-            futuro.add_done_callback(lambda _futuro: concluido.set())
-            prazo = None if timeout_sec is None else time.monotonic() + timeout_sec
-            while not futuro.done():
-                self._verificar_cancelamento()
-                restante = None if prazo is None else prazo - time.monotonic()
-                if restante is not None and restante <= 0.0:
-                    raise TimeoutError("Operação ROS excedeu o tempo limite.")
-                concluido.wait(0.05 if restante is None else min(0.05, restante))
+            if self._possui_no:
+                rclpy.spin_once(self.no, timeout_sec=min(0.05, restante))
+            else:
+                concluido.wait(min(0.05, restante))
         if futuro.exception() is not None:
             raise futuro.exception()
         return futuro.result()
@@ -589,11 +599,11 @@ class ExecutorDoMoveIt:
         tentativas_de_planejamento: int = TENTATIVAS_DE_PLANEJAMENTO,
         tempo_de_planejamento: float = TEMPO_DE_PLANEJAMENTO,
     ) -> None:
-        """Repete o movimento atual, preservando as etapas físicas anteriores."""
+        """Retry a terminal failure within a finite budget; never replay uncertainty."""
         tentativa = 0
         recuperando = False
         try:
-            while True:
+            while tentativa < getattr(self, '_max_attempts', 2):
                 self._verificar_cancelamento()
                 try:
                     self._reconciliar_movimento_pendente()
@@ -601,15 +611,26 @@ class ExecutorDoMoveIt:
                         grupo, restricoes, velocidade, aceleracao,
                         tentativas_de_planejamento, tempo_de_planejamento)
                     return
-                except OperacaoCancelada:
+                except (OperacaoCancelada, MovimentoIncerto):
                     raise
+                except TimeoutError as erro:
+                    self.cancelar_objetivo_ativo()
+                    raise MovimentoIncerto(
+                        f"Movimento '{grupo}' sem resultado confirmado no prazo; "
+                        'cancelamento solicitado, repetição automática bloqueada.') from erro
                 except Exception as erro:
+                    if getattr(self, '_envio_movimento_pendente', None) is not None:
+                        self.cancelar_objetivo_ativo()
+                        raise MovimentoIncerto(
+                            'Comunicação perdida com movimento pendente; repetição bloqueada.') from erro
                     # Este código já aciona o reposicionamento da base no pick.
                     if (isinstance(erro, FalhaDoMoveIt)
                             and erro.error_code == 99999 and not recuperando
                             and getattr(self, '_recuperacao_por_reposicionamento', lambda: False)()):
                         raise
                     tentativa += 1
+                    if tentativa >= getattr(self, '_max_attempts', 2):
+                        raise
                     recuperando = True
                     mensagem = (f"Recuperando movimento '{grupo}', tentativa {tentativa}: "
                                 f'{erro}. Repetindo em 1 s; cancelamento disponível.')

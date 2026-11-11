@@ -107,3 +107,8 @@ a action para e termina abortada com a mensagem `Recuperação concluída`.
 
 Os canais, offsets, ganhos e limites ficam em `config/vl53_distance.yaml`.
 Durante um goal, nenhum outro nó deve publicar em `/cmd_vel`.
+
+A espera pela ativação/desativação das subscriptions tem limite total de
+`resource_transition_max_attempts` (padrão 2) × `resource_transition_timeout_sec`
+(padrão 2 s). As janelas aguardam a mesma solicitação, sem duplicar transições.
+Se o executor não confirmar, a operação retorna erro em vez de esperar indefinidamente.
