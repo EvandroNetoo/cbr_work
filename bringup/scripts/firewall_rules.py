@@ -6,14 +6,17 @@ from network_config import load_network
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('role', choices=['banana', 'rasp'])
 args = parser.parse_args()
-notebook_ip = load_network()['CBR_NOTEBOOK_WIFI_IP']
+network = load_network()
+notebook_ips = (network['CBR_NOTEBOOK_WIFI_IP'],
+                network['CBR_NOTEBOOK_WIFI_IP_WSL'])
 wifi = 'wlan1' if args.role == 'banana' else 'wlan0'
 print('''table inet cbr_isolation {
   chain input {
     type filter hook input priority -10; policy accept;''')
 print(f'    iifname "{wifi}" udp dport 9900-10039 drop')
 if args.role == 'rasp':
-    print(f'    iifname "wlan0" ip saddr {notebook_ip} tcp dport 7447 accept')
+    for notebook_ip in notebook_ips:
+        print(f'    iifname "wlan0" ip saddr {notebook_ip} tcp dport 7447 accept')
     print('    tcp dport 7447 drop')
 print('''  }
   chain output {

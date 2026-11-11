@@ -10,6 +10,16 @@ CONFIG = Path(__file__).parents[1] / 'config'
 NS = {'c': 'https://cdds.io/config'}
 
 
+def test_wsl_uses_mirrored_interface_spdp_without_redundancy():
+    domain = ET.parse(CONFIG / 'cyclonedds_wsl.xml').find('c:Domain', NS)
+    general = domain.find('c:General', NS)
+    interface = general.find('c:Interfaces/c:NetworkInterface', NS)
+    assert interface.get('autodetermine') == 'true'
+    assert general.findtext('c:AllowMulticast', namespaces=NS) == 'spdp'
+    assert general.findtext('c:RedundantNetworking', namespaces=NS) == 'false'
+    assert domain.findtext('c:Discovery/c:ParticipantIndex', namespaces=NS) == 'auto'
+
+
 @pytest.mark.parametrize('role,own,other,wifi', [
     ('banana', '10.50.0.1', '10.50.0.2', 'wlan1'),
     ('rasp', '10.50.0.2', '10.50.0.1', 'wlan0'),

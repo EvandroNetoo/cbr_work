@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- WSL mirrored networking: local ROS participants and the Zenoh bridge need
+     SPDP on the mirrored interface. The robot remains reachable only by Zenoh. -->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <General>
+      <Transport>udp</Transport>
+      <DontRoute>true</DontRoute>
+      <Interfaces>
+        <NetworkInterface autodetermine="true" priority="10"/>
+      </Interfaces>
+      <AllowMulticast>spdp</AllowMulticast>
+      <MulticastRecvNetworkInterfaceAddresses>all</MulticastRecvNetworkInterfaceAddresses>
+      <EnableMulticastLoopback>true</EnableMulticastLoopback>
+      <RedundantNetworking>false</RedundantNetworking>
+      <MaxMessageSize>1400 B</MaxMessageSize>
+      <MaxRexmitMessageSize>1400 B</MaxRexmitMessageSize>
+      <FragmentSize>1200 B</FragmentSize>
+    </General>
+    <Discovery>
+      <SPDPInterval>1 s</SPDPInterval>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>64</MaxAutoParticipantIndex>
+      <Peers><Peer Address="127.0.0.1"/></Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

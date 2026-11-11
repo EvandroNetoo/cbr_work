@@ -213,9 +213,14 @@ O único arquivo de endereços é `config/robot_network.env`:
 CBR_BANANA_WIFI_IP=192.168.1.216
 CBR_RASPBERRY_WIFI_IP=192.168.1.114
 CBR_NOTEBOOK_WIFI_IP=192.168.1.103
+CBR_NOTEBOOK_WIFI_IP_WSL=192.168.1.104
 CBR_BANANA_USER=banana
 CBR_RASPBERRY_USER=rasp
 ```
+
+`CBR_NOTEBOOK_WIFI_IP` identifica o Ubuntu nativo e
+`CBR_NOTEBOOK_WIFI_IP_WSL` identifica o endereço usado pelo WSL. O firewall do
+Raspberry permite a porta TCP 7447 para ambos e bloqueia as demais origens.
 
 Use os endereços realmente atribuídos às interfaces. Este arquivo não configura
 DHCP ou a rede Linux; reservas DHCP evitam alterações frequentes.

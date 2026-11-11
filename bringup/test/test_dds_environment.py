@@ -37,9 +37,9 @@ def test_selection_works_in_installed_layout_with_spaces(selector, role):
         printf '%s\\n' "$RMW_IMPLEMENTATION" "$ROS_DOMAIN_ID" \
             "$ROS_AUTOMATIC_DISCOVERY_RANGE" "$CYCLONEDDS_URI"
     ''', role)
-    assert lines[:3] == ['rmw_cyclonedds_cpp', '11' if role in ('notebook', 'wsl') else '10', 'SYSTEM_DEFAULT']
-    profile_role = 'notebook' if role == 'wsl' else role
-    assert lines[3].endswith(f'/config/cyclonedds_{profile_role}.xml')
+    expected_domain = {'notebook': '11', 'wsl': '12'}.get(role, '10')
+    assert lines[:3] == ['rmw_cyclonedds_cpp', expected_domain, 'SYSTEM_DEFAULT']
+    assert lines[3].endswith(f'/config/cyclonedds_{role}.xml')
 
 
 def test_fastdds_can_be_selected_after_cyclone(selector):

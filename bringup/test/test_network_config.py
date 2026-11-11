@@ -17,6 +17,7 @@ def network(tmp_path):
     path.write_text('''CBR_BANANA_WIFI_IP=192.0.2.10
 CBR_RASPBERRY_WIFI_IP=192.0.2.20
 CBR_NOTEBOOK_WIFI_IP=192.0.2.30
+CBR_NOTEBOOK_WIFI_IP_WSL=192.0.2.40
 CBR_BANANA_USER=banana
 CBR_RASPBERRY_USER=rasp
 ''')
@@ -41,7 +42,7 @@ def test_unknown_duplicate_and_shell_code_rejected(network, line):
 
 
 def test_duplicate_addresses_rejected(network):
-    network.write_text(network.read_text().replace('192.0.2.30', '192.0.2.20'))
+    network.write_text(network.read_text().replace('192.0.2.40', '192.0.2.30'))
     with pytest.raises(ValueError):
         load_network(network)
 
@@ -58,6 +59,45 @@ def test_bridge_uses_central_file_instead_of_old_ip_environment(network, monkeyp
     assert notebook['listen']['endpoints'] == []
 
 
+def test_notebook_bridge_follows_isolated_local_domain(network):
+    config = configuration('notebook', {
+        'CBR_NETWORK_CONFIG': str(network),
+        'ROS_DOMAIN_ID': '12',
+    })
+    assert config['plugins']['ros2dds']['domain'] == 12
+    assert config['timestamping'] == {
+        'enabled': {'router': True, 'peer': False, 'client': False},
+        'drop_future_timestamp': False,
+    }
+    marker = (r'^/?rviz_moveit_motion_planning_display/'
+              r'robot_interaction_interactive_marker_topic(?:/.*)?$')
+    assert config['plugins']['ros2dds']['deny'] == {
+        'publishers': [marker],
+        'subscribers': [marker],
+        'service_servers': [marker],
+        'service_clients': [marker],
+    }
+
+
+def test_native_notebook_keeps_original_timestamp_configuration(network):
+    config = configuration('notebook', {
+        'CBR_NETWORK_CONFIG': str(network),
+        'ROS_DOMAIN_ID': '11',
+    })
+    assert config['plugins']['ros2dds']['domain'] == 11
+    assert 'timestamping' not in config
+    assert 'deny' not in config['plugins']['ros2dds']
+
+
+@pytest.mark.parametrize('domain', ['-1', '233'])
+def test_notebook_bridge_rejects_invalid_local_domain(network, domain):
+    with pytest.raises(ValueError, match='ROS_DOMAIN_ID'):
+        configuration('notebook', {
+            'CBR_NETWORK_CONFIG': str(network),
+            'ROS_DOMAIN_ID': domain,
+        })
+
+
 def test_robot_cannot_bind_an_address_missing_from_wifi(network, monkeypatch):
     monkeypatch.setattr('zenoh_session.subprocess.check_output',
                         lambda *args, **kw: json.dumps([{'addr_info': [{'local': '192.0.2.88'}]}]))
@@ -65,13 +105,14 @@ def test_robot_cannot_bind_an_address_missing_from_wifi(network, monkeypatch):
         configuration('rasp', {'CBR_NETWORK_CONFIG': str(network)})
 
 
-def test_firewall_defaults_to_same_notebook_address(network, monkeypatch):
+def test_firewall_allows_both_notebook_addresses(network, monkeypatch):
     import subprocess
     import os
     result = subprocess.run(['/usr/bin/python3', str(SCRIPTS / 'firewall_rules.py'), 'rasp'],
                             env=dict(os.environ, CBR_NETWORK_CONFIG=str(network)),
                             capture_output=True, text=True, check=True)
     assert 'ip saddr 192.0.2.30 tcp dport 7447 accept' in result.stdout
+    assert 'ip saddr 192.0.2.40 tcp dport 7447 accept' in result.stdout
     assert 'tcp dport 7447 drop' in result.stdout
     assert '22' not in result.stdout  # No SSH rule is introduced.
 

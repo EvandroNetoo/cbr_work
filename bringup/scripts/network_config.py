@@ -6,8 +6,10 @@ import os
 from pathlib import Path
 import re
 
-KEYS = ('CBR_BANANA_WIFI_IP', 'CBR_RASPBERRY_WIFI_IP', 'CBR_NOTEBOOK_WIFI_IP',
-        'CBR_BANANA_USER', 'CBR_RASPBERRY_USER')
+IP_KEYS = ('CBR_BANANA_WIFI_IP', 'CBR_RASPBERRY_WIFI_IP',
+           'CBR_NOTEBOOK_WIFI_IP', 'CBR_NOTEBOOK_WIFI_IP_WSL')
+USER_KEYS = ('CBR_BANANA_USER', 'CBR_RASPBERRY_USER')
+KEYS = IP_KEYS + USER_KEYS
 
 
 def load_network(path=None):
@@ -21,7 +23,7 @@ def load_network(path=None):
         key, sep, value = line.partition('=')
         if not sep or key not in KEYS or key in values:
             raise ValueError(f'{path}:{number}: chave desconhecida/duplicada ou formato inválido')
-        if key.endswith('_IP'):
+        if key in IP_KEYS:
             addr = ipaddress.IPv4Address(value)
             if (addr.is_loopback or addr.is_multicast or addr.is_unspecified
                     or addr == ipaddress.IPv4Address('255.255.255.255')
@@ -32,9 +34,9 @@ def load_network(path=None):
         values[key] = value
     if set(values) != set(KEYS):
         raise ValueError(f'{path}: faltam {sorted(set(KEYS) - set(values))}')
-    ips = [values[key] for key in KEYS if key.endswith('_IP')]
+    ips = [values[key] for key in IP_KEYS]
     if len(set(ips)) != len(ips):
-        raise ValueError('Os três IPs Wi-Fi precisam ser distintos')
+        raise ValueError('Os quatro IPs Wi-Fi precisam ser distintos')
     return values
 
 

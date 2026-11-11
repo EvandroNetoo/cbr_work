@@ -14,6 +14,39 @@ def configuration(role, env=os.environ):
         raise ValueError('Perfil deve ser rasp ou notebook')
     root = Path(__file__).resolve().parent.parent
     config = json.loads((root / 'config' / 'zenoh' / f'{role}.json5').read_text())
+    # Each workstation bridge must use the same local DDS domain as its ROS
+    # clients. WSL uses domain 12 to avoid discovering the native notebook's
+    # domain-11 bridge over mirrored-network SPDP and creating routing loops.
+    if role == 'notebook' and 'ROS_DOMAIN_ID' in env:
+        domain = int(env['ROS_DOMAIN_ID'])
+        if not 0 <= domain <= 232:
+            raise ValueError('ROS_DOMAIN_ID deve estar entre 0 e 232')
+        config['plugins']['ros2dds']['domain'] = domain
+        if domain == 12:
+            # WSL's wall clock can drift after Windows sleeps. Do not stamp
+            # client data there: the Raspberry router assigns its synchronized
+            # timestamp instead, preventing valid ROS traffic from being
+            # rejected as more than 500 ms in the future.
+            config['timestamping'] = {
+                'enabled': {'router': True, 'peer': False, 'client': False},
+                'drop_future_timestamp': False,
+            }
+            # Two RViz/MoveIt displays use the same global interactive-marker
+            # interface names. Routing those workstation-local endpoints makes
+            # each display consume the other's sequence and eventually crash.
+            # Keep them local on WSL; robot topics, navigation and MoveIt
+            # actions remain routed normally.
+            local_marker = (
+                r'^/?rviz_moveit_motion_planning_display/'
+                r'robot_interaction_interactive_marker_topic(?:/.*)?$'
+            )
+            config['plugins']['ros2dds']['deny'] = {
+                kind: [local_marker]
+                for kind in (
+                    'publishers', 'subscribers',
+                    'service_servers', 'service_clients',
+                )
+            }
     network = load_network(env.get('CBR_NETWORK_CONFIG'))
     addr = network['CBR_RASPBERRY_WIFI_IP']
     if role == 'rasp':
