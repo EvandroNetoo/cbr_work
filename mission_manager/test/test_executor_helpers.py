@@ -10,10 +10,10 @@ from interfaces.action import (
     PrepareManipulator, RetrieveObject,
 )
 from interfaces.msg import (
-    AprilTagStampedDetection, ContainerStampedDetection, ManipulationResult,
-    SceneObservation,
+    AprilTagStampedDetection, ContainerStampedDetection, ManipulationFeedback,
+    ManipulationResult, SceneObservation,
 )
-from mission_manager.errors import MissionCanceled, StepFailed
+from mission_manager.errors import ActionUncertain, MissionCanceled, StepFailed
 from mission_manager.models import (
     AlignmentConfig,
     Arena,
@@ -445,7 +445,7 @@ def test_manager_commits_pick_only_from_confirmed_action_effect():
     )
 
 
-def test_manager_marks_world_unknown_when_action_effect_is_ambiguous():
+def test_manager_optimistically_commits_ambiguous_action_effect():
     manager = MissionManager.__new__(MissionManager)
     _attach_world_state(manager)
     result = _pick_result(ManipulationResult.MOTION_FAILED, 'falha na garra')
@@ -454,7 +454,8 @@ def test_manager_marks_world_unknown_when_action_effect_is_ambiguous():
 
     manager._reconcile_manipulation_result('pick', 5, '', result)
 
-    assert manager._world_state.snapshot()[0] is False
+    assert manager._world_state.snapshot() == (
+        True, 5, {'left': -1, 'right': -1})
 
 
 def test_container_deposit_clears_gripper_only_after_confirmed_effect():
@@ -475,7 +476,7 @@ def test_container_deposit_clears_gripper_only_after_confirmed_effect():
     assert manager._world_state.snapshot()[1] == -1
 
 
-def test_manager_marks_world_unknown_when_action_returns_no_result():
+def test_manager_preserves_known_state_when_action_fails_before_commit():
     manager = MissionManager.__new__(MissionManager)
     _attach_world_state(manager)
 
@@ -490,7 +491,28 @@ def test_manager_marks_world_unknown_when_action_returns_no_result():
             object(), object(), 'pick', 10.0, 'pick', 5
         )
 
-    assert manager._world_state.snapshot()[0] is False
+    assert manager._world_state.snapshot() == (
+        True, -1, {'left': -1, 'right': -1})
+
+
+def test_manager_commits_transfer_when_result_is_lost_after_commit_feedback():
+    manager = MissionManager.__new__(MissionManager)
+    _attach_world_state(manager)
+
+    def fail_after_commit(*_args, **kwargs):
+        kwargs['on_goal_accepted']()
+        kwargs['feedback_callback'](SimpleNamespace(
+            feedback=SimpleNamespace(status=SimpleNamespace(
+                phase=ManipulationFeedback.GRASPING))))
+        raise ActionUncertain('resultado perdido')
+
+    manager._call_action = fail_after_commit
+    result = manager._call_manipulation_action(
+        object(), PickObject.Goal(tag_id=5), 'pick', 10.0, 'pick', 5)
+
+    assert result.outcome.code == ManipulationResult.SUCCESS
+    assert manager._world_state.snapshot() == (
+        True, 5, {'left': -1, 'right': -1})
 
 
 def test_manager_blocks_store_before_sending_action_when_gripper_is_empty():
@@ -3216,8 +3238,7 @@ def test_pp_pick_missing_tag_searches_again_despite_previous_visit_history():
     assert manager._world_state.snapshot()[1] == 3
 
 
-@pytest.mark.parametrize('effect_known', [True, False])
-def test_pp_occupied_final_snapshot_is_recoverable_only_with_known_held_cube(effect_known):
+def test_pp_occupied_final_snapshot_with_known_held_cube_is_recoverable():
     from interfaces.action import PlaceOnPrecisionTable
     from mission_manager.errors import PrecisionSlotOccupied
     manager = _stack_search_manager()
@@ -3227,14 +3248,33 @@ def test_pp_occupied_final_snapshot_is_recoverable_only_with_known_held_cube(eff
     manager._pp_organizing = True
     result = _place_result(PlaceOnPrecisionTable, ManipulationResult.NO_FREE_SPACE,
                            location=ManipulationResult.LOCATION_GRIPPER)
-    result.outcome.effect_known = effect_known
+    result.outcome.effect_known = True
     manager._call_action = lambda *_args, **_kwargs: result
-    with pytest.raises(PrecisionSlotOccupied if effect_known else StepFailed) as error:
+    with pytest.raises(PrecisionSlotOccupied):
         manager._execute_manipulation(Step('pp', 'place_on_precision_table', tag_id=5, reference_tag_id=4))
-    assert isinstance(error.value, PrecisionSlotOccupied) is effect_known
-    assert manager._world_state.snapshot()[0] is effect_known
-    if effect_known:
-        assert manager._world_state.snapshot()[1] == 5
+    assert manager._world_state.snapshot()[0]
+    assert manager._world_state.snapshot()[1] == 5
+
+
+def test_pp_ambiguous_effect_is_optimistically_committed():
+    from interfaces.action import PlaceOnPrecisionTable
+    manager = _stack_search_manager()
+    manager._arena.service_areas['WS_1'] = replace(
+        manager._arena.service_areas['WS_1'], area_type='PP')
+    manager._place_precision_client = object()
+    manager._pp_aligned_reference = ('WS_1', 4, 200., 0.)
+    manager._pp_organizing = True
+    result = _place_result(
+        PlaceOnPrecisionTable, ManipulationResult.NO_FREE_SPACE,
+        location=ManipulationResult.LOCATION_GRIPPER)
+    result.outcome.effect_known = False
+    manager._call_action = lambda *_args, **_kwargs: result
+
+    manager._execute_manipulation(
+        Step('pp', 'place_on_precision_table', tag_id=5, reference_tag_id=4))
+
+    assert manager._world_state.snapshot() == (
+        True, -1, {'left': -1, 'right': -1})
 
 
 @pytest.mark.parametrize('code', [ManipulationResult.PERCEPTION_UNAVAILABLE,

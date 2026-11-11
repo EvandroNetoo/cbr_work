@@ -15,6 +15,11 @@ case "$role" in
     bridge-notebook|rviz|mission|status|cancel|result) profile=notebook ;;
     *) echo "Comando desconhecido: $role" >&2; exit 2 ;;
 esac
+# Native Linux keeps external DDS on loopback. WSL mirrored networking needs
+# its SPDP profile so the bundled Cyclone DDS in Zenoh discovers local ROS nodes.
+if [[ $profile == notebook ]] && grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
+    profile=wsl
+fi
 # User services do not load .bashrc. Reproduce the boards' Python environment
 # explicitly so launch prefixes see VIRTUAL_ENV and drivers keep their dependencies.
 # Keep bridge and workstation tools on their existing Python environment.

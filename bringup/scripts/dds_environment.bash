@@ -8,13 +8,11 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 fi
 
 _cbr_dds_environment() {
-    local role="${1:-}" profile script_dir profile_role
+    local role="${1:-}" profile script_dir
     case "$role" in
         banana|rasp|notebook|wsl)
             script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || return
-            profile_role="$role"
-            [[ $role == wsl ]] && profile_role=notebook
-            profile="$script_dir/../config/cyclonedds_${profile_role}.xml"
+            profile="$script_dir/../config/cyclonedds_${role}.xml"
             if [[ ! -r "$profile" ]]; then
                 echo "Perfil DDS não encontrado: $profile" >&2
                 return 1
@@ -35,7 +33,8 @@ _cbr_dds_environment() {
     # for Wi-Fi-off tests; clear the old persistent setting when sourcing again.
     unset OVERRIDE_LAUNCH_PROCESS_OUTPUT
     case "$role" in
-        notebook|wsl) export ROS_DOMAIN_ID=11 ;;
+        notebook) export ROS_DOMAIN_ID=11 ;;
+        wsl) export ROS_DOMAIN_ID=12 ;;
         *) export ROS_DOMAIN_ID=10 ;;
     esac
     # XML owns discovery: Ethernet peers on boards, loopback on clients.

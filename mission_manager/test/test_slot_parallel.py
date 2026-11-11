@@ -163,7 +163,7 @@ def test_overlap_failure_waits_for_other_action_and_preserves_inventory(operatio
     elif ending == 'cancel':
         assert cargo.child.canceled.is_set()
         assert wall.child.canceled.is_set()
-        assert not manager._world_state.snapshot()[0]
+        assert manager._world_state.snapshot()[0]
     else:
         assert not cargo.child.canceled.is_set()
         assert not wall.child.canceled.is_set()
@@ -337,7 +337,7 @@ def test_slot_timeout_allows_started_base_movement_to_finish(ready):
         assert not wall.child.canceled.is_set()
     else:
         assert not wall.sent.is_set()
-    assert not manager._world_state.snapshot()[0]
+    assert manager._world_state.snapshot()[0]
     assert manager._active_children == {}
 
 
@@ -387,7 +387,7 @@ def test_visit_scheduler_supplies_next_pick_movement_while_store_is_pending():
     assert len(manager._retrieve_client.goals) == 1
 
 
-def test_uncertain_cargo_result_waits_for_remaining_base_motion():
+def test_ambiguous_cargo_result_commits_and_waits_for_remaining_base_motion():
     manager, cargo, wall, _ = cargo_manager('store', 'left')
     with ThreadPoolExecutor(max_workers=1) as executor:
         run = executor.submit(manager._execute_step,
@@ -405,10 +405,10 @@ def test_uncertain_cargo_result_waits_for_remaining_base_motion():
             run.result(timeout=0.05)
         assert not wall.child.canceled.is_set()
         finish_wall(wall, 100)
-        with pytest.raises(StepFailed, match='carga incerta'):
-            run.result(timeout=2.0)
+        run.result(timeout=2.0)
     assert not wall.child.canceled.is_set()
-    assert not manager._world_state.snapshot()[0]
+    assert manager._world_state.snapshot() == (
+        True, EMPTY, {'left': 7, 'right': EMPTY})
 
 
 def test_base_timeout_waits_for_pending_transfer_to_finish():

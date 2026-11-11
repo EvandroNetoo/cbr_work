@@ -143,7 +143,7 @@ def test_missing_moveit_server_exhausts_configured_budget(monkeypatch, limit):
     assert len(calls) == limit
 
 
-def test_unconfirmed_motion_stops_manipulation_with_unknown_effect():
+def test_unconfirmed_arm_motion_preserves_last_known_load_location():
     server = manipulation_node.ManipulationServer.__new__(manipulation_node.ManipulationServer)
     server._lock = threading.RLock()
     server._cancel_event = threading.Event()
@@ -154,5 +154,5 @@ def test_unconfirmed_motion_stops_manipulation_with_unknown_effect():
         raise manipulation_node.MovimentoIncerto('no terminal result')
     result = server._run(PlaceOnShelf, SimpleNamespace(abort=lambda: None),
                          'place_on_shelf', fail, requires_moveit=False)
-    assert not result.outcome.effect_known
-    assert result.outcome.final_object_location == ManipulationResult.LOCATION_LOST
+    assert result.outcome.effect_known
+    assert result.outcome.final_object_location == ManipulationResult.LOCATION_GRIPPER

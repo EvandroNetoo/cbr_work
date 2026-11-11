@@ -139,7 +139,7 @@ def test_retrieve_uses_explicit_waypoints_before_and_after_grasp():
     retrieve_pose = retrieve.index(
         'self._arm_state(slot.retrieve_state', pre_grip
     )
-    close_gripper = retrieve.index("self._gripper('grip'", retrieve_pose)
+    close_gripper = retrieve.index("self._commit_gripper_transition(", retrieve_pose)
     retreat_safe = retrieve.index(
         'self._arm_state(\n                    slot.safe_state', close_gripper
     )
@@ -157,7 +157,7 @@ def test_pick_returns_to_approach_before_detection_pose():
     pick = source.split('def _execute_pick', 1)[1]
     pick = pick.split('def _execute_store', 1)[0]
 
-    close_gripper = pick.index("self._gripper('grip'")
+    close_gripper = pick.index("self._commit_gripper_transition(")
     return_approach = pick.index(
         'restricoes_de_pre_pegada(approach_pose)', close_gripper
     )

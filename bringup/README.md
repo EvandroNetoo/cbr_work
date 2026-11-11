@@ -195,13 +195,15 @@ Banana 10.50.0.1/30 ── eth0 / DDS domínio 10 ── Raspberry 10.50.0.2/30
                                                       │
                                                 Zenoh TCP7447 / Wi-Fi
                                                       │
-                                             Notebook / DDS domínio 11
-                                                  apenas loopback
+                                      Notebook / DDS 11 | WSL / DDS 12
 ```
 
 As placas usam ROS 2 Jazzy, Cyclone DDS 0.10.5 e zenoh-bridge-ros2dds 1.10.2.
 Os XML das placas permitem somente eth0, sem multicast e com peers Ethernet
-fixos. O perfil notebook usa somente lo; `wsl` é um alias desse mesmo perfil.
+fixos. O perfil notebook usa somente `lo` no domínio 11. O WSL usa SPDP na
+interface espelhada e um domínio local separado, 12, para não redescobrir a
+bridge do notebook nativo e criar loops; o runner seleciona esse perfil
+automaticamente quando detecta WSL.
 O cabo deve ter IPs estáticos /30, sem gateway; o Wi-Fi mantém SSH e Zenoh.
 Não há failover DDS pelo Wi-Fi.
 

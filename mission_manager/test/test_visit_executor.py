@@ -284,7 +284,7 @@ def test_missing_first_pick_yields_to_other_identified_task():
     assert manager._completed_steps == plan.total_steps
 
 
-def test_uncertain_effect_does_not_complete_task():
+def test_uncertain_effect_is_optimistically_committed_and_completes_task():
     plan = Plan('uncertain', (Visit('a', 'WS_1', (
         Step('p1', 'pick', tag_id=1), Step('d1', 'place_on_table', tag_id=1))),))
     manager, *_ = simulated_manager(plan)
@@ -293,11 +293,10 @@ def test_uncertain_effect_does_not_complete_task():
         result.outcome.effect_known = False
         return result
     manager._pick_client.responder = ambiguous
-    with pytest.raises(StepFailed, match='não confirmado'):
-        manager._run_plan(SimpleNamespace(publish_feedback=lambda _f: None), plan)
-    assert manager._completed_steps == 1
-    assert not manager._world_state.snapshot()[0]
-    assert manager._failed_step_id == 'p1'
+    manager._run_plan(SimpleNamespace(publish_feedback=lambda _f: None), plan)
+    assert manager._completed_steps == plan.total_steps
+    assert manager._world_state.snapshot()[0]
+    assert manager._world_state.snapshot()[1] == EMPTY
 
 
 def test_failed_transfer_identifies_pending_task():

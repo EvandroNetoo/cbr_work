@@ -654,11 +654,8 @@ class MissionManager(PrecisionRuntime, Node):
         slot_id: str,
         result: Any,
     ) -> None:
-        """Apply only a physical effect explicitly confirmed by an action result."""
+        """Apply a reported effect, optimistically committing ambiguous transfers."""
         outcome = result.outcome
-        if not bool(outcome.effect_known):
-            self._mark_world_unknown()
-            return
         expected_locations = {
             'pick': ManipulationResult.LOCATION_GRIPPER,
             'store': ManipulationResult.LOCATION_CARGO,
@@ -667,14 +664,24 @@ class MissionManager(PrecisionRuntime, Node):
         }
         expected = expected_locations[operation]
         location = int(outcome.final_object_location)
+        if not bool(outcome.effect_known):
+            self._optimistic_warning(
+                f'{operation} retornou efeito incerto; presumindo a '
+                'transferência no ponto de commit para manter a missão ativa.'
+            )
+            location = expected
+            outcome.effect_known = True
+            outcome.final_object_location = expected
         effect_reported = location == expected
         success = int(outcome.code) == int(ManipulationResult.SUCCESS)
         if success and not effect_reported:
-            self._mark_world_unknown()
-            raise StepFailed(
-                'Action de manipulação declarou sucesso sem confirmar o efeito '
-                f'físico esperado para {operation}.'
+            self._optimistic_warning(
+                f'Action de {operation} declarou sucesso sem o efeito esperado; '
+                'presumindo a transferência no ponto de commit.'
             )
+            effect_reported = True
+            outcome.effect_known = True
+            outcome.final_object_location = expected
         if not effect_reported:
             unchanged_locations = {
                 'pick': ManipulationResult.LOCATION_SOURCE,
@@ -689,13 +696,7 @@ class MissionManager(PrecisionRuntime, Node):
                              held == EMPTY)
                 if known and unchanged:
                     return
-                self._mark_world_unknown()
                 return
-            if location not in (
-                ManipulationResult.LOCATION_UNKNOWN,
-                ManipulationResult.LOCATION_SOURCE,
-            ):
-                self._mark_world_unknown()
             return
 
         if operation == 'pick':
@@ -720,9 +721,27 @@ class MissionManager(PrecisionRuntime, Node):
         *,
         feedback_callback: Callable[[Any], None] | None = None,
     ) -> Any:
-        """Call a physical action and conservatively own its logical transition."""
+        """Call a physical action using feedback as its optimistic commit boundary."""
         goal_accepted = False
         goal_dispatched = False
+        commit_started = False
+
+        commit_phase = (
+            ManipulationFeedback.GRASPING
+            if operation in {'pick', 'retrieve'}
+            else ManipulationFeedback.RELEASING
+        )
+
+        def track_feedback(message: Any) -> None:
+            nonlocal commit_started
+            phase = getattr(
+                getattr(getattr(message, 'feedback', None), 'status', None),
+                'phase', None,
+            )
+            if phase == commit_phase:
+                commit_started = True
+            if feedback_callback is not None:
+                feedback_callback(message)
 
         def note_acceptance() -> None:
             nonlocal goal_accepted
@@ -741,20 +760,87 @@ class MissionManager(PrecisionRuntime, Node):
                 allow_unsuccessful_status=True,
                 on_goal_accepted=note_acceptance,
                 on_goal_dispatched=note_dispatch,
-                **({'feedback_callback': feedback_callback}
-                   if feedback_callback is not None else {}),
+                feedback_callback=track_feedback,
             )
+        except MissionCanceled:
+            if commit_started:
+                self._optimistic_warning(
+                    f'{description}: cancelamento após o ponto de commit; '
+                    'presumindo a transferência.'
+                )
+                self._commit_manipulation_transition(operation, tag_id, slot_id)
+            raise
         except Exception as error:
-            # Without a result, the manager cannot know whether the gripper crossed
-            # the irreversible point of the requested operation.
-            rejected = isinstance(error, StepFailed) and not isinstance(error, (ActionUncertain, MissionCanceled))
-            if goal_accepted or (goal_dispatched and not rejected):
-                self._mark_world_unknown()
+            if commit_started:
+                self._optimistic_warning(
+                    f'{description}: resultado perdido após o ponto de commit; '
+                    f'transferência presumida. Causa: {error}'
+                )
+                self._commit_manipulation_transition(operation, tag_id, slot_id)
+                return self._optimistic_manipulation_result(goal, operation, error)
+            if isinstance(error, ActionUncertain):
+                raise StepFailed(
+                    f'{error} {description}: comunicação falhou antes do ponto de commit; '
+                    'operação será tratada como não executada.'
+                ) from error
             raise
         self._reconcile_manipulation_result(
             operation, tag_id, slot_id, result
         )
         self._remember_scene_observations(result)
+        return result
+
+    def _optimistic_warning(self, message: str) -> None:
+        """Log optimistic recovery without requiring a fully initialized test node."""
+        try:
+            self.get_logger().warning(message)
+        except AttributeError:
+            pass
+
+    def _commit_manipulation_transition(
+        self, operation: str, tag_id: int, slot_id: str,
+    ) -> None:
+        """Commit the scheduler-visible effect of an optimistic transfer."""
+        if operation == 'pick':
+            self._world_state.commit_pick(
+                tag_id, getattr(self, '_current_location', None))
+        elif operation == 'store':
+            self._world_state.commit_store(tag_id, slot_id)
+        elif operation == 'retrieve':
+            self._world_state.commit_retrieve(tag_id, slot_id)
+        else:
+            self._world_state.commit_place()
+        self._publish_world_state()
+
+    @staticmethod
+    def _optimistic_manipulation_result(goal: Any, operation: str, error: Exception) -> Any:
+        """Build a successful semantic result after a lost post-commit result."""
+        result_types = (
+            (PickObject.Goal, PickObject.Result),
+            (StoreObject.Goal, StoreObject.Result),
+            (RetrieveObject.Goal, RetrieveObject.Result),
+            (PlaceOnTable.Goal, PlaceOnTable.Result),
+            (PlaceInContainer.Goal, PlaceInContainer.Result),
+            (PlaceOnShelf.Goal, PlaceOnShelf.Result),
+            (PlaceOnPrecisionTable.Goal, PlaceOnPrecisionTable.Result),
+            (StackObject.Goal, StackObject.Result),
+        )
+        result_type = next(
+            result_type for goal_type, result_type in result_types
+            if isinstance(goal, goal_type)
+        )
+        result = result_type()
+        result.outcome.code = ManipulationResult.SUCCESS
+        result.outcome.effect_known = True
+        result.outcome.final_object_location = (
+            ManipulationResult.LOCATION_GRIPPER
+            if operation in {'pick', 'retrieve'}
+            else ManipulationResult.LOCATION_CARGO
+            if operation == 'store'
+            else ManipulationResult.LOCATION_DESTINATION
+        )
+        result.outcome.message = (
+            f'Transferência presumida após perda do resultado: {error}')
         return result
 
     @staticmethod

@@ -78,13 +78,19 @@ def test_search_every_configured_view_before_fallback(action, found_at):
 
 @pytest.mark.parametrize('action', ['place_on_table', 'place_in_container', 'stack', 'place_on_precision_table'])
 @pytest.mark.parametrize('failure', ['uncertain', 'canceled'])
-def test_unknown_effect_and_cancellation_never_trigger_fallback(action, failure):
+def test_ambiguous_effect_commits_but_cancellation_never_triggers_fallback(action, failure):
     manager, calls, execute = placement_manager(action, uncertain=failure == 'uncertain',
                                                canceled=failure == 'canceled')
-    with pytest.raises(MissionCanceled if failure == 'canceled' else StepFailed):
+    if failure == 'canceled':
+        with pytest.raises(MissionCanceled):
+            execute()
+    else:
         execute()
     assert len(calls) == 1
     assert not calls[0][3]
+    assert manager._world_state.snapshot()[0]
+    assert manager._world_state.snapshot()[1] == (
+        5 if failure == 'canceled' else EMPTY)
 
 
 def test_next_cube_gets_a_fresh_safety_search():

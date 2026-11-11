@@ -27,6 +27,19 @@ def _rviz_environment():
     }
 
 
+def _rviz_config_name():
+    """Keep MoveIt interactive markers local to the native workstation.
+
+    Two simultaneous MoveIt RViz displays share fixed global marker names and
+    corrupt each other's sequence through Zenoh. WSL is the monitoring and
+    navigation client, so it uses the otherwise identical config without the
+    MotionPlanning display.
+    """
+    return ('telemetry_wsl.rviz'
+            if 'microsoft' in platform.release().lower()
+            else 'telemetry.rviz')
+
+
 def generate_launch_description():
     # Scope renaming to RViz's main node. A global __node remap also renames
     # internal plugin nodes, colliding in Zenoh's ROS graph bookkeeping.
@@ -38,7 +51,7 @@ def generate_launch_description():
         package='rviz2', executable='rviz2', ros_arguments=['-r', f'rviz:__node:=workstation_rviz_{uuid4().hex}'], output='screen',
         condition=IfCondition(LaunchConfiguration('enable_rviz')),
         arguments=['-d', PathJoinSubstitution([
-            FindPackageShare('bringup'), 'config', 'telemetry.rviz'])],
+            FindPackageShare('bringup'), 'config', _rviz_config_name()])],
         additional_env=_rviz_environment(),
         parameters=[moveit_config.robot_description,
                     moveit_config.robot_description_semantic,

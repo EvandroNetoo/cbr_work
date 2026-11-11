@@ -180,7 +180,7 @@ def test_confirmed_retrieve_is_not_repeated_after_post_transfer_failure():
     assert not manager._mission_failures
 
 
-def test_uncertain_retrieve_stops_without_recovery_or_new_pick():
+def test_uncertain_retrieve_is_optimistically_committed_and_route_continues():
     plan = transport()
     manager, navs, _, _ = simulated_manager(plan)
 
@@ -190,12 +190,10 @@ def test_uncertain_retrieve_stops_without_recovery_or_new_pick():
         return result
 
     manager._retrieve_client.responder = uncertain
-    manager._prepare_for_navigation = lambda: pytest.fail('Não recuperar com carga incerta')
-    with pytest.raises(StepFailed, match='estado físico não confirmado'):
-        run(manager, plan)
+    run(manager, plan)
     assert len(manager._retrieve_client.goals) == 1
-    assert navs == ['WS_1', 'SH_1']
-    assert not manager._world_state.snapshot()[0]
+    assert navs[-1] == 'finish'
+    assert manager._world_state.snapshot()[0]
 
 
 def test_retrieve_cancellation_does_not_retry():
@@ -306,7 +304,7 @@ def test_cancel_never_retries_or_skips():
     assert not navs
 
 
-def test_uncertain_transfer_suspends_movement_without_fabricating_inventory():
+def test_uncertain_pick_is_optimistically_committed_and_route_continues():
     plan = transport()
     manager, navs, _, _ = simulated_manager(plan)
     def uncertain(_goal):
@@ -314,11 +312,10 @@ def test_uncertain_transfer_suspends_movement_without_fabricating_inventory():
         result.outcome.effect_known = False
         return result
     manager._pick_client.responder = uncertain
-    with pytest.raises(StepFailed, match='servidor permanece ativo'):
-        run(manager, plan)
-    assert navs == ['WS_1']
-    assert len(manager._pick_client.goals) == 1
-    assert not manager._world_state.snapshot()[0]
+    run(manager, plan)
+    assert navs[-1] == 'finish'
+    assert len(manager._pick_client.goals) == 2
+    assert manager._world_state.snapshot()[0]
 
 
 def test_abandoned_stack_member_does_not_become_support():

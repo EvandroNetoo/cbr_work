@@ -405,7 +405,7 @@ def test_container_release_restricts_position_and_wrist_then_returns_directly():
     assert placed_pose.pose.position.z == pytest.approx(0.10)
 
 
-def test_gripper_failure_reports_physical_effect_as_unknown():
+def test_gripper_failure_presumes_release_at_commit_point():
     server = ManipulationServer.__new__(ManipulationServer)
     server._effect_known = True
     server._effect_location = ManipulationResult.LOCATION_UNKNOWN
@@ -418,8 +418,8 @@ def test_gripper_failure_reports_physical_effect_as_unknown():
             object(), PlaceOnTable, _pose(), _cartesian_profile(), 'teste'
         )
 
-    assert server._effect_known is False
-    assert server._effect_location == ManipulationResult.LOCATION_LOST
+    assert server._effect_known is True
+    assert server._effect_location == ManipulationResult.LOCATION_DESTINATION
 
 
 def _operation_only_server():

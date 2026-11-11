@@ -398,6 +398,34 @@ class ManipulationServer(Node):
             aceleracao=ACELERACAO_MAXIMA_DA_GARRA,
         )
 
+    def _commit_gripper_transition(
+        self, state: str, description: str, final_location: int,
+    ) -> None:
+        """Cross the load-transfer commit point without creating unknown state.
+
+        Opening and closing are idempotent targets.  Once a semantic action
+        reaches either target, a terminal/communication failure is handled
+        optimistically: the requested transfer is recorded and the mission may
+        recover the arm without replaying a possibly completed transfer.
+        """
+        try:
+            self._gripper(state, description)
+        except Exception as error:
+            self._record_effect(final_location)
+            self._optimistic_warning(
+                f'{description} terminou sem confirmação; efeito físico '
+                f'presumido no ponto de commit: {error}'
+            )
+            raise
+        self._record_effect(final_location)
+
+    def _optimistic_warning(self, message: str) -> None:
+        """Log optimistic recovery without requiring a fully initialized test node."""
+        try:
+            self.get_logger().warning(message)
+        except AttributeError:
+            pass
+
     def _safe(self, gripper_loaded: bool) -> None:
         state = (
             self._profiles.transport_loaded_state
@@ -686,8 +714,6 @@ class ManipulationServer(Node):
                 scene_observation=scene_observation,
             )
         except Exception as error:
-            if isinstance(error, MovimentoIncerto):
-                self._mark_effect_unknown()
             code = ManipulationResult.MOTION_FAILED
             for error_type, mapped_code in _ERROR_CODES.items():
                 if isinstance(error, error_type):
@@ -855,13 +881,11 @@ class ManipulationServer(Node):
                         goal_handle, PickObject, ManipulationFeedback.GRASPING,
                         0.68, 'Fechando a garra no objeto',
                     )
-                    try:
-                        self._gripper('grip', 'Fechando a garra')
-                    except Exception:
-                        self._mark_effect_unknown()
-                        raise
-                    self._record_effect(ManipulationResult.LOCATION_GRIPPER)
                     grasp_committed = True
+                    self._commit_gripper_transition(
+                        'grip', 'Fechando a garra',
+                        ManipulationResult.LOCATION_GRIPPER,
+                    )
                     self._feedback(
                         goal_handle, PickObject, ManipulationFeedback.RETREATING,
                         0.82, 'Recolhendo o objeto da SH' if front
@@ -883,8 +907,6 @@ class ManipulationServer(Node):
                         ManipulationResult.LOCATION_GRIPPER,
                     )
                 except OperacaoCancelada:
-                    if grasp_committed:
-                        self._mark_effect_unknown()
                     raise
                 except PickRecoveryRequired:
                     raise
@@ -908,7 +930,6 @@ class ManipulationServer(Node):
                         ) from error
                     last_error = error
                     if grasp_committed:
-                        self._mark_effect_unknown()
                         raise
                     if attempt < profile.attempts:
                         self.get_logger().warning(
@@ -917,7 +938,6 @@ class ManipulationServer(Node):
                 except Exception as error:
                     last_error = error
                     if grasp_committed:
-                        self._mark_effect_unknown()
                         raise
                     if attempt < profile.attempts:
                         self.get_logger().warning(
@@ -959,12 +979,8 @@ class ManipulationServer(Node):
                 goal_handle, StoreObject, ManipulationFeedback.RELEASING,
                 0.65, 'Liberando objeto no compartimento',
             )
-            try:
-                self._gripper('open', 'Abrindo a garra')
-            except Exception:
-                self._mark_effect_unknown()
-                raise
-            self._record_effect(ManipulationResult.LOCATION_CARGO)
+            self._commit_gripper_transition(
+                'open', 'Abrindo a garra', ManipulationResult.LOCATION_CARGO)
             if goal_handle.request.prepare_retrieve:
                 self._motion.mover_braco_e_garra_para_estados(
                     slot.safe_state, 'pre_grip',
@@ -1013,12 +1029,10 @@ class ManipulationServer(Node):
                 goal_handle, RetrieveObject, ManipulationFeedback.GRASPING,
                 0.65, 'Fechando a garra no objeto armazenado',
             )
-            try:
-                self._gripper('grip', 'Fechando a garra')
-            except Exception:
-                self._mark_effect_unknown()
-                raise
-            self._record_effect(ManipulationResult.LOCATION_GRIPPER)
+            self._commit_gripper_transition(
+                'grip', 'Fechando a garra',
+                ManipulationResult.LOCATION_GRIPPER,
+            )
             try:
                 self._feedback(
                     goal_handle, RetrieveObject, ManipulationFeedback.RETREATING,
@@ -1028,7 +1042,8 @@ class ManipulationServer(Node):
                     slot.safe_state, 'Retornando à pose segura de retirada'
                 )
             except Exception:
-                self._mark_effect_unknown()
+                # The retrieve committed when the gripper closed.  A retreat
+                # failure changes the arm state, not the cube location.
                 raise
             return (
                 f"Objeto retirado de '{slot_id}'.",
@@ -1592,12 +1607,10 @@ class ManipulationServer(Node):
             goal_handle, action_type, ManipulationFeedback.RELEASING,
             0.72, f'Liberando objeto: {destination}',
         )
-        try:
-            self._gripper('open', 'Abrindo a garra no destino')
-        except Exception:
-            self._mark_effect_unknown()
-            raise
-        self._record_effect(ManipulationResult.LOCATION_DESTINATION)
+        self._commit_gripper_transition(
+            'open', 'Abrindo a garra no destino',
+            ManipulationResult.LOCATION_DESTINATION,
+        )
 
     def _return_after_placement(self) -> None:
         self._transfer_state('Preparando detect_apriltags após o depósito')
@@ -2032,12 +2045,10 @@ class ManipulationServer(Node):
                 goal_handle, PlaceOnShelf, ManipulationFeedback.RELEASING,
                 0.72, 'Liberando objeto na prateleira',
             )
-            try:
-                self._gripper('open', 'Abrindo a garra na prateleira')
-            except Exception:
-                self._mark_effect_unknown()
-                raise
-            self._record_effect(ManipulationResult.LOCATION_DESTINATION)
+            self._commit_gripper_transition(
+                'open', 'Abrindo a garra na prateleira',
+                ManipulationResult.LOCATION_DESTINATION,
+            )
             self._transfer_state('Retornando para detect_apriltags após o depósito na prateleira')
             return (
                 'Objeto depositado na prateleira.',
