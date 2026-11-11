@@ -1990,6 +1990,17 @@ class ManipulationServer(Node):
                     raise ObjectNotFound(str(error)) from error
                 raise
             dx, dy, dz = profile.reference_offset_xyz
+            release_yaw = normalizar_angulo_de_pegada(yaw) + profile.yaw_offset_deg
+            if profile_name == 'precision_table':
+                # Orient the tag's perpendicular toward the arm origin so that
+                # positive local Y selects the nearer of the two sides.
+                tag_yaw_rad = math.radians(yaw)
+                cos_yaw, sin_yaw = math.cos(tag_yaw_rad), math.sin(tag_yaw_rad)
+                normal_x, normal_y = -sin_yaw, cos_yaw
+                if x * normal_x + y * normal_y > 0.0:
+                    normal_x, normal_y = -normal_x, -normal_y
+                dx, dy = cos_yaw * dx + normal_x * dy, sin_yaw * dx + normal_y * dy
+                release_yaw = normalizar_angulo_de_pegada(yaw + profile.yaw_offset_deg)
             if goal_handle.request.require_alignment:
                 raise PickRecoveryRequired(
                     'Tag de referência localizada; alinhamento da base solicitado antes do depósito.',
@@ -2015,7 +2026,7 @@ class ManipulationServer(Node):
                 y + dy,
                 self._work_surface_z_in_arm_frame(release_z)
                 if release_z is not None else z + dz,
-                normalizar_angulo_de_pegada(yaw) + profile.yaw_offset_deg,
+                release_yaw,
             )
             return self._release_at_pose(
                 goal_handle, action_type, release_pose, profile,

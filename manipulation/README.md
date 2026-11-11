@@ -326,16 +326,26 @@ precision_table:
 ```
 
 A pose detectada é transformada para `arm_base_link`. A pose de soltura do TCP é
-`X/Y_tag + reference_offset_xyz[0:2]`, somando nos eixos do braço; o offset não gira
-com os eixos locais da tag. O Z de soltura é fixo em relação à mesa:
+`XY_tag + offset_X × eixo_X_tag + offset_Y × perpendicular_para_robô`.
+O eixo X acompanha o yaw completo detectado, sem normalização. O sentido da
+perpendicular é escolhido pela posição da tag em relação à origem XY de
+`arm_base_link`: Y positivo seleciona o lado mais próximo do robô, Y negativo
+seleciona o oposto, independentemente de a tag estar girada 180°.
+Por exemplo, `[0, 0.065, 0]` desloca 6,5 cm perpendicularmente ao X da tag
+para o lado do robô. Se a perpendicular for tangente à direção do robô,
+os dois lados ficam à mesma distância. A distância configurada é preservada;
+um offset que ultrapasse o robô pode deixar o destino mais distante que a tag.
+A verificação de cavidade ocupada usa esse mesmo destino rotacionado.
+O Z de soltura é fixo em relação à mesa:
 `Z_chão_em_arm_base_link + (ws_height_cm + tcp_release_offset_cm) / 100`, em metros.
 `ws_height_cm` é a altura sobre o chão; o TF de `floor_frame` (padrão:
 `base_footprint`) para `arm_base_link` desconta a altura da base do braço.
 Sem esse TF, o depósito é recusado. O Z de soltura é independente do Z
 detectado da tag e do componente Z de `reference_offset_xyz`. Configure
 `tcp_release_offset_cm` no perfil PP para ajustar a altura do TCP com o objeto
-preso. O yaw segue a normalização usada no stack, acrescida de
-`yaw_offset_deg`. Aproximação e retirada usam as alturas do perfil PP.
+preso. O yaw da tag somado a `yaw_offset_deg` é normalizado para o equivalente
+mais próximo de zero da garra, entre −45° e +45°, usando a simetria de 90° do
+cubo. Aproximação e retirada usam as alturas do perfil PP.
 
 O depósito exige `calibrated_reference: true`. Calibre a relação entre a tag e
 a pose de soltura antes de habilitar depósitos reais; use `false` enquanto a
