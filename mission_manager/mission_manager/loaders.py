@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 import re
 from typing import Any, Callable
@@ -234,8 +234,14 @@ def _departure(
     )
 
 
-def _pickup_recovery(raw_value: Any, context: str) -> PickupRecoveryConfig:
+def _pickup_recovery(raw_value: Any, context: str,
+                     defaults: PickupRecoveryConfig | None = None) -> PickupRecoveryConfig:
     raw = _mapping(raw_value, context)
+    if defaults is not None:
+        inherited = asdict(defaults)
+        for key in ('search_positions_mm', 'safety_search_positions_mm'):
+            inherited[key] = list(inherited[key])
+        raw = {**inherited, **raw}
     _only_keys(
         raw,
         {
@@ -382,6 +388,25 @@ def _pickup_recovery(raw_value: Any, context: str) -> PickupRecoveryConfig:
     )
 
 
+def _table_place_positions(raw, context, recovery):
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or not raw:
+        raise ConfigurationError(f'{context} deve ser uma lista não vazia.')
+    positions = tuple(_integer(value, f'{context}[{index}]')
+                      for index, value in enumerate(raw))
+    if len(set(positions)) != len(positions):
+        raise ConfigurationError(f'{context} não pode conter posições repetidas.')
+    if 0 not in positions:
+        raise ConfigurationError(f'{context} deve conter a origem 0.')
+    outside = [position for position in positions
+               if not recovery.minimum_lateral_position_mm <= position
+               <= recovery.maximum_lateral_position_mm]
+    if outside:
+        raise ConfigurationError(f'{context} contém posições fora dos limites laterais: {outside}.')
+    return positions
+
+
 def _async_motion(raw_value, context, defaults=AsyncMotionConfig()):
     raw = _mapping(raw_value, context)
     _only_keys(raw, {'table_mode', 'approach_departure_enabled'}, context)
@@ -423,29 +448,9 @@ def load_arena(path: str | Path) -> Arena:
     pickup_recovery = _pickup_recovery(
         root.get('pickup_recovery'), 'arena.pickup_recovery'
     )
-    table_positions_raw = root.get('table_place_search_positions_mm')
-    table_positions = None
-    if table_positions_raw is not None:
-        context = 'arena.table_place_search_positions_mm'
-        if not isinstance(table_positions_raw, list) or not table_positions_raw:
-            raise ConfigurationError(f'{context} deve ser uma lista não vazia.')
-        table_positions = tuple(
-            _integer(value, f'{context}[{index}]')
-            for index, value in enumerate(table_positions_raw)
-        )
-        if len(set(table_positions)) != len(table_positions):
-            raise ConfigurationError(f'{context} não pode conter posições repetidas.')
-        if 0 not in table_positions:
-            raise ConfigurationError(f'{context} deve conter a origem 0.')
-        outside = [
-            position for position in table_positions
-            if not pickup_recovery.minimum_lateral_position_mm <= position
-            <= pickup_recovery.maximum_lateral_position_mm
-        ]
-        if outside:
-            raise ConfigurationError(
-                f'{context} contém posições fora dos limites laterais: {outside}.'
-            )
+    table_positions = _table_place_positions(
+        root.get('table_place_search_positions_mm'),
+        'arena.table_place_search_positions_mm', pickup_recovery)
     areas_raw = _mapping(root.get('service_areas'), 'arena.service_areas')
     areas: dict[str, ServiceArea] = {}
     for area_id, value in areas_raw.items():
@@ -461,7 +466,7 @@ def load_arena(path: str | Path) -> Arena:
                 'x_m', 'y_m', 'yaw_rad', 'height_cm', 'type',
                 'alignment', 'departure',
                 'shelf_place_alignment', 'alignment_error_ignore_sec',
-                'async_motion',
+                'async_motion', 'pickup_recovery', 'table_place_search_positions_mm',
             },
             f'arena.service_areas.{area_name}',
         )
@@ -485,8 +490,21 @@ def load_arena(path: str | Path) -> Arena:
             ignore_sec = _number(raw['alignment_error_ignore_sec'], context)
             if ignore_sec < 0.0:
                 raise ConfigurationError(f'{context} não pode ser negativo.')
+        recovery_context = f'arena.service_areas.{area_name}.pickup_recovery'
+        area_recovery = (_pickup_recovery(raw['pickup_recovery'], recovery_context, pickup_recovery)
+                         if 'pickup_recovery' in raw else None)
+        area_table_positions = _table_place_positions(
+            (raw.get('table_place_search_positions_mm')
+             if raw.get('table_place_search_positions_mm') is not None
+             else list(table_positions) if table_positions is not None else None),
+            f'arena.service_areas.{area_name}.table_place_search_positions_mm',
+            area_recovery or pickup_recovery)
         areas[area_name] = ServiceArea(
             area_id=area_name,
+            pickup_recovery=area_recovery,
+            table_place_search_positions_mm=(area_table_positions
+                                            if raw.get('table_place_search_positions_mm') is not None
+                                            else None),
             pose=pose,
             height_cm=_number(
                 raw.get('height_cm'),

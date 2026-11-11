@@ -822,7 +822,7 @@ class MissionManager(PrecisionRuntime, Node):
 
     def _pickup_config(self) -> PickupRecoveryConfig:
         assert self._arena is not None
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         area = self._arena.service_areas.get(getattr(self, '_current_location', ''))
         if area is not None and area.area_type == 'SH':
             return replace(
@@ -963,7 +963,7 @@ class MissionManager(PrecisionRuntime, Node):
                 'Distancia frontal desconhecida para recuo lateral antes '
                 f'da operacao de {description}.')
         assert self._arena is not None
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         requested_target = (
             self._current_lateral_position_mm - direction * distance)
         target = self._clamp_lateral_position(requested_target)
@@ -1286,7 +1286,7 @@ class MissionManager(PrecisionRuntime, Node):
 
     def _clamp_lateral_position(self, position_mm: float) -> float:
         assert self._arena is not None
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         return max(
             float(config.minimum_lateral_position_mm),
             min(float(config.maximum_lateral_position_mm), position_mm),
@@ -1298,7 +1298,7 @@ class MissionManager(PrecisionRuntime, Node):
         observation = getattr(self, '_last_table_observation', None)
         if observation is None or observation.area_id != self._current_location:
             return False
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         same_wall_distance = (
             abs(
                 observation.wall_distance_mm
@@ -1326,7 +1326,7 @@ class MissionManager(PrecisionRuntime, Node):
         observation = getattr(self, '_last_table_observation', None)
         if observation is None or observation.area_id != self._current_location:
             return False
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         same_wall_distance = (
             abs(
                 observation.wall_distance_mm
@@ -1356,7 +1356,7 @@ class MissionManager(PrecisionRuntime, Node):
     ) -> bool:
         self._direct_pick_observation = None
         assert self._arena is not None
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         if self._current_wall_distance_mm is None:
             raise StepFailed(
                 'Não há uma distância atual válida da parede para '
@@ -1423,7 +1423,7 @@ class MissionManager(PrecisionRuntime, Node):
 
     def _remember_blocked_search_destination(self, lateral: float, travel: int) -> None:
         """Do not retry a search point that a protected partial movement missed."""
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         if travel and getattr(self, '_last_wall_control_protection_stop', False):
             # Use the requested direction: edge recovery can reverse actual travel.
             self._last_search_protection_limit = (
@@ -1457,7 +1457,7 @@ class MissionManager(PrecisionRuntime, Node):
                 f'posicao medida={self._current_lateral_position_mm:.1f} mm.')
 
     def _at_observation_point(self, observation) -> bool:
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         return (observation.area_id == self._current_location
                 and self._current_wall_distance_mm is not None
                 and abs(observation.wall_distance_mm - self._current_wall_distance_mm)
@@ -1501,7 +1501,7 @@ class MissionManager(PrecisionRuntime, Node):
         return None
 
     def _precision_alignment_config(self) -> PickupRecoveryConfig:
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         return replace(
             config, preferred_tag_x_m=config.precision_preferred_tag_x_m,
             preferred_tag_y_m=config.precision_preferred_tag_y_m,
@@ -1639,12 +1639,12 @@ class MissionManager(PrecisionRuntime, Node):
     def _safety_visited(self, detector: str) -> set[int]:
         if not hasattr(self, '_safety_search_history'):
             self._safety_search_history = {}
-        key = (self._current_location, self._arena.pickup_recovery.safety_search_distance_mm,
+        key = (self._current_location, self._area_pickup_config().safety_search_distance_mm,
                getattr(self, '_search_phase', 0) == 2, detector)
         return self._safety_search_history.setdefault(key, set())
 
     def _move_to_next_safety_position(self, detector: str) -> bool:
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         if not config.safety_search_positions_mm:
             return False
         phase = max(1, getattr(self, '_search_phase', 0))
@@ -1679,7 +1679,7 @@ class MissionManager(PrecisionRuntime, Node):
         assert self._arena is not None
         if getattr(self, '_search_phase', 0):
             return self._move_to_next_safety_position('apriltags')
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         visited = self._visited_search_positions.setdefault(
             self._current_location, set()
         )
@@ -1725,7 +1725,7 @@ class MissionManager(PrecisionRuntime, Node):
         assert self._arena is not None
         if self._current_wall_distance_mm is None:
             return
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         area = self._arena.service_areas[self._current_location]
         if (
             abs(
@@ -1745,7 +1745,7 @@ class MissionManager(PrecisionRuntime, Node):
         self, positions_by_area: dict[str, set[int]] | None = None
     ) -> bool:
         """Whether the current WS point was analyzed for this detector."""
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         if (getattr(self, '_search_phase', 0)
                 or (config.safety_search_positions_mm
                     and self._current_wall_distance_mm is not None
@@ -1758,7 +1758,7 @@ class MissionManager(PrecisionRuntime, Node):
                             for p in self._safety_visited(detector)))
         if self._current_wall_distance_mm is None:
             return False
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         area = self._arena.service_areas[self._current_location]
         if (abs(area.alignment.distance_mm - self._current_wall_distance_mm)
                 > config.wall_tolerance_mm):
@@ -1944,7 +1944,7 @@ class MissionManager(PrecisionRuntime, Node):
         ):
             raise StepFailed(
                 'Distancia frontal invalida para correcao lateral apos recuo.')
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         correction = self._control_wall(
             round(self._current_wall_distance_mm),
             config.wall_tolerance_mm,
@@ -2404,12 +2404,12 @@ class MissionManager(PrecisionRuntime, Node):
                 self._current_location, set()))
             if step.action == 'place_in_container' else set()
         )
-        positions = (
-            self._arena.table_place_search_positions_mm
-            if step.action == 'place_on_table'
-            and self._arena.table_place_search_positions_mm is not None
-            else self._arena.pickup_recovery.search_positions_mm
-        )
+        area = self._arena.service_areas[self._current_location]
+        table_positions = (area.table_place_search_positions_mm
+                           if area.table_place_search_positions_mm is not None
+                           else self._arena.table_place_search_positions_mm)
+        positions = (table_positions if step.action == 'place_on_table' and table_positions is not None
+                     else self._area_pickup_config().search_positions_mm)
         positioned_from_memory = False
         if step.action == 'place_in_container':
             color = int(goal.container_color)
@@ -2599,12 +2599,13 @@ class MissionManager(PrecisionRuntime, Node):
     ):
         """Use known tag locations, then search only unexamined viewpoints."""
         assert self._arena is not None
+        base_config = self._area_pickup_config()
         config = replace(
-            self._arena.pickup_recovery,
-            preferred_tag_x_m=(self._arena.pickup_recovery.precision_preferred_tag_x_m
-                               if precision else self._arena.pickup_recovery.stack_preferred_tag_x_m),
-            preferred_tag_y_m=(self._arena.pickup_recovery.precision_preferred_tag_y_m
-                               if precision else self._arena.pickup_recovery.stack_preferred_tag_y_m),
+            base_config,
+            preferred_tag_x_m=(base_config.precision_preferred_tag_x_m
+                               if precision else base_config.stack_preferred_tag_x_m),
+            preferred_tag_y_m=(base_config.precision_preferred_tag_y_m
+                               if precision else base_config.stack_preferred_tag_y_m),
         )
         original_observation = None
         destination_visited: set[int] = set()
@@ -2838,7 +2839,7 @@ class MissionManager(PrecisionRuntime, Node):
         observations = self._scheduler_observations()
         following = scheduler.select(
             choice.next_state, observations, self._current_lateral_position_mm)
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         if following is None:
             # A fresh observation must precede any new destination decision.
             if (choice.step.action != 'store' or not config.enabled
@@ -2905,7 +2906,7 @@ class MissionManager(PrecisionRuntime, Node):
                    else self._clamp_lateral_position(movement.lateral_position_mm))
         travel = round(lateral - self._current_lateral_position_mm)
         tolerance = (self._arena.service_areas[self._current_location].departure.tolerance_mm
-                     if movement.departure else self._arena.pickup_recovery.travel_tolerance_mm)
+                     if movement.departure else self._area_pickup_config().travel_tolerance_mm)
         return abs(travel) > tolerance and travel * slot_direction < 0
 
     def _slot_movement_can_overlap(self, slot_id, movement):
@@ -2923,11 +2924,11 @@ class MissionManager(PrecisionRuntime, Node):
                 return False
             if config.table_mode == 'opposite_sides':
                 return self._slot_movement_is_opposite(slot_id, movement)
-            tolerance = self._arena.pickup_recovery.travel_tolerance_mm
+            tolerance = self._area_pickup_config().travel_tolerance_mm
             lateral = self._clamp_lateral_position(movement.lateral_position_mm)
         return (abs(lateral - self._current_lateral_position_mm) > tolerance or
                 abs(movement.wall_distance_mm - self._current_wall_distance_mm) >
-                (area.departure.tolerance_mm if movement.departure else self._arena.pickup_recovery.wall_tolerance_mm))
+                (area.departure.tolerance_mm if movement.departure else self._area_pickup_config().wall_tolerance_mm))
 
     def _execute_slot_with_movement(
         self, step, client, goal, timeout, tag_id, movement: SlotMovement,
@@ -2968,7 +2969,7 @@ class MissionManager(PrecisionRuntime, Node):
             if movement.departure:
                 self._depart_service_area(slot_overlap=True)
             else:
-                config = self._arena.pickup_recovery
+                config = self._area_pickup_config()
                 lateral = self._clamp_lateral_position(movement.lateral_position_mm)
                 travel = round(lateral - self._current_lateral_position_mm)
                 result = self._control_wall(
@@ -3187,6 +3188,11 @@ class MissionManager(PrecisionRuntime, Node):
         self._remember_scene_observations(ObservationResult())
         self._direct_pick_observation = self._last_table_observation
 
+    def _scheduler_observed_together(self):
+        scene = self._scene_at_current_position()
+        return (scene.detected_tag_ids if scene is not None and scene.apriltags_observed
+                else frozenset())
+
     def _scheduler_observations(self):
         observations = {('tag', tag): memory.lateral_position_mm
                         for (area, tag), memory in self._tag_observations.items()
@@ -3353,7 +3359,8 @@ class MissionManager(PrecisionRuntime, Node):
                         state = replace(state, visit=state.visit + 1)
                         break
                     choice = scheduler.select(state, self._scheduler_observations(),
-                                              self._current_lateral_position_mm)
+                                              self._current_lateral_position_mm,
+                                              observed_together=self._scheduler_observed_together())
                     if choice is None:
                         if gripper != EMPTY:
                             raise StepFailed(f'Visita {visit.visit_id}: garra bloqueada.')
@@ -3374,7 +3381,7 @@ class MissionManager(PrecisionRuntime, Node):
                             scheduler, state, self._scheduler_observations())
                         if choice is None:
                             search_tag = self._scheduler_search_tag(scheduler, state)
-                            if search_tag is not None and self._arena.pickup_recovery.enabled:
+                            if search_tag is not None and self._area_pickup_config().enabled:
                                 moved = []
                                 error = self._retry_operation(lambda: moved.append(
                                     self._move_to_next_search_position(search_tag)),
@@ -3390,7 +3397,8 @@ class MissionManager(PrecisionRuntime, Node):
                             # after the relevant tag search has been exhausted.
                             choice = scheduler.select(state, self._scheduler_observations(),
                                                       self._current_lateral_position_mm,
-                                                      allow_unobserved=True)
+                                                      allow_unobserved=True,
+                                                      observed_together=self._scheduler_observed_together())
                             if choice is None:
                                 state = self._skip_visit_work(scheduler, state, StepFailed(
                                     f'Visita {visit.visit_id}: objetos pendentes não encontrados após busca.'))
@@ -3424,7 +3432,8 @@ class MissionManager(PrecisionRuntime, Node):
                             if step.action == 'store':
                                 following = scheduler.select(
                                     choice.next_state, self._scheduler_observations(),
-                                    self._current_lateral_position_mm, allow_unobserved=True)
+                                    self._current_lateral_position_mm, allow_unobserved=True,
+                                    observed_together=self._scheduler_observed_together())
                                 if (following is not None and following.step.action == 'retrieve'
                                         and following.step.slot_id == step.slot_id):
                                     executable = replace(step, prepare_retrieve=True)

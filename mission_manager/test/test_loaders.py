@@ -44,6 +44,60 @@ def test_stack_alignment_targets_are_independent(tmp_path):
     assert arena.pickup_recovery.preferred_tag_y_m == pytest.approx(-0.22)
 
 
+def test_area_recovery_merges_partial_overrides_and_keeps_global_defaults(tmp_path):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['table_place_search_positions_mm'] = [0, 250, -250]
+    raw['service_areas']['WS_1'].update({
+        'pickup_recovery': {'enabled': False, 'search_positions_mm': [0, -100, 100],
+                            'max_reposition_attempts': 3},
+        'table_place_search_positions_mm': [0, 100, -100],
+    })
+    arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+    local = arena.service_areas['WS_1'].pickup_recovery
+    assert not local.enabled and local.max_reposition_attempts == 3
+    assert local.search_positions_mm == (0, -100, 100)
+    assert local.timeout_s == arena.pickup_recovery.timeout_s
+    assert local.preferred_tag_y_m == arena.pickup_recovery.preferred_tag_y_m
+    assert arena.service_areas['WS_1'].table_place_search_positions_mm == (0, 100, -100)
+    assert arena.pickup_recovery.enabled
+    assert arena.pickup_recovery.search_positions_mm == (0, 250, -250)
+    assert arena.table_place_search_positions_mm == (0, 250, -250)
+    assert arena.service_areas['WS_3'].pickup_recovery is None
+    assert arena.service_areas['WS_3'].table_place_search_positions_mm is None
+
+
+@pytest.mark.parametrize('override, field', [
+    ({'pickup_recovery': {'enabled': 'false'}}, 'enabled'),
+    ({'pickup_recovery': {'unknown': 1}}, 'unknown'),
+    ({'pickup_recovery': {'search_positions_mm': [0, 400]}}, 'search_positions_mm'),
+    ({'pickup_recovery': {'minimum_lateral_position_mm': -100}}, 'search_positions_mm'),
+    ({'pickup_recovery': {'safety_search_positions_mm': [400]}}, 'safety_search_positions_mm'),
+    ({'table_place_search_positions_mm': []}, 'table_place_search_positions_mm'),
+    ({'table_place_search_positions_mm': [0, 0]}, 'table_place_search_positions_mm'),
+    ({'table_place_search_positions_mm': [100]}, 'table_place_search_positions_mm'),
+    ({'table_place_search_positions_mm': [0, 400]}, 'table_place_search_positions_mm'),
+])
+def test_invalid_area_search_settings_are_rejected(tmp_path, override, field):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['service_areas']['WS_1'].update(override)
+    with pytest.raises(ConfigurationError, match=f'arena.service_areas.WS_1.*{field}'):
+        load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+
+def test_inherited_table_positions_must_fit_area_limits(tmp_path):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['table_place_search_positions_mm'] = [0, 250, -250]
+    raw['service_areas']['WS_1']['pickup_recovery'] = {
+        'minimum_lateral_position_mm': -100, 'maximum_lateral_position_mm': 100,
+        'search_positions_mm': [0, 100, -100],
+    }
+    with pytest.raises(ConfigurationError, match='WS_1.table_place_search_positions_mm'):
+        load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+
 @pytest.mark.parametrize('field', ['stack_preferred_tag_x_m', 'stack_preferred_tag_y_m'])
 @pytest.mark.parametrize('value', [float('nan'), True, '0.1'])
 def test_stack_alignment_rejects_invalid_targets(tmp_path, field, value):

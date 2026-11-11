@@ -35,7 +35,7 @@ departure_defaults:
   # Para desativar a proteção no recuo, defina ambos como zero.
   max_alignment_error_mm: 0
   alignment_recovery_distance_mm: 0
-  minimum_lateral_clearance_mm: 10
+  minimum_lateral_clearance_mm: 40
   # Após o recuo ao centro: se algum lado estiver abaixo deste limite,
   # desloca uma vez para o lado oposto. Qualquer valor 0 desativa a regra.
   # Folgas medidas pelo LiDAR desde o footprint; percurso em milímetros.
@@ -110,6 +110,9 @@ service_areas:
     type: SH
     alignment:
       distance_mm: 80
+    pickup_recovery:
+      safety_search_distance_mm: 100
+
     async_motion:
       table_mode: disabled
 
@@ -173,8 +176,8 @@ service_areas:
   # Exemplo completo de área de serviço (valores ilustrativos).
   # Para usar, descomente o bloco abaixo e ajuste o ID e os valores.
   # Campos de alignment/departure omitidos herdam os respectivos defaults.
-  # pickup_recovery e table_place_search_positions_mm são globais;
-  # não podem ser configurados dentro de uma área de serviço.
+  # pickup_recovery aceita sobrescritas parciais por área; o restante herda o global.
+  # table_place_search_positions_mm por área substitui a lista global inteira.
   # area_exemplo:
   # async_motion:
   #   table_mode: always
@@ -184,6 +187,10 @@ service_areas:
   #   yaw_rad: 1.5707963268     # Orientação no mapa, em radianos.
   #   height_cm: 10.0           # Altura da superfície usada na coleta, em cm.
   #   type: SH                  # Valores aceitos: WS, SH, PP ou ST.
+  #   pickup_recovery:
+  #     search_positions_mm: [0, -160, 160]
+  #     max_reposition_attempts: 2
+  #   table_place_search_positions_mm: [0, -160, 160]
   #   alignment_error_ignore_sec: 1.0  # Janela após primeira leitura VL53 válida (>= 0).
   #   shelf_place_alignment:    # Somente SH; herda shelf_place_alignment_defaults.
   #     distance_mm: 40         # Distância frontal obrigatória antes do depósito.

@@ -199,6 +199,12 @@ diferentes permanecem em tasks distintas. A sintaxe de organização PP com
 `start_state`/`final_state` permanece disponível.
 `pick, tag_ids: [1, 2]` representa duas coletas independentes;
 a percepção e o escalonador decidem a ordem. O campo YAML `tag_id` foi removido.
+Quando dois cubos aparecem juntos na mesma análise e têm a mesma prioridade de
+acesso, o escalonador prefere coletar primeiro o que será entregue mais adiante,
+deixando por último o que tem entrega na próxima visita de trabalho, para
+transportá-lo na garra. Detecções acumuladas de análises diferentes não ativam
+essa preferência. Entregas PP, que exigem armazenar e retirar o cubo, não recebem
+essa preferência.
 Entregas em mesa, prateleira e container também aceitam `possible_tag_ids`
 acompanhado obrigatoriamente de `tag_color: red|blue`, em vez de `tag_ids`:
 
@@ -502,6 +508,22 @@ localizar a tag, a seleção considera outras tarefas identificadas antes de
 continuar a busca. Uma tag desconhecida é procurada nos pontos ainda não
 observados. As posições são coordenadas absolutas em milímetros, configuradas em
 `pickup_recovery.search_positions_mm`; o padrão da arena é `[0, 325, -325]`.
+Cada entrada de `service_areas` também aceita `pickup_recovery` com apenas os
+campos que deseja substituir e `table_place_search_positions_mm` com uma lista
+própria. Campos omitidos de `pickup_recovery` herdam os valores globais; listas
+locais substituem a lista inteira. As posições efetivas são validadas contra
+os limites laterais da própria área, inclusive quando a lista é herdada.
+
+```yaml
+service_areas:
+  WS_3:
+    # ... pose, height_cm, type e demais parâmetros da área ...
+    pickup_recovery:
+      search_positions_mm: [0, -160, 160]
+      max_reposition_attempts: 2
+    table_place_search_positions_mm: [0, 160, -160]
+```
+
 Após esgotar a busca padrão, coleta e empilhamento tentam
 `pickup_recovery.safety_search_positions_mm` à distância de parede
 `pickup_recovery.safety_search_distance_mm`. A arena configura 60 mm e

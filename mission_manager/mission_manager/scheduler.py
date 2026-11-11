@@ -418,8 +418,9 @@ class Scheduler:
         return viable or (choices if self.recovering else ())
 
     def select(self, state: State, observations: Mapping[tuple[str, int | str], float],
-               lateral_position: float = 0.0, *, allow_unobserved: bool = False) -> Choice | None:
-        """Rank legal tasks by held delivery, perception, travel, and stable IDs."""
+               lateral_position: float = 0.0, *, allow_unobserved: bool = False,
+               observed_together: frozenset[int] = frozenset()) -> Choice | None:
+        """Rank legal tasks by delivery, perception, next-stop use, and travel."""
         candidates = []
         for choice in self.viable_choices(state):
             step = choice.step
@@ -452,7 +453,48 @@ class Scheduler:
                 rank = (2, 0.0)
             if rank is not None:
                 candidates.append(((rank[0], rank[1], choice.task_id, step.tag_id), choice))
-        return min(candidates, key=lambda item: item[0])[1] if candidates else None
+        if not candidates:
+            return None
+        best_rank, best = min(candidates, key=lambda item: item[0])
+        if best.step.action == 'pick' and best.step.tag_id in observed_together:
+            # Only reorder alternatives seen in ONE scene, in the same
+            # perception tier. Accumulated tag memory cannot establish this.
+            together = [(rank, choice) for rank, choice in candidates
+                        if choice.step.action == 'pick'
+                        and choice.step.tag_id in observed_together
+                        and rank[0] == best_rank[0]]
+            return min(together, key=lambda item: (
+                self._pick_needed_next(state, item[1].step), item[0]))[1]
+        return best
+
+    def _pick_needed_next(self, state: State, step: Step) -> bool:
+        pending = [(vi, task) for index, (vi, task, _group) in enumerate(self.tasks)
+                   if not state.done & (1 << index)]
+        # Deliveries in this visit should still be enabled immediately.
+        if any(vi == state.visit and task.action != 'pick' and task.tag_id == step.tag_id
+               for vi, task in pending):
+            return False
+        next_visit = next((vi for vi in range(state.visit + 1, len(self.plan.visits))
+                           if self.masks[vi] & ~state.done
+                           or self.plan.visits[vi].pp_final_state is not None), None)
+        source = self.plan.visits[state.visit].target
+        for vi, task in pending:
+            if (vi != next_visit or task.tag_id != step.tag_id
+                    or task.action in {'pick', 'place_on_precision_table'}):
+                continue
+            # PP deliveries require store/retrieve even when carried in the
+            # gripper. Known color/source mismatches are not next-stop uses.
+            if task.tag_color:
+                if task.source_area is not None and task.source_area != source:
+                    continue
+                color = self.tag_colors.get((source, step.tag_id), self.tag_colors.get(
+                    (None, step.tag_id), self.tag_colors.get(step.tag_id)))
+                if color is None and state.colors:
+                    color = state.colors[self._color_index(task)]
+                if color is not None and color != task.tag_color:
+                    continue
+            return True
+        return False
 
     @staticmethod
     def _rank(step: Step, observations, lateral_position):

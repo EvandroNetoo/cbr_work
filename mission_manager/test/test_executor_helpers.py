@@ -541,6 +541,25 @@ def test_pickup_recovery_moves_away_for_near_tag_and_centers_laterally():
     assert travel == -80
 
 
+def test_pickup_recovery_uses_current_area_limits_and_search_positions():
+    manager = MissionManager.__new__(MissionManager)
+    arena = _arena()
+    local = replace(arena.pickup_recovery, minimum_lateral_position_mm=-100,
+                    maximum_lateral_position_mm=100, search_positions_mm=(0, -100, 100),
+                    preferred_tag_y_m=-0.30)
+    areas = dict(arena.service_areas)
+    areas['WS_1'] = replace(areas['WS_1'], pickup_recovery=local)
+    manager._arena = replace(arena, service_areas=areas)
+    manager._current_location = 'WS_1'
+    assert manager._pickup_config().search_positions_mm == (0, -100, 100)
+    assert manager._clamp_lateral_position(200) == 100
+    wall, _ = manager._pickup_recovery_correction(120, 0, -0.22, manager._pickup_config())
+    assert wall == 200
+    manager._current_location = 'start'
+    assert manager._pickup_config() == arena.pickup_recovery
+    assert manager._clamp_lateral_position(200) == 200
+
+
 def test_pickup_recovery_moves_closer_for_far_tag_respecting_minimum():
     config = _arena().pickup_recovery
 
@@ -1740,7 +1759,8 @@ def test_table_place_ignores_apriltag_visits_and_falls_back_after_search(
 
 
 
-def test_table_place_tries_five_configured_positions_before_fallback():
+@pytest.mark.parametrize('per_area', [False, True])
+def test_table_place_tries_five_configured_positions_before_fallback(per_area):
     manager = MissionManager.__new__(MissionManager)
     _attach_world_state(manager)
     manager._world_state.commit_pick(5)
@@ -1753,6 +1773,12 @@ def test_table_place_tries_five_configured_positions_before_fallback():
         ),
         table_place_search_positions_mm=(0, 160, 325, -160, -325),
     )
+    if per_area:
+        areas = dict(manager._arena.service_areas)
+        areas['WS_1'] = replace(areas['WS_1'],
+                                table_place_search_positions_mm=(0, 160, 325, -160, -325))
+        manager._arena = replace(manager._arena, service_areas=areas,
+                                 table_place_search_positions_mm=(0, 250, -250))
     manager._current_location = 'WS_1'
     manager._service_area_vision_active = False
     manager._current_wall_distance_mm = 200.0

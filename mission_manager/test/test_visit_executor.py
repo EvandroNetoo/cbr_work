@@ -160,6 +160,22 @@ def simulated_manager(plan, visible=None):
     return manager, navs, events, held_at_departure
 
 
+def test_coobserved_cubes_keep_next_shelf_delivery_in_gripper():
+    plan = Plan('coobserved', (
+        Visit('source', 'WS_3', (Step('collect', 'pick', tag_ids=(14, 2)),)),
+        Visit('shelf', 'SH_1', (Step('deliver_2', 'place_on_shelf', tag_ids=(2,)),)),
+        Visit('later', 'WS_5', (Step('deliver_14', 'place_on_table', tag_ids=(14,)),)),
+    ))
+    manager, navs, events, departures = simulated_manager(plan)
+    manager._run_plan(SimpleNamespace(publish_feedback=lambda _feedback: None), plan)
+    assert [event for event in events if event[0] == 'pick'] == [('pick', 14), ('pick', 2)]
+    shelf_departure = next(item for item in departures if item[0] == 'SH_1')
+    assert shelf_departure[1] == 2
+    assert len(manager._store_client.goals) == 1
+    assert len(manager._retrieve_client.goals) == 1
+    assert ('PlaceOnTable', 14) in events
+
+
 @pytest.mark.parametrize('source_colors', [('red', 'blue'), ('blue', 'red')])
 def test_cubos_1_2_3_plan_executes_with_duplicate_ids(source_colors):
     plan = load_plan(Path(__file__).parents[1] / 'config' / 'plans' / 'cubos_1_2_3.yaml')

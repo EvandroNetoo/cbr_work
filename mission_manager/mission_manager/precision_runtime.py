@@ -10,13 +10,18 @@ from .resilience import MissionResilience
 
 
 class PrecisionRuntime(MissionResilience):
+    def _area_pickup_config(self):
+        area = getattr(self._arena, 'service_areas', {}).get(
+            getattr(self, '_current_location', ''))
+        return getattr(area, 'pickup_recovery', None) or self._arena.pickup_recovery
+
     def _search_position_blocked(self, wall: float, lateral: float) -> bool:
         """Skip consecutive searches beyond the last lateral protection stop."""
         limit = getattr(self, '_last_search_protection_limit', None)
         if limit is None or self._current_wall_distance_mm is None:
             return False
         area, stopped_wall, stopped_lateral, direction = limit
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         if (area != self._current_location
                 or abs(self._current_lateral_position_mm - stopped_lateral) > config.travel_tolerance_mm
                 or abs(wall - stopped_wall) > config.wall_tolerance_mm):
@@ -140,7 +145,7 @@ class PrecisionRuntime(MissionResilience):
                 raise PrecisionObjectAlreadyCorrect(f'PP: objeto {tag_id} já está no alojamento {target}.')
 
     def _pp_search_points(self):
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         area = self._arena.service_areas[self._current_location]
         points = []
         for wall, positions in ((area.alignment.distance_mm, config.search_positions_mm),
@@ -202,7 +207,7 @@ class PrecisionRuntime(MissionResilience):
             # pickup can have uncovered a previously occluded fixed reference.
             attempted.difference_update(deferred)
             deferred = None
-        if reference and self._arena.pickup_recovery.safety_search_positions_mm:
+        if reference and self._area_pickup_config().safety_search_positions_mm:
             # Normal PP search already examined the configured geometry. Finish
             # the detector's safety phases, including the view with LED off.
             while self._move_to_next_safety_position('apriltags'):
@@ -215,7 +220,7 @@ class PrecisionRuntime(MissionResilience):
 
     def _pp_destination_is_aligned(self, tag_id):
         aligned = getattr(self, '_pp_aligned_reference', None)
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         return (aligned is not None and aligned[:2] == (self._current_location, tag_id)
                 and self._current_wall_distance_mm is not None
                 and abs(aligned[2] - self._current_wall_distance_mm) <= config.wall_tolerance_mm
@@ -223,7 +228,7 @@ class PrecisionRuntime(MissionResilience):
 
     def _pp_seek_reference(self, tag_id):
         attempted = set()
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         memory = getattr(self, '_pp_reference_observations', {}).get((self._current_location, tag_id))
         deferred = set()
         if memory is None:
@@ -353,7 +358,7 @@ class PrecisionRuntime(MissionResilience):
         if memory is None:
             # A search viewpoint is a valid next movement even before the fixed
             # reference is discovered. Perception waits for both actions to end.
-            config = self._arena.pickup_recovery
+            config = self._area_pickup_config()
             for wall, lateral in self._pp_search_points():
                 if self._search_position_blocked(wall, lateral):
                     continue
@@ -367,7 +372,7 @@ class PrecisionRuntime(MissionResilience):
                 return SlotMovement(wall, lateral)
             return None
         wall, lateral = self._precision_memory_destination(memory)
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         if (abs(wall - self._current_wall_distance_mm) <= config.wall_tolerance_mm
                 and abs(lateral - self._current_lateral_position_mm) <= config.travel_tolerance_mm):
             return None
@@ -442,7 +447,7 @@ class PrecisionRuntime(MissionResilience):
 
     def _pp_select_work(self, final, destinations, verified):
         """Scan for useful work rather than search a predetermined object ID."""
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         attempted = {point for point in self._pp_search_points()
                      if any(area == self._current_location
                             and led == bool(getattr(self, '_search_led_off', False))
@@ -499,7 +504,7 @@ class PrecisionRuntime(MissionResilience):
         refs = self._pp_reference_observations
         candidates = [tag for (area, tag) in refs if area == self._current_location and tag not in final
                       and tag not in getattr(self, '_pp_abandoned_references', set())]
-        config = self._arena.pickup_recovery
+        config = self._area_pickup_config()
         area = self._arena.service_areas[self._current_location]
         if not candidates:
             for lateral in config.search_positions_mm:

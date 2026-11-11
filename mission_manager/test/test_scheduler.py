@@ -23,6 +23,54 @@ def advance(scheduler, state, action, tag=None):
                 if c.step.action == action and (tag is None or c.step.tag_id == tag))
 
 
+def next_stop_plan():
+    return Plan('next_stop', (
+        Visit('source', 'WS_3', (Step('collect', 'pick', tag_ids=(14, 2)),)),
+        Visit('transit', 'WS_4', ()),
+        Visit('shelf', 'SH_1', (Step('deliver_2', 'place_on_shelf', tag_ids=(2,)),)),
+        Visit('later', 'WS_5', (Step('deliver_14', 'place_on_table', tag_ids=(14,)),)),
+    ))
+
+
+def test_same_analysis_leaves_next_stop_cube_in_gripper():
+    scheduler = Scheduler(next_stop_plan(), ('left', 'right'))
+    state = scheduler.initial_state
+    observations = {('tag', 2): 100, ('tag', 14): 250}
+    choice = scheduler.select(state, observations, observed_together=frozenset({2, 14}))
+    assert (choice.step.action, choice.step.tag_id) == ('pick', 14)
+    state = choice.next_state
+    choice = scheduler.select(state, observations)
+    assert choice.step.action == 'store'
+    state = choice.next_state
+    choice = scheduler.select(state, {('tag', 2): 100})
+    assert choice.step.tag_id == 2
+    state = choice.next_state
+    for _ in range(2):
+        choice = scheduler.select(state, {})
+        assert choice.step.action == 'depart'
+        state = choice.next_state
+    assert state.gripper == 2 and state.slots == (14, EMPTY)
+    assert scheduler.select(state, {}).step.action == 'place_on_shelf'
+
+
+@pytest.mark.parametrize('together', [frozenset(), frozenset({2}), frozenset({14})])
+def test_separate_analyses_preserve_position_ranking(together):
+    scheduler = Scheduler(next_stop_plan(), ('left', 'right'))
+    choice = scheduler.select(scheduler.initial_state, {('tag', 2): 100, ('tag', 14): 250},
+                              observed_together=together)
+    assert choice.step.tag_id == 2
+
+
+def test_next_stop_preference_does_not_override_current_view_or_unseen_cube():
+    scheduler = Scheduler(next_stop_plan(), ('left', 'right'))
+    state = scheduler.initial_state
+    together = frozenset({2, 14})
+    assert scheduler.select(state, {('tag', 2): 0, ('tag', 14): 250},
+                            observed_together=together).step.tag_id == 2
+    assert scheduler.select(state, {('tag', 2): 100},
+                            observed_together=together).step.tag_id == 2
+
+
 @pytest.mark.parametrize('first_slot', ['left', 'right'])
 def test_same_tag_from_different_areas_can_deliver_either_stored_cube(first_slot):
     plan = Plan('duplicates', (

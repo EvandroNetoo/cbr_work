@@ -129,6 +129,8 @@ class ServiceArea:
     shelf_place_alignment: AlignmentConfig | None = None
     alignment_error_ignore_sec: float | None = None
     async_motion: AsyncMotionConfig | None = None
+    pickup_recovery: PickupRecoveryConfig | None = None
+    table_place_search_positions_mm: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True)
