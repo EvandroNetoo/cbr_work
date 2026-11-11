@@ -295,31 +295,29 @@ def test_stack_missing_tag_offset_rejects_invalid_values(tmp_path, offset):
 
 
 @pytest.mark.parametrize('tolerance', [None, 0.0, 20.0, 35.0, 180.0])
-def test_precision_approach_tilt_tolerance_is_independent(tmp_path, tolerance):
+def test_precision_tilt_tolerance_is_independent(tmp_path, tolerance):
     raw = yaml.safe_load((PACKAGE / 'config/profiles.yaml').read_text())
-    raw['placements']['precision_table']['approach_tilt_tolerance_deg'] = tolerance
+    raw['placements']['precision_table']['tilt_tolerance_deg'] = tolerance
     path = tmp_path / 'profiles.yaml'
     path.write_text(yaml.safe_dump(raw))
     profiles = load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')
-    assert profiles.placements['precision_table'].approach_tilt_tolerance_deg == tolerance
-    assert profiles.placements['precision_table'].tilt_tolerance_deg is None
-    assert profiles.placements['stack'].approach_tilt_tolerance_deg is None
+    assert profiles.placements['precision_table'].tilt_tolerance_deg == tolerance
 
 
 @pytest.mark.parametrize('tolerance', [-0.1, 180.1, True, '20', float('nan'), float('inf')])
-def test_precision_approach_tilt_tolerance_rejects_invalid_values(tmp_path, tolerance):
+def test_precision_tilt_tolerance_rejects_invalid_values(tmp_path, tolerance):
     raw = yaml.safe_load((PACKAGE / 'config/profiles.yaml').read_text())
-    raw['placements']['precision_table']['approach_tilt_tolerance_deg'] = tolerance
+    raw['placements']['precision_table']['tilt_tolerance_deg'] = tolerance
     path = tmp_path / 'profiles.yaml'
     path.write_text(yaml.safe_dump(raw))
-    with pytest.raises(ConfigurationError, match='approach_tilt_tolerance_deg'):
+    with pytest.raises(ConfigurationError, match='tilt_tolerance_deg'):
         load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')
 
 
-def test_precision_approach_tilt_tolerance_is_optional(tmp_path):
+def test_precision_tilt_tolerance_is_optional(tmp_path):
     raw = yaml.safe_load((PACKAGE / 'config/profiles.yaml').read_text())
-    del raw['placements']['precision_table']['approach_tilt_tolerance_deg']
+    del raw['placements']['precision_table']['tilt_tolerance_deg']
     path = tmp_path / 'profiles.yaml'
     path.write_text(yaml.safe_dump(raw))
     profiles = load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')
-    assert profiles.placements['precision_table'].approach_tilt_tolerance_deg is None
+    assert profiles.placements['precision_table'].tilt_tolerance_deg is None

@@ -1536,15 +1536,14 @@ class ManipulationServer(Node):
             0.40, f'Aproximando do destino: {destination}',
         )
         if profile.approach_height_m > 0.0:
-            approach_options = {}
-            if profile.name == 'precision_table' and profile.approach_tilt_tolerance_deg is not None:
-                approach_options['tolerancia_de_inclinacao'] = math.radians(
-                    profile.approach_tilt_tolerance_deg
-                )
             approach_pose = copy.deepcopy(release_pose)
             approach_pose.pose.position.z += profile.approach_height_m
             self._motion.executar_objetivo(
-                GRUPO_BRACO, restricoes_de_pre_pegada(approach_pose, **approach_options),
+                GRUPO_BRACO, (
+                    restricoes_de_pegada(approach_pose, **release_options)
+                    if profile.name == 'precision_table'
+                    else restricoes_de_pre_pegada(approach_pose)
+                ),
                 VELOCIDADE_MAXIMA, ACELERACAO_MAXIMA,
             )
         self._motion.executar_objetivo(

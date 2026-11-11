@@ -90,7 +90,6 @@ class PlacementProfile:
     search_step_m: float = 0.01
     link3_to_link4_max_deg: float = -10.0
     tilt_tolerance_deg: float | None = None
-    approach_tilt_tolerance_deg: float | None = None
     base_wiggle: BaseWiggleProfile = BaseWiggleProfile()
     missing_tag_offset_xyz: tuple[float, float, float] = (0.0, 0.0, 0.042)
 
@@ -337,7 +336,7 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
                 'search_x_min_m', 'search_x_max_m',
                 'search_y_min_m', 'search_y_max_m', 'search_step_m',
                 'link3_to_link4_max_deg',
-                'tilt_tolerance_deg', 'approach_tilt_tolerance_deg', 'base_wiggle',
+                'tilt_tolerance_deg', 'base_wiggle',
             },
             f'placements.{name}',
         )
@@ -472,11 +471,6 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
                 raw.get('link3_to_link4_max_deg', -10.0),
                 f'placements.{name}.link3_to_link4_max_deg',
             ),
-            approach_tilt_tolerance_deg=(
-                None if raw.get('approach_tilt_tolerance_deg') is None
-                else _number(raw['approach_tilt_tolerance_deg'],
-                             f'placements.{name}.approach_tilt_tolerance_deg')
-            ),
             tilt_tolerance_deg=(
                 None if raw.get('tilt_tolerance_deg') is None
                 else _number(
@@ -492,13 +486,6 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
                 raise ConfigurationError(
                     f'placements.{name}.{field} deve ser maior ou igual a zero.'
                 )
-        if (
-            profile.approach_tilt_tolerance_deg is not None
-            and not 0.0 <= profile.approach_tilt_tolerance_deg <= 180.0
-        ):
-            raise ConfigurationError(
-                f'placements.{name}.approach_tilt_tolerance_deg deve estar entre 0 e 180 graus.'
-            )
         if (
             profile.tilt_tolerance_deg is not None
             and not 0.0 <= profile.tilt_tolerance_deg <= 180.0

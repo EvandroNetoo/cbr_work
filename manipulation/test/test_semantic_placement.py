@@ -148,6 +148,35 @@ def test_stack_applies_its_tilt_tolerance_only_at_release(tolerance):
         assert orientation.absolute_z_axis_tolerance == pytest.approx(tilt)
 
 
+@pytest.mark.parametrize('tolerance', [None, 0.0, 5.0, 20.0, 180.0])
+def test_precision_uses_same_tilt_tolerance_for_approach_and_release(tolerance):
+    server = ManipulationServer.__new__(ManipulationServer)
+    server._feedback = lambda *_args: None
+    server._open_for_placement = lambda *_args: None
+    server._return_after_placement = lambda: None
+    motions = []
+    server._motion = SimpleNamespace(
+        executar_objetivo=lambda _group, constraints, *_args: motions.append(constraints[0]),
+    )
+    profile = replace(
+        _cartesian_profile(), name='precision_table', approach_height_m=0.015,
+        retreat_height_m=0.0, tilt_tolerance_deg=tolerance,
+    )
+
+    server._release_at_pose(None, PlaceOnPrecisionTable, _pose(), profile, 'precision_table')
+
+    expected = TOLERANCIA_DE_INCLINACAO if tolerance is None else math.radians(tolerance)
+    assert len(motions) == 2
+    for constraints in motions:
+        orientation = constraints.orientation_constraints[0]
+        assert orientation.absolute_x_axis_tolerance == pytest.approx(expected)
+        assert orientation.absolute_z_axis_tolerance == pytest.approx(expected)
+        assert orientation.absolute_y_axis_tolerance == pytest.approx(TOLERANCIA_DE_ANGULO)
+    positions = [c.position_constraints[0].constraint_region.primitive_poses[0].position.z
+                 for c in motions]
+    assert positions == pytest.approx([0.115, 0.10])
+
+
 @pytest.mark.parametrize('action', [StackObject, PlaceOnTable])
 @pytest.mark.parametrize('approach, retreat', [(0.0, 0.0), (0.0, 0.08), (0.03, 0.0), (0.03, 0.08)])
 def test_zero_placement_heights_skip_optional_motion_but_report_approach(action, approach, retreat):
