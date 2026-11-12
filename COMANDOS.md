@@ -80,8 +80,7 @@ ros2 action send_goal /vl53/follow_wall interfaces/action/FollowWall \
 
 Analisar a cena durante dois segundos com o detector 1.
 ```bash
-ros2 action send_goal /vision/analyze_scene interfaces/action/AnalyzeScene \
-  "{requested_detectors: 1, duration: {sec: 2, nanosec: 0}, work_surface_height_m: 0.0}" --feedback
+ros2 action send_goal /vision/analyze_scene interfaces/action/AnalyzeScene "{requested_detectors: 1, duration: {sec: 2, nanosec: 0}, work_surface_height_m: 0.0}" --feedback
 ```
 
 Analisar a cena com o detector 4 e a região de busca indicada.

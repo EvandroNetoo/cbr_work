@@ -8,8 +8,8 @@ manipulation_server:
     joint_states_topic: /joint_states
     # Referência do chão para converter alturas da arena para arm_base_link.
     floor_frame: base_footprint
-    base_wiggle.cmd_vel_topic: /cmd_vel
-    base_wiggle.command_frame: base_footprint
+    base_motion.cmd_vel_topic: /cmd_vel
+    base_motion.command_frame: base_footprint
     pick_action: manipulation/pick
     store_action: manipulation/store
     retrieve_action: manipulation/retrieve

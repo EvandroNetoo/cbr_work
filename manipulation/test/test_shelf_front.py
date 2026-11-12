@@ -3,7 +3,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from interfaces.action import PickObject
+from interfaces.action import PickObject, PrepareManipulator
 from interfaces.msg import ManipulationFeedback
 from manipulation.errors import PickRecoveryRequired
 from manipulation.node import ManipulationServer
@@ -17,6 +17,13 @@ def _server(position):
     package = Path(__file__).parents[1]
     server._profiles = load_profiles(
         package / 'config/profiles.yaml', package / 'config/cargo_slots.yaml')
+    # Isolate arm tests from the robot's calibrated base distances.
+    server._profiles = replace(server._profiles, pickup={
+        **server._profiles.pickup,
+        'shelf_front': replace(server._profiles.pickup['shelf_front'],
+                               pre_grasp_base_retreat_m=0.0,
+                               post_grasp_base_retreat_m=0.0),
+    })
     events = []
     server._feedback = lambda *_args: None
     server._gripper = lambda state, *_args: events.append(('gripper', state))
@@ -147,7 +154,7 @@ def test_front_pick_respects_roll_y_offset_and_returns_in_reverse_order(
     for event in ready_events:
         assert event[2]['link4_to_link5'] == pytest.approx(math.radians(roll_deg))
     states = [event[1] for event in events if event[0] == 'state']
-    assert states == ['detect_apriltags', 'home', 'pick_shelf_front_ready',
+    assert states == [profile.observation_state, 'home', 'pick_shelf_front_ready',
                       'pick_shelf_front_ready', 'home']
     assert events.index(motions[0]) < events.index(('gripper', 'grip'))
     for motion in motions:
@@ -172,6 +179,70 @@ def test_front_pick_respects_roll_y_offset_and_returns_in_reverse_order(
 def test_shelf_default_pose_is_known_to_moveit():
     server, _goal, _events = _server((0.0, -0.22, 0.14))
     server._validate_named_states(server._profiles)
+
+
+@pytest.mark.parametrize('selected', ['', 'tabletop', 'shelf_front'])
+def test_prepare_observation_uses_requested_pickup_profile(selected):
+    server, _goal, events = _server((0.0, -0.22, 0.14))
+    shelf = replace(server._profiles.pickup['shelf_front'], observation_state='observe_shelf')
+    server._profiles = replace(server._profiles, pickup={
+        **server._profiles.pickup, 'shelf_front': shelf})
+    goal = PrepareManipulator.Goal()
+    goal.mode = PrepareManipulator.Goal.OBSERVATION
+    goal.profile = selected
+
+    server._execute_prepare(SimpleNamespace(request=goal))
+
+    expected = 'observe_shelf' if selected == 'shelf_front' else 'detect_apriltags'
+    assert events == [('state', expected)]
+
+
+@pytest.mark.parametrize('before, after', [(0.0, 0.0), (0.12, 0.0), (0.0, 0.08), (0.12, 0.08)])
+def test_shelf_base_movements_surround_ready_and_pick(before, after):
+    server, goal, events = _server((0.0, -0.22, 0.14))
+    goal.alignment_completed = True
+    profile = replace(server._profiles.pickup['shelf_front'],
+                      pre_grasp_base_retreat_m=before, post_grasp_base_retreat_m=after,
+                      base_linear_max_speed_m_s=0.023)
+    server._profiles = replace(server._profiles, pickup={'shelf_front': profile})
+    def move(_handle, distance, *, max_speed_m_s):
+        assert max_speed_m_s == 0.023
+        events.append(('base', distance))
+
+    server._move_shelf_base = move
+    server._execute_pick(SimpleNamespace(request=goal))
+    sequence = [(e[0], e[1]) for e in events if e[0] in {'base', 'state', 'gripper'}]
+    expected = [('gripper', 'open'), ('state', profile.observation_state)]
+    if before:
+        expected.append(('base', -before))
+    expected += [('state', 'home'), ('state', 'pick_shelf_front_ready')]
+    if before:
+        expected.append(('base', before))
+    expected += [('gripper', 'grip'), ('state', 'pick_shelf_front_ready')]
+    if after:
+        expected.append(('base', -after))
+    expected.append(('state', 'home'))
+    assert sequence == expected
+
+
+def test_shelf_does_not_reuse_detection_when_preparation_fails_after_retreat():
+    from manipulation.errors import MotionFailed
+
+    server, goal, events = _server((0.0, -0.22, 0.14))
+    goal.alignment_completed = True
+    profile = replace(server._profiles.pickup['shelf_front'],
+                      pre_grasp_base_retreat_m=0.1, attempts=2)
+    server._profiles = replace(server._profiles, pickup={'shelf_front': profile})
+    server._move_shelf_base = lambda _handle, distance, **_kwargs: events.append(('base', distance))
+
+    def fail(*_args, **_kwargs):
+        raise FalhaDoMoveIt('Falha na preparação', 99999)
+
+    server._motion.mover_para_posicoes_das_juntas = fail
+    with pytest.raises(MotionFailed, match='base recuada'):
+        server._execute_pick(SimpleNamespace(request=goal))
+    assert [e for e in events if e[0] == 'base'] == [('base', -0.1)]
+    assert ('gripper', 'grip') not in events
 
 
 @pytest.mark.parametrize('failure_at', ['ready', 'grasp'])

@@ -1186,7 +1186,7 @@ def test_shelf_deposit_uses_fixed_high_state_then_releases_and_returns_to_observ
         'shelf': replace(
             profile, name='shelf', strategy='named_state',
             named_state='place_on_shelf_high'),
-    })
+    }, pickup_profile=lambda name: SimpleNamespace(observation_state='observe_shelf'))
     events = []
     server._feedback = lambda *_args: None
     server._arm_state = lambda state, _description: events.append(('arm', state))
@@ -1201,7 +1201,7 @@ def test_shelf_deposit_uses_fixed_high_state_then_releases_and_returns_to_observ
     assert location == ManipulationResult.LOCATION_DESTINATION
     assert events == [
         ('arm', 'place_on_shelf_high'), ('gripper', 'open'),
-        ('effect', ManipulationResult.LOCATION_DESTINATION), ('arm', 'detect_apriltags'),
+        ('effect', ManipulationResult.LOCATION_DESTINATION), ('arm', 'observe_shelf'),
     ]
 
 
