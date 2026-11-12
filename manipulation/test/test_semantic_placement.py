@@ -1186,7 +1186,7 @@ def test_shelf_deposit_uses_fixed_high_state_then_releases_and_returns_to_observ
         'shelf': replace(
             profile, name='shelf', strategy='named_state',
             named_state='place_on_shelf_high'),
-    })
+    }, pickup_profile=lambda name: SimpleNamespace(observation_state='observe_shelf'))
     events = []
     server._feedback = lambda *_args: None
     server._arm_state = lambda state, _description: events.append(('arm', state))
@@ -1201,14 +1201,26 @@ def test_shelf_deposit_uses_fixed_high_state_then_releases_and_returns_to_observ
     assert location == ManipulationResult.LOCATION_DESTINATION
     assert events == [
         ('arm', 'place_on_shelf_high'), ('gripper', 'open'),
-        ('effect', ManipulationResult.LOCATION_DESTINATION), ('arm', 'detect_apriltags'),
+        ('effect', ManipulationResult.LOCATION_DESTINATION), ('arm', 'observe_shelf'),
     ]
 
 
 @pytest.mark.parametrize('alignment', [False, True])
 @pytest.mark.parametrize('tag_z', [0.02, 0.10, 0.24])
 @pytest.mark.parametrize('height_cm', [12.5, 20.0])
-def test_precision_table_uses_tag_xy_and_fixed_table_z(alignment, tag_z, height_cm):
+@pytest.mark.parametrize('tag_yaw, rotated_xy, release_yaw', [
+    (0.0, (0.03, -0.04), 15.0),
+    (90.0, (0.04, 0.03), 15.0),
+    (-90.0, (0.04, -0.03), 15.0),
+    (180.0, (-0.03, -0.04), 15.0),
+    (30.0, (0.03 * math.sqrt(3) / 2 + 0.02,
+            0.015 - 0.04 * math.sqrt(3) / 2), 45.0),
+    (40.0, (0.03 * math.cos(math.radians(40)) + 0.04 * math.sin(math.radians(40)),
+            0.03 * math.sin(math.radians(40)) - 0.04 * math.cos(math.radians(40))), -35.0),
+])
+def test_precision_table_rotates_tag_offset_and_uses_fixed_table_z(
+    alignment, tag_z, height_cm, tag_yaw, rotated_xy, release_yaw,
+):
     from interfaces.action import PlaceOnPrecisionTable
     server = _operation_only_server()
     profile = replace(
@@ -1225,7 +1237,7 @@ def test_precision_table_uses_tag_xy_and_fixed_table_z(alignment, tag_z, height_
     detected = []
     server._analyze_for_operation = lambda *args, **kwargs: ([], [], None)
     server._motion = SimpleNamespace(pose_da_april_tag=lambda tags, tag, duration: (
-        detected.append(tag) or (0.01, -0.22, tag_z, 20.0)))
+        detected.append(tag) or (0.01, -0.22, tag_z, tag_yaw)))
     releases = []
     server._release_at_pose = lambda handle, action, pose, prof, destination: releases.append((pose, prof))
     goal = PlaceOnPrecisionTable.Goal(
@@ -1249,14 +1261,51 @@ def test_precision_table_uses_tag_xy_and_fixed_table_z(alignment, tag_z, height_
         pose, used_profile = releases[0]
         assert used_profile is profile
         assert pose.header.frame_id == 'arm_base_link'
-        assert pose.pose.position.x == pytest.approx(0.04)
-        assert pose.pose.position.y == pytest.approx(-0.26)
+        assert pose.pose.position.x == pytest.approx(0.01 + rotated_xy[0])
+        assert pose.pose.position.y == pytest.approx(-0.22 + rotated_xy[1])
         assert pose.pose.position.z == pytest.approx(-0.097 + (height_cm - 1.25) / 100.0)
         from so_arm_101_moveit_config.restricoes import criar_pose
-        expected = criar_pose(0, 0, 0, 35)
+        expected = criar_pose(0, 0, 0, release_yaw)
         assert pose.pose.orientation == expected.pose.orientation
     assert detected == [42]
 
+
+
+@pytest.mark.parametrize('tag_yaw', [-180.0, -135.0, -90.0, -30.0, 0.0, 30.0, 90.0, 135.0, 180.0])
+@pytest.mark.parametrize('tag_xy', [(.1, -.22), (-.1, -.22), (.1, .22), (-.1, .22)])
+@pytest.mark.parametrize('offset_y', [.065, -.065])
+def test_pp_positive_y_selects_nearer_perpendicular_side(tag_yaw, tag_xy, offset_y):
+    server = _operation_only_server()
+    profile = replace(
+        _cartesian_profile(), name='precision_table', strategy='tag_relative',
+        tcp_release_offset_cm=0.0, calibrated_reference=True,
+        reference_offset_xyz=(0.0, offset_y, 0.0),
+    )
+    server._profiles = SimpleNamespace(
+        placements={'precision_table': profile},
+        pickup_profile=lambda _: SimpleNamespace(observation_state='detect_apriltags'),
+    )
+    server._arm_state = lambda *_: None
+    server.get_parameter = lambda _: SimpleNamespace(value=2.0)
+    server._analyze_for_operation = lambda *args, **kwargs: ([], [], None)
+    server._motion = SimpleNamespace(
+        pose_da_april_tag=lambda *_: (*tag_xy, .02, tag_yaw))
+    releases = []
+    server._release_at_pose = lambda *args: releases.append(args[2])
+    server._execute_place_on_precision_table(SimpleNamespace(
+        request=PlaceOnPrecisionTable.Goal(reference_tag_id=42)))
+    position = releases[0].pose.position
+    dx, dy = position.x - tag_xy[0], position.y - tag_xy[1]
+    assert math.hypot(dx, dy) == pytest.approx(abs(offset_y))
+    assert dx * math.cos(math.radians(tag_yaw)) + dy * math.sin(math.radians(tag_yaw)) == pytest.approx(0)
+    distance = math.hypot(position.x, position.y)
+    opposite_distance = math.hypot(tag_xy[0] - dx, tag_xy[1] - dy)
+    if offset_y > 0:
+        assert distance < opposite_distance
+        assert distance < math.hypot(*tag_xy)
+    else:
+        assert distance > opposite_distance
+        assert distance > math.hypot(*tag_xy)
 
 
 @pytest.mark.parametrize('floor_z', [-0.097, -0.15, 0.0])
@@ -1339,7 +1388,11 @@ def test_precision_missing_reference_never_releases():
 
 
 @pytest.mark.parametrize('blocked', [False, True])
-def test_pp_same_id_reference_and_object_never_confuse_release_target(blocked):
+@pytest.mark.parametrize('tag_yaw, target_xy', [
+    (0.0, (.1, -.16)), (90.0, (.04, -.22)),
+    (-90.0, (.04, -.22)), (180.0, (.1, -.16)),
+])
+def test_pp_same_id_reference_and_object_never_confuse_release_target(blocked, tag_yaw, target_xy):
     from interfaces.action import PlaceOnPrecisionTable
     server = _operation_only_server()
     phases = []
@@ -1353,18 +1406,20 @@ def test_pp_same_id_reference_and_object_never_confuse_release_target(blocked):
     ref = AprilTagStampedDetection()
     ref.id = 1
     ref.header.frame_id = 'arm_base_link'
+    ref.pose.position.x = .1
     ref.pose.position.y = -.22
     ref.pose.position.z = .02
     obj = AprilTagStampedDetection()
     obj.id = 1
     obj.header.frame_id = 'arm_base_link'
-    obj.pose.position.y = -.16 if blocked else .2
+    obj.pose.position.x = target_xy[0] if blocked else .2
+    obj.pose.position.y = target_xy[1] if blocked else .2
     obj.pose.position.z = .07
     server._analyze_for_operation = lambda *args, **kwargs: ([obj, ref], [], None)
     def pose(tags, tag, duration):
         assert tags == [ref]
         p = tags[0].pose.position
-        return p.x, p.y, p.z, 0.0
+        return p.x, p.y, p.z, tag_yaw
     server._motion = SimpleNamespace(pose_da_april_tag=pose)
     releases = []
     server._release_at_pose = lambda *args: releases.append(args[2])
@@ -1378,6 +1433,8 @@ def test_pp_same_id_reference_and_object_never_confuse_release_target(blocked):
         assert phases == [ManipulationFeedback.OBSERVING]
     else:
         server._execute_place_on_precision_table(SimpleNamespace(request=goal))
+        assert releases[0].pose.position.x == pytest.approx(target_xy[0])
+        assert releases[0].pose.position.y == pytest.approx(target_xy[1])
         assert releases[0].pose.position.z == pytest.approx(-0.097 - .0125)
         assert phases == [ManipulationFeedback.OBSERVING, ManipulationFeedback.APPROACHING]
 

@@ -67,6 +67,7 @@ from so_arm_101_moveit_config.restricoes import (
 
 from .errors import (
     ConfigurationError,
+    MotionFailed,
     FeatureUnavailable,
     NoFreeSpace,
     ObjectNotFound,
@@ -76,6 +77,7 @@ from .errors import (
     ServerUnavailable,
 )
 from .base_wiggle import run_base_wiggle_sequence
+from .base_linear import run_base_linear
 from .profiles import load_profiles, PickupProfile, PlacementProfile, ProfileSet
 
 
@@ -103,6 +105,7 @@ def _interfaces_are_compatible() -> bool:
         hasattr(StackObject.Goal(), 'require_alignment'),
         hasattr(StackObject.Result, 'RECOVERY_ALIGNMENT_REQUIRED'),
         hasattr(PrepareManipulator.Goal(), 'gripper_loaded'),
+        hasattr(PrepareManipulator.Goal(), 'profile'),
         hasattr(SceneObservation, 'CONTAINERS_HSV'),
         hasattr(ContainerStampedDetection(), 'mask_area_px'),
     ))
@@ -140,8 +143,8 @@ class ManipulationServer(Node):
             'container_target_topic': '/manipulation/container_release_target',
             'joint_states_topic': '/joint_states',
             'floor_frame': 'base_footprint',
-            'base_wiggle.cmd_vel_topic': '/cmd_vel',
-            'base_wiggle.command_frame': 'base_footprint',
+            'base_motion.cmd_vel_topic': '/cmd_vel',
+            'base_motion.command_frame': 'base_footprint',
             'pick_action': 'manipulation/pick',
             'store_action': 'manipulation/store',
             'retrieve_action': 'manipulation/retrieve',
@@ -211,10 +214,10 @@ class ManipulationServer(Node):
         self._effect_known = True
         self._effect_location = ManipulationResult.LOCATION_UNKNOWN
         self._lock = threading.RLock()
-        self._base_wiggle_active = threading.Event()
-        self._base_command_frame = str(self.get_parameter('base_wiggle.command_frame').value)
-        self._base_wiggle_publisher = self.create_publisher(
-            TwistStamped, str(self.get_parameter('base_wiggle.cmd_vel_topic').value), 1)
+        self._base_motion_active = threading.Event()
+        self._base_command_frame = str(self.get_parameter('base_motion.command_frame').value)
+        self._base_velocity_publisher = self.create_publisher(
+            TwistStamped, str(self.get_parameter('base_motion.cmd_vel_topic').value), 1)
         self._cancel_event = threading.Event()
         recovery_attempts = self.get_parameter('recovery_max_attempts').value
         if isinstance(recovery_attempts, bool) or not isinstance(recovery_attempts, int) or recovery_attempts < 1:
@@ -342,8 +345,8 @@ class ManipulationServer(Node):
 
     def _cancel_callback(self, _goal_handle: Any) -> CancelResponse:
         self._cancel_event.set()
-        if getattr(self, '_base_wiggle_active', None) is not None and self._base_wiggle_active.is_set():
-            self._publish_base_wiggle(0.0, 0.0, 0.0)
+        if getattr(self, '_base_motion_active', None) is not None and self._base_motion_active.is_set():
+            self._publish_base_velocity(0.0, 0.0, 0.0)
         self._motion.cancelar_objetivo_ativo()
         return CancelResponse.ACCEPT
 
@@ -781,6 +784,7 @@ class ManipulationServer(Node):
             snapshot_tags: list[Any] | None = None
             for attempt in range(1, profile.attempts + 1):
                 grasp_committed = False
+                base_displaced = False
                 detected_pose = None
                 try:
                     self._feedback(
@@ -851,8 +855,16 @@ class ManipulationServer(Node):
                         grasp_pose.pose.position.y = y + profile.grasp_y_offset_m
                         grasp_pose.pose.position.z = (
                             tag_z - profile.cube_size_m / 2.0 + profile.grasp_z_offset_m)
+                        if profile.pre_grasp_base_retreat_m > 0.0:
+                            base_displaced = True
+                            self._move_shelf_base(goal_handle, -profile.pre_grasp_base_retreat_m,
+                                                  max_speed_m_s=profile.base_linear_max_speed_m_s)
                         self._arm_state('home', 'Passando por home antes da pose de coleta da SH')
                         self._shelf_ready_state(profile, 'Preparando pose baixa para SH')
+                        if profile.pre_grasp_base_retreat_m > 0.0:
+                            self._move_shelf_base(goal_handle, profile.pre_grasp_base_retreat_m,
+                                                  max_speed_m_s=profile.base_linear_max_speed_m_s)
+                            base_displaced = False
                     else:
                         grasp_z = tag_z - profile.cube_size_m
                         grasp_yaw = (
@@ -893,6 +905,9 @@ class ManipulationServer(Node):
                     )
                     if front:
                         self._shelf_ready_state(profile, 'Recolhendo para a pose de aproximação da SH')
+                        if profile.post_grasp_base_retreat_m > 0.0:
+                            self._move_shelf_base(goal_handle, -profile.post_grasp_base_retreat_m,
+                                                  max_speed_m_s=profile.base_linear_max_speed_m_s)
                         self._arm_state('home', 'Finalizando coleta da SH em home')
                     else:
                         self._motion.executar_objetivo(
@@ -911,6 +926,10 @@ class ManipulationServer(Node):
                 except PickRecoveryRequired:
                     raise
                 except FalhaDoMoveIt as error:
+                    if base_displaced:
+                        raise MotionFailed(
+                            'Coleta SH interrompida com a base recuada; é necessário novo alinhamento.'
+                        ) from error
                     if (
                         not grasp_committed
                         and detected_pose is not None
@@ -937,7 +956,7 @@ class ManipulationServer(Node):
                         )
                 except Exception as error:
                     last_error = error
-                    if grasp_committed:
+                    if grasp_committed or base_displaced:
                         raise
                     if attempt < profile.attempts:
                         self.get_logger().warning(
@@ -1512,14 +1531,44 @@ class ManipulationServer(Node):
             )
         return profile
 
-    def _publish_base_wiggle(self, vx: float, vy: float, wz: float) -> None:
+    def _publish_base_velocity(self, vx: float, vy: float, wz: float) -> None:
         message = TwistStamped()
         message.header.stamp = self.get_clock().now().to_msg()
         message.header.frame_id = self._base_command_frame
         message.twist.linear.x = float(vx)
         message.twist.linear.y = float(vy)
         message.twist.angular.z = float(wz)
-        self._base_wiggle_publisher.publish(message)
+        self._base_velocity_publisher.publish(message)
+
+    def _shelf_base_pose(self):
+        try:
+            transform = self._tf_buffer.lookup_transform(
+                'odom', self._base_command_frame, Time(),
+                timeout=Duration(seconds=0.2))
+        except TransformException as error:
+            raise MotionFailed('Odometria indisponível para movimentação reta da SH.') from error
+        age = (self.get_clock().now() - Time.from_msg(transform.header.stamp)).nanoseconds / 1e9
+        t, q = transform.transform.translation, transform.transform.rotation
+        if not all(math.isfinite(v) for v in (age, t.x, t.y, q.x, q.y, q.z, q.w)) or not -0.1 <= age <= 0.5:
+            raise MotionFailed('Odometria inválida ou desatualizada para movimentação da SH.')
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
+                         1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        return t.x, t.y, yaw
+
+    def _move_shelf_base(self, goal_handle, distance_m, *, max_speed_m_s):
+        def check_active():
+            if self._cancel_event.is_set() or goal_handle.is_cancel_requested or not rclpy.ok():
+                raise OperacaoCancelada('Movimentação reta da SH cancelada; base parada.')
+
+        self.get_logger().info(f'Movimento reto SH: {distance_m:+.3f} m')
+        self._base_motion_active.set()
+        try:
+            run_base_linear(
+                distance_m, max_speed_m_s=max_speed_m_s,
+                pose=self._shelf_base_pose, publish=self._publish_base_velocity,
+                clock=time.monotonic, wait=self._cancel_event.wait, check_active=check_active)
+        finally:
+            self._base_motion_active.clear()
 
     def _wiggle_before_precision_release(self, goal_handle, action_type, profile) -> None:
         def check_active():
@@ -1534,15 +1583,15 @@ class ManipulationServer(Node):
                 f'{stage.cycles} ciclos antes da soltura',
             )
 
-        self._base_wiggle_active.set()
+        self._base_motion_active.set()
         try:
             run_base_wiggle_sequence(
-                profile.base_wiggle, publish=self._publish_base_wiggle,
+                profile.base_wiggle, publish=self._publish_base_velocity,
                 clock=time.monotonic, wait=self._cancel_event.wait, check_active=check_active,
                 on_stage=on_stage,
             )
         finally:
-            self._base_wiggle_active.clear()
+            self._base_motion_active.clear()
 
     def _release_at_pose(
         self,
@@ -1990,6 +2039,17 @@ class ManipulationServer(Node):
                     raise ObjectNotFound(str(error)) from error
                 raise
             dx, dy, dz = profile.reference_offset_xyz
+            release_yaw = normalizar_angulo_de_pegada(yaw) + profile.yaw_offset_deg
+            if profile_name == 'precision_table':
+                # Orient the tag's perpendicular toward the arm origin so that
+                # positive local Y selects the nearer of the two sides.
+                tag_yaw_rad = math.radians(yaw)
+                cos_yaw, sin_yaw = math.cos(tag_yaw_rad), math.sin(tag_yaw_rad)
+                normal_x, normal_y = -sin_yaw, cos_yaw
+                if x * normal_x + y * normal_y > 0.0:
+                    normal_x, normal_y = -normal_x, -normal_y
+                dx, dy = cos_yaw * dx + normal_x * dy, sin_yaw * dx + normal_y * dy
+                release_yaw = normalizar_angulo_de_pegada(yaw + profile.yaw_offset_deg)
             if goal_handle.request.require_alignment:
                 raise PickRecoveryRequired(
                     'Tag de referência localizada; alinhamento da base solicitado antes do depósito.',
@@ -2015,7 +2075,7 @@ class ManipulationServer(Node):
                 y + dy,
                 self._work_surface_z_in_arm_frame(release_z)
                 if release_z is not None else z + dz,
-                normalizar_angulo_de_pegada(yaw) + profile.yaw_offset_deg,
+                release_yaw,
             )
             return self._release_at_pose(
                 goal_handle, action_type, release_pose, profile,
@@ -2049,7 +2109,8 @@ class ManipulationServer(Node):
                 'open', 'Abrindo a garra na prateleira',
                 ManipulationResult.LOCATION_DESTINATION,
             )
-            self._transfer_state('Retornando para detect_apriltags após o depósito na prateleira')
+            observation = self._profiles.pickup_profile('shelf_front').observation_state
+            self._arm_state(observation, 'Preparando observação da SH após o depósito')
             return (
                 'Objeto depositado na prateleira.',
                 ManipulationResult.LOCATION_DESTINATION,
@@ -2084,9 +2145,9 @@ class ManipulationServer(Node):
                 self._safe(bool(goal_handle.request.gripper_loaded))
                 description = 'Manipulador recolhido para navegação.'
             elif mode == PrepareManipulator.Goal.OBSERVATION:
-                profile = self._profiles.pickup_profile('tabletop')
-                self._arm_state(profile.observation_state, 'Preparando observação da mesa')
-                description = 'Manipulador preparado para observar a mesa.'
+                profile = self._profiles.pickup_profile(goal_handle.request.profile)
+                self._arm_state(profile.observation_state, f'Preparando observação: {profile.name}')
+                description = f'Manipulador preparado para observar: {profile.name}.'
             else:
                 raise ConfigurationError(f'Modo de preparação inválido: {mode}.')
             return description, ManipulationResult.LOCATION_UNKNOWN
@@ -2098,8 +2159,8 @@ class ManipulationServer(Node):
     def destroy_node(self):
         """Cancel child work before destroying the ROS node."""
         self._cancel_event.set()
-        if getattr(self, '_base_wiggle_active', None) is not None and self._base_wiggle_active.is_set():
-            self._publish_base_wiggle(0.0, 0.0, 0.0)
+        if getattr(self, '_base_motion_active', None) is not None and self._base_motion_active.is_set():
+            self._publish_base_velocity(0.0, 0.0, 0.0)
         self._motion.cancelar_objetivo_ativo()
         self._motion.parar_monitoramento_dos_estados()
         for server in self._servers:

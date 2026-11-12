@@ -210,9 +210,9 @@ def test_sequence_finishes_all_stages_and_pauses_in_order_before_release(monkeyp
               BaseWiggleProfile(radius_m=.006, cycles=2, period_s=.7, settle_s=.2, max_speed_m_s=.1),
               BaseWiggleProfile(radius_m=.01, cycles=1, period_s=1., settle_s=.3, max_speed_m_s=.1))
     server = ManipulationServer.__new__(ManipulationServer)
-    server._base_wiggle_active = threading.Event()
+    server._base_motion_active = threading.Event()
     server._cancel_event = SimpleNamespace(is_set=lambda: False, wait=base.wait)
-    server._publish_base_wiggle = base.publish
+    server._publish_base_velocity = base.publish
     monkeypatch.setattr(node_module.rclpy, 'ok', lambda: True)
     monkeypatch.setattr(node_module, 'time', SimpleNamespace(monotonic=lambda: base.time))
     feedback = []
@@ -228,7 +228,7 @@ def test_sequence_finishes_all_stages_and_pauses_in_order_before_release(monkeyp
     assert [stamp for stamp, _message in feedback] == pytest.approx([0., 0., .6, 2.2])
     assert [f'Rebolada {index}/3' in message for index, (_, message) in enumerate(feedback[1:], 1)] == [True] * 3
     assert opened == pytest.approx([3.5])
-    assert not server._base_wiggle_active.is_set() and base.commands[-1] == (0., 0., 0.)
+    assert not server._base_motion_active.is_set() and base.commands[-1] == (0., 0., 0.)
 
 
 def test_cancellation_in_second_stage_stops_sequence_and_keeps_gripper_closed(monkeypatch):

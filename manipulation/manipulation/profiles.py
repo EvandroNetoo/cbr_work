@@ -45,6 +45,9 @@ class PickupProfile:
     attempts: int
     strategy: str = 'top'
     pre_grasp_state: str = ''
+    pre_grasp_base_retreat_m: float = 0.0
+    post_grasp_base_retreat_m: float = 0.0
+    base_linear_max_speed_m_s: float = 0.05
     grasp_z_offset_m: float = 0.0
     grasp_y_offset_m: float = 0.0
     link3_to_link4_deg: float = 90.0
@@ -194,6 +197,8 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
                 'reach_x_min_m', 'reach_x_max_m',
                 'reach_y_min_m', 'reach_y_max_m',
                 'strategy', 'pre_grasp_state',
+                'pre_grasp_base_retreat_m', 'post_grasp_base_retreat_m',
+                'base_linear_max_speed_m_s',
                 'grasp_z_offset_m', 'link3_to_link4_deg', 'joint_tolerance_deg',
                 'link4_to_link5_deg',
                 'grasp_y_offset_m',
@@ -225,6 +230,15 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
             attempts=attempts,
             strategy=str(raw.get('strategy', 'top')),
             pre_grasp_state=str(raw.get('pre_grasp_state', '')),
+            pre_grasp_base_retreat_m=_number(
+                raw.get('pre_grasp_base_retreat_m', 0.0),
+                f'pickup.{name}.pre_grasp_base_retreat_m'),
+            post_grasp_base_retreat_m=_number(
+                raw.get('post_grasp_base_retreat_m', 0.0),
+                f'pickup.{name}.post_grasp_base_retreat_m'),
+            base_linear_max_speed_m_s=_number(
+                raw.get('base_linear_max_speed_m_s', 0.05),
+                f'pickup.{name}.base_linear_max_speed_m_s', positive=True),
             grasp_z_offset_m=_number(
                 raw.get('grasp_z_offset_m', 0.0),
                 f'pickup.{name}.grasp_z_offset_m'),
@@ -280,6 +294,11 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
             ),
         )
         pickup[name] = profile
+        for field in ('pre_grasp_base_retreat_m', 'post_grasp_base_retreat_m'):
+            if getattr(profile, field) < 0.0:
+                raise ConfigurationError(f'pickup.{name}.{field} deve ser maior ou igual a zero.')
+            if getattr(profile, field) > 0.0 and profile.strategy != 'front':
+                raise ConfigurationError(f'pickup.{name}.{field} exige strategy: front.')
         if profile.strategy not in {'top', 'front'}:
             raise ConfigurationError(f'pickup.{name}.strategy deve ser top ou front.')
         if profile.strategy == 'front' and not profile.pre_grasp_state:

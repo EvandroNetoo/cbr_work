@@ -86,6 +86,7 @@ class MissionManager(PrecisionRuntime, Node):
             or not hasattr(StackObject.Goal(), 'require_alignment')
             or not hasattr(StackObject.Result, 'RECOVERY_ALIGNMENT_REQUIRED')
             or not hasattr(PrepareManipulator.Goal(), 'gripper_loaded')
+            or not hasattr(PrepareManipulator.Goal(), 'profile')
             or not hasattr(PlaceOnTable.Goal(), 'use_fallback_pose')
             or not hasattr(FollowWall.Goal(), 'alignment_error_ignore_duration')
             or not hasattr(ExecuteMission.Goal(), 'start_pose')
@@ -1146,6 +1147,10 @@ class MissionManager(PrecisionRuntime, Node):
         goal = PrepareManipulator.Goal()
         goal.mode = PrepareManipulator.Goal.OBSERVATION
         goal.gripper_loaded = False
+        arena = getattr(self, '_arena', None)
+        area = (arena.service_areas.get(getattr(self, '_current_location', None))
+                if arena is not None else None)
+        goal.profile = 'shelf_front' if area is not None and area.area_type == 'SH' else 'tabletop'
         self._call_action(
             self._prepare_client,
             goal,

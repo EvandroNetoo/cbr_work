@@ -1694,6 +1694,23 @@ def test_pick_recovery_prepares_arm_in_apriltag_observation_pose():
 
     assert calls[0][0] is manager._prepare_client
     assert calls[0][1].mode == PrepareManipulator.Goal.OBSERVATION
+    assert calls[0][1].profile == 'tabletop'
+
+
+@pytest.mark.parametrize('area_type, expected', [('SH', 'shelf_front'), ('WS', 'tabletop'), ('PP', 'tabletop')])
+def test_observation_preparation_selects_profile_for_current_area(area_type, expected):
+    manager = MissionManager.__new__(MissionManager)
+    manager._arena = SimpleNamespace(service_areas={'AREA': SimpleNamespace(area_type=area_type)})
+    manager._current_location = 'AREA'
+    manager._prepare_client = object()
+    manager._manipulation_timeout = lambda: 120.0
+    goals = []
+    manager._call_action = lambda _client, goal, *_args: goals.append(goal)
+
+    manager._prepare_for_pick_observation()
+
+    assert goals[0].mode == PrepareManipulator.Goal.OBSERVATION
+    assert goals[0].profile == expected
 
 
 def test_navigation_preparation_explicitly_reports_loaded_gripper():

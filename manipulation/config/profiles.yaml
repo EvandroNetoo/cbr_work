@@ -21,9 +21,17 @@ pickup:
 
   shelf_front:
     strategy: front
-    observation_state: detect_apriltags
+    observation_state: detect_apriltags_shelf
     # Pose padrão ilustrativa no SRDF; ajustar no robô antes da coleta.
     pre_grasp_state: pick_shelf_front_ready
+    # Metros: após a análise final, recua, prepara o braço e avança o mesmo tanto.
+    # Movimento reto por cmd_vel com odometria, sem FollowWall. 0 desabilita.
+    pre_grasp_base_retreat_m: 0.0
+    # Metros: após o pick e o retorno a ready, recua antes de ir para home.
+    # 0 desabilita este recuo, independentemente do parâmetro anterior.
+    post_grasp_base_retreat_m: 0.1
+    # Velocidade máxima dos avanços/recuos da SH (m/s), independente da rebolada PP.
+    base_linear_max_speed_m_s: 0.10
     approach_height_m: 0.08
     cube_size_m: 0.042
     # Z do TCP = Z da tag (no topo) - metade do cubo + este ajuste.
@@ -117,11 +125,13 @@ placements:
   precision_table:
     strategy: tag_relative
     enabled: true
-    # X/Y relativos à tag em arm_base_link, em metros; o componente Z é ignorado.
+    # Metros: X acompanha o yaw da tag; Z ignorado.
+    # Y positivo: perpendicular ao X da tag, no sentido do robô; negativo: oposto.
     calibrated_reference: true
     reference_offset_xyz: [0.0, 0.065, 0.0]
     # Z do TCP no braço = Z do chão via TF + (ws_height_cm + offset) / 100.
     tcp_release_offset_cm: 0.0
+    # Somado ao yaw da tag antes de escolher o equivalente mais próximo de zero.
     yaw_offset_deg: 0.0
     approach_height_m: 0.015
     retreat_height_m: 0.0

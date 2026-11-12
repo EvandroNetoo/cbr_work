@@ -10,6 +10,37 @@ from manipulation.profiles import load_profiles
 PACKAGE = Path(__file__).parents[1]
 
 
+@pytest.mark.parametrize('speed', [0.005, 0.08, 0.0, -0.01, True, '0.1', float('nan'), float('inf')])
+def test_shelf_linear_speed_is_independent_of_wiggle(tmp_path, speed):
+    raw = yaml.safe_load((PACKAGE / 'config/profiles.yaml').read_text())
+    raw['pickup']['shelf_front']['base_linear_max_speed_m_s'] = speed
+    raw['placements']['precision_table']['base_wiggle']['max_speed_m_s'] = 0.123
+    path = tmp_path / 'profiles.yaml'
+    path.write_text(yaml.safe_dump(raw))
+    if isinstance(speed, float) and 0 < speed < float('inf'):
+        profiles = load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')
+        assert profiles.pickup['shelf_front'].base_linear_max_speed_m_s == speed
+        assert profiles.placements['precision_table'].base_wiggle.max_speed_m_s == 0.123
+    else:
+        with pytest.raises(ConfigurationError, match='base_linear_max_speed_m_s'):
+            load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')
+
+
+@pytest.mark.parametrize('field', ['pre_grasp_base_retreat_m', 'post_grasp_base_retreat_m'])
+@pytest.mark.parametrize('value', [0.0, 0.12, -0.01, True, '0.1', float('nan'), float('inf')])
+def test_shelf_base_distances(tmp_path, field, value):
+    raw = yaml.safe_load((PACKAGE / 'config/profiles.yaml').read_text())
+    raw['pickup']['shelf_front'][field] = value
+    path = tmp_path / 'profiles.yaml'
+    path.write_text(yaml.safe_dump(raw))
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < float('inf'):
+        profiles = load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')
+        assert getattr(profiles.pickup['shelf_front'], field) == value
+    else:
+        with pytest.raises(ConfigurationError, match=field):
+            load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')
+
+
 @pytest.mark.parametrize('name', ['stack', 'table', 'explicit_pose'])
 @pytest.mark.parametrize('approach, retreat', [(0, 0), (0, 0.08), (0.03, 0)])
 def test_placement_heights_accept_zero(tmp_path, name, approach, retreat):

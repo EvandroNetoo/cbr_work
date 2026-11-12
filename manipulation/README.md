@@ -89,6 +89,13 @@ fechar a garra, o MoveIt planeja explicitamente o retorno primeiro para
 reprodução de trajetórias armazenadas.
 
 O perfil `pickup.shelf_front` usa pegada frontal.
+O mission manager seleciona `PrepareManipulator.profile: shelf_front` para
+todas as preparações de observação em áreas SH (chegada, seleção, busca e
+recuperação). O modo `OBSERVATION` usa o `observation_state` desse perfil;
+perfil vazio mantém `tabletop` como padrão para outros clientes. O retorno
+após depósito na prateleira também usa `pickup.shelf_front.observation_state`.
+Depois de alterar a interface `PrepareManipulator`, recompile `interfaces` e
+reinicie os nós de manipulação e missão com o workspace atualizado.
 O filtro `reachability_filter_enabled` desse perfil fica desabilitado: depois
 da tentativa de alinhamento, a pose segue diretamente ao MoveIt, sem limites
 de raio ou XY da coleta. A primeira chamada retorna
@@ -99,6 +106,28 @@ de centralização. Então executa `home` → `pre_grasp_state`, vai diretamente
 do cubo e fecha a garra. Depois retorna na ordem inversa da preparação:
 `pre_grasp_state` → `home`, encerrando o pick em `home`, sem pose adicional
 de retreat nem retorno a `detect_apriltags`.
+
+Dois parâmetros em `pickup.shelf_front` controlam os deslocamentos retos da base,
+em metros; ambos aceitam valores não negativos e `0.0` desabilita cada etapa:
+
+- `pre_grasp_base_retreat_m`: após a análise final e a confirmação do alinhamento,
+  recua essa distância, executa `home` → `pre_grasp_state`, avança a mesma
+  distância e só então executa a pegada usando o alvo da análise final.
+- `post_grasp_base_retreat_m`: após fechar a garra e retornar a
+  `pre_grasp_state`, recua essa distância antes de retornar a `home`.
+
+Esses movimentos publicam somente velocidade linear X em `/cmd_vel`, reutilizando
+o tópico e o referencial configurados em `base_motion.cmd_vel_topic` e
+`base_motion.command_frame`; não usam FollowWall. A distância é medida pela TF
+`odom` → referencial de comando. A velocidade máxima dos avanços/recuos é
+`pickup.shelf_front.base_linear_max_speed_m_s` (m/s, positivo; padrão 0.05),
+independente de `placements.precision_table.base_wiggle.max_speed_m_s` e das
+velocidades específicas de cada etapa da rebolada. O timeout do movimento reto
+acompanha sua velocidade configurada. O movimento
+para em caso de cancelamento, odometria inválida/desatualizada, tempo excedido
+ou desvio lateral/angular. Se a preparação falhar com a base recuada, a ação
+é abortada sem repetir automaticamente uma pegada com a detecção anterior.
+
 Se o MoveIt falhar com código `99999` antes de fechar a garra, a coleta
 frontal retorna a `home` antes de solicitar a recuperação da base. Só depois
 desse retorno a missão pode preparar `detect_apriltags` e repetir a detecção.
@@ -326,16 +355,26 @@ precision_table:
 ```
 
 A pose detectada é transformada para `arm_base_link`. A pose de soltura do TCP é
-`X/Y_tag + reference_offset_xyz[0:2]`, somando nos eixos do braço; o offset não gira
-com os eixos locais da tag. O Z de soltura é fixo em relação à mesa:
+`XY_tag + offset_X × eixo_X_tag + offset_Y × perpendicular_para_robô`.
+O eixo X acompanha o yaw completo detectado, sem normalização. O sentido da
+perpendicular é escolhido pela posição da tag em relação à origem XY de
+`arm_base_link`: Y positivo seleciona o lado mais próximo do robô, Y negativo
+seleciona o oposto, independentemente de a tag estar girada 180°.
+Por exemplo, `[0, 0.065, 0]` desloca 6,5 cm perpendicularmente ao X da tag
+para o lado do robô. Se a perpendicular for tangente à direção do robô,
+os dois lados ficam à mesma distância. A distância configurada é preservada;
+um offset que ultrapasse o robô pode deixar o destino mais distante que a tag.
+A verificação de cavidade ocupada usa esse mesmo destino rotacionado.
+O Z de soltura é fixo em relação à mesa:
 `Z_chão_em_arm_base_link + (ws_height_cm + tcp_release_offset_cm) / 100`, em metros.
 `ws_height_cm` é a altura sobre o chão; o TF de `floor_frame` (padrão:
 `base_footprint`) para `arm_base_link` desconta a altura da base do braço.
 Sem esse TF, o depósito é recusado. O Z de soltura é independente do Z
 detectado da tag e do componente Z de `reference_offset_xyz`. Configure
 `tcp_release_offset_cm` no perfil PP para ajustar a altura do TCP com o objeto
-preso. O yaw segue a normalização usada no stack, acrescida de
-`yaw_offset_deg`. Aproximação e retirada usam as alturas do perfil PP.
+preso. O yaw da tag somado a `yaw_offset_deg` é normalizado para o equivalente
+mais próximo de zero da garra, entre −45° e +45°, usando a simetria de 90° do
+cubo. Aproximação e retirada usam as alturas do perfil PP.
 
 O depósito exige `calibrated_reference: true`. Calibre a relação entre a tag e
 a pose de soltura antes de habilitar depósitos reais; use `false` enquanto a
@@ -397,8 +436,8 @@ vazia; `enabled: false` desativa toda a sequência. O formato anterior sem
 O feedback informa a etapa atual e a quantidade total.
 
 A amplitude cresce suavemente e diminui até zero. São publicados comandos
-`TwistStamped` em `base_wiggle.cmd_vel_topic: /cmd_vel`, usando
-`base_wiggle.command_frame: base_footprint`. A duração é `cycles * period_s`,
+`TwistStamped` em `base_motion.cmd_vel_topic: /cmd_vel`, usando
+`base_motion.command_frame: base_footprint`. A duração é `cycles * period_s`,
 por etapa, seguida de velocidade zero e uma pausa de `settle_s`.
 A duração total é a soma de `cycles * period_s + settle_s` de todas as etapas.
 Se a velocidade nominal exceder `max_speed_m_s`, toda a trajetória é escalada
