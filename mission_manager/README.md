@@ -400,6 +400,13 @@ lados abaixo do limite, posição lateral fora dos limites ou falha na
 correção bloqueiam a saída. Com a regra ativa, uma parada de proteção
 durante o recuo também impede iniciar a navegação.
 
+Após a tentativa física de pick na SH, o gerenciador compara a odometria
+antes e depois da action e projeta o deslocamento no eixo frontal inicial da
+base. Esse deslocamento atualiza a distância estimada da parede, inclusive
+quando a tentativa falha ou é interrompida. Assim, o recuo lateral seguinte
+usa a estimativa após o pick. Sem odometria recente nos dois momentos, a
+distância passa a ser desconhecida e não pode autorizar esse recuo.
+
 ## Recuo lateral antes de acessar o slot
 
 Cada resultado do `FollowWall` inclui a folga lateral do LiDAR para os lados

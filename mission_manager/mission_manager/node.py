@@ -222,6 +222,7 @@ class MissionManager(PrecisionRuntime, Node):
         self._departure_completed_for = None
         self._last_departed_service_area = None
         self._odometry_position_xy: tuple[float, float] | None = None
+        self._odometry_pose_sample: tuple[float, float, float, float] | None = None
         self._arena: Arena | None = None
         self._service_area_vision_active = False
 
@@ -1076,6 +1077,40 @@ class MissionManager(PrecisionRuntime, Node):
         x, y = float(position.x), float(position.y)
         if math.isfinite(x) and math.isfinite(y):
             self._odometry_position_xy = (x, y)
+        q = message.pose.pose.orientation
+        if (not all(math.isfinite(v) for v in (x, y, q.x, q.y, q.z, q.w))
+                or math.hypot(q.x, q.y, q.z, q.w) < 1e-6):
+            self._odometry_pose_sample = None
+            return
+        yaw = math.atan2(
+            2.0 * (q.w * q.z + q.x * q.y),
+            1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        self._odometry_pose_sample = (x, y, yaw, time.monotonic())
+
+    def _base_odometry_snapshot(self) -> tuple[float, float, float] | None:
+        sample = getattr(self, '_odometry_pose_sample', None)
+        if sample is None or time.monotonic() - sample[3] > 0.5:
+            return None
+        return sample[:3]
+
+    def _update_wall_distance_after_pick(
+        self, initial_pose: tuple[float, float, float] | None
+    ) -> None:
+        final_pose = self._base_odometry_snapshot()
+        if initial_pose is None or final_pose is None:
+            self._current_wall_distance_mm = None
+        elif self._current_wall_distance_mm is not None:
+            x0, y0, yaw0 = initial_pose
+            x, y, _ = final_pose
+            forward_mm = 1000.0 * (
+                (x - x0) * math.cos(yaw0) + (y - y0) * math.sin(yaw0))
+            # Base +X approaches the wall; backing away increases range.
+            self._current_wall_distance_mm -= forward_mm
+            if self._current_wall_distance_mm <= 0:
+                self._current_wall_distance_mm = None
+        self._direct_pick_observation = None
+        self._stack_alignment = None
+        self._pp_aligned_reference = None
 
     def _navigation_recovery_distance(
         self, start_position: tuple[float, float] | None
@@ -2382,14 +2417,22 @@ class MissionManager(PrecisionRuntime, Node):
             goal.alignment_tolerance_x_m = config.travel_tolerance_mm / 1000.0
             goal.alignment_tolerance_y_m = config.wall_tolerance_mm / 1000.0
             goal.ws_height_cm = float(area.height_cm)
-            result = self._call_manipulation_action(
-                self._pick_client,
-                goal,
-                f"passo '{step.step_id}' (pick)",
-                timeout,
-                'pick',
-                int(step.tag_id),
-            )
+            # The initial shelf attempt only requests alignment; base motion
+            # can happen on the following attempt, after alignment was tried.
+            track_base = shelf_pick and goal.alignment_completed
+            initial_pose = self._base_odometry_snapshot() if track_base else None
+            try:
+                result = self._call_manipulation_action(
+                    self._pick_client,
+                    goal,
+                    f"passo '{step.step_id}' (pick)",
+                    timeout,
+                    'pick',
+                    int(step.tag_id),
+                )
+            finally:
+                if track_base:
+                    self._update_wall_distance_after_pick(initial_pose)
             direct_detection = None
             failure = self._manipulation_failure(result)
             if failure is None:

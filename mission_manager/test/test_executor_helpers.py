@@ -3625,3 +3625,110 @@ def test_departure_does_not_correct_at_or_above_threshold(clearance):
     departure = replace(_arena().departure_defaults,
                         lateral_retreat_threshold_mm=100, lateral_retreat_distance_mm=50)
     manager._correct_departure_lateral_clearance(departure, result)
+
+
+@pytest.mark.parametrize('yaw', [0.0, 1.5707963267948966, -1.1])
+@pytest.mark.parametrize('ending', ['success', 'failure', 'exception'])
+def test_shelf_pick_updates_wall_distance_from_actual_odometry(yaw, ending):
+    import math
+
+    manager = MissionManager.__new__(MissionManager)
+    _attach_world_state(manager)
+    manager._arena = _arena()
+    manager._arena = replace(manager._arena, pickup_recovery=replace(
+        manager._arena.pickup_recovery, enabled=False))
+    manager._arena.service_areas['WS_1'] = replace(
+        manager._arena.service_areas['WS_1'], area_type='SH')
+    manager._current_location = 'WS_1'
+    manager._current_wall_distance_mm = 200.0
+    manager._current_lateral_position_mm = 0.0
+    manager._service_area_vision_active = False
+    manager._tag_observations = {}
+    manager._pick_client = object()
+    state = {'pose': (10.0, 20.0, yaw)}
+    manager._base_odometry_snapshot = lambda: state['pose']
+
+    def align(*_args, **_kwargs):
+        assert manager._current_wall_distance_mm == 200.0
+        manager._current_wall_distance_mm = 80.0
+
+    manager._recover_pick = align
+
+    def pick(_client, goal, *_args):
+        if not goal.alignment_completed:
+            result = _pick_result(ManipulationResult.MOTION_FAILED)
+            result.recovery_reason = PickObject.Result.RECOVERY_ALIGNMENT_REQUIRED
+            result.has_detected_pose = True
+            return result
+        # The net retreat can differ from the configured movement. Include
+        # lateral drift to verify that only the frontal projection is used.
+        state['pose'] = (
+            10.0 - 0.1 * math.cos(yaw) - 0.002 * math.sin(yaw),
+            20.0 - 0.1 * math.sin(yaw) + 0.002 * math.cos(yaw), yaw)
+        if ending == 'exception':
+            raise StepFailed('movimento interrompido')
+        return _pick_result(ManipulationResult.SUCCESS if ending == 'success'
+                            else ManipulationResult.MOTION_FAILED)
+
+    manager._call_manipulation_action = pick
+    if ending == 'success':
+        manager._execute_pick(Step('pick_sh', 'pick', tag_id=1), 120.0)
+    else:
+        with pytest.raises(StepFailed):
+            manager._execute_pick(Step('pick_sh', 'pick', tag_id=1), 120.0)
+    assert manager._current_wall_distance_mm == pytest.approx(180.0)
+
+    if ending == 'success':
+        manager._deposit_lateral_retreat_threshold_mm = 100
+        manager._deposit_lateral_retreat_distance_mm = 50
+        manager._last_lateral_travel_direction = 1
+        clearance = FollowWall.Result()
+        clearance.has_fresh_lateral_scan = True
+        clearance.has_valid_right_lateral_clearance = True
+        clearance.final_right_lateral_clearance_mm = 80.0
+        manager._last_follow_wall_result = clearance
+        manager.get_logger = lambda: SimpleNamespace(warning=lambda _text: None)
+
+        def retreat(distance, *_args, **kwargs):
+            assert distance == 180
+            assert kwargs['travel_distance_mm'] == -50
+            return FollowWall.Result(final_average_distance_mm=180.0,
+                                     traveled_distance_mm=-50.0)
+
+        manager._control_wall = retreat
+        manager._retreat_from_lateral_wall_before_slot_access('right', 'store')
+        assert manager._current_wall_distance_mm == 180.0
+
+
+@pytest.mark.parametrize('initial,final', [
+    (None, (1.0, 0.0, 0.0)), ((1.0, 0.0, 0.0), None), (None, None),
+])
+def test_shelf_pick_invalidates_distance_without_odometry(initial, final):
+    manager = MissionManager.__new__(MissionManager)
+    manager._current_wall_distance_mm = 80.0
+    manager._base_odometry_snapshot = lambda: final
+    manager._update_wall_distance_after_pick(initial)
+    assert manager._current_wall_distance_mm is None
+
+
+def test_pick_odometry_snapshot_requires_fresh_valid_pose(monkeypatch):
+    import math
+    import mission_manager.node as node_module
+    from nav_msgs.msg import Odometry
+
+    manager = MissionManager.__new__(MissionManager)
+    now = [10.0]
+    monkeypatch.setattr(node_module.time, 'monotonic', lambda: now[0])
+    assert manager._base_odometry_snapshot() is None
+    message = Odometry()
+    message.pose.pose.position.x = 1.0
+    message.pose.pose.position.y = 2.0
+    message.pose.pose.orientation.z = math.sin(math.pi / 4)
+    message.pose.pose.orientation.w = math.cos(math.pi / 4)
+    manager._on_odometry(message)
+    assert manager._base_odometry_snapshot() == pytest.approx((1, 2, math.pi / 2))
+    now[0] += 0.6
+    assert manager._base_odometry_snapshot() is None
+    message.pose.pose.position.x = math.nan
+    manager._on_odometry(message)
+    assert manager._base_odometry_snapshot() is None
