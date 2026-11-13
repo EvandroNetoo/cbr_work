@@ -989,6 +989,7 @@ class ManipulationServer(Node):
             self._transfer_state(
                 'Garantindo detect_apriltags antes do compartimento'
             )
+            self._arm_state(slot.safe_state, 'Indo para a pose segura do compartimento')
             self._feedback(
                 goal_handle, StoreObject, ManipulationFeedback.APPROACHING,
                 0.30, f"Levando objeto ao compartimento '{slot_id}'",
@@ -1007,6 +1008,9 @@ class ManipulationServer(Node):
                 )
                 self._prepared_cargo_retrieve = slot_id
             else:
+                self._arm_state(
+                    slot.safe_state, 'Retornando à pose segura do compartimento'
+                )
                 self._transfer_state(
                     'Retornando do compartimento para detect_apriltags'
                 )

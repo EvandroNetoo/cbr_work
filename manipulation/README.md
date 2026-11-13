@@ -252,7 +252,10 @@ compartimento `left`, a sequência completa é `detect_apriltags` → (`safe_cub
 `pick_cube_left` → fechar em `grip` → `safe_cube_left`. No lado direito, a
 mesma lógica usa `safe_cube_right` e `pick_cube_right`. Braço e garra usam
 um único goal do grupo MoveIt `arm_gripper`; a descida aguarda o término dos dois. O armazenamento usa
-`store_state` (`deposit_cube_left/right`) para liberar o objeto; `home` fica
+`safe_state` antes de ir a `store_state` (`deposit_cube_left/right`) para liberar
+o objeto e passa novamente por `safe_state` antes de voltar a `detect_apriltags`.
+Quando prepara uma retirada imediata, esse retorno à pose segura já prepara
+a garra em `pre_grip`. `home` fica
 para a preparação da navegação da base.
 
 Depósito em uma pose explícita do TCP (`arm_base_link`):

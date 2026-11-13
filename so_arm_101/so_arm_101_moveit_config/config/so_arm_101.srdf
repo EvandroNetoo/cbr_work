@@ -78,12 +78,12 @@
     <joint name="link4_to_link5" value="1.6406094969"/>
   </group_state>
 
-  <!-- Posição segura do compartimento esquerdo: [95, 44, -37, -100, 90]°. -->
+  <!-- Posição segura do compartimento esquerdo: [95, 70, -30, -101, 90]°. -->
   <group_state name="safe_cube_left" group="arm">
     <joint name="base_link_to_link1" value="1.6580627894"/>
-    <joint name="link1_to_link2" value="0.7679448709"/>
-    <joint name="link2_to_link3" value="-0.6457718232"/>
-    <joint name="link3_to_link4" value="-1.7453292520"/>
+    <joint name="link1_to_link2" value="1.2217304764"/>
+    <joint name="link2_to_link3" value="-0.5235987756"/>
+    <joint name="link3_to_link4" value="-1.7627825445"/>
     <joint name="link4_to_link5" value="1.5707963268"/>
   </group_state>
 
@@ -108,9 +108,9 @@
   <!-- Espelho da posição segura esquerda, invertendo somente a primeira junta. -->
   <group_state name="safe_cube_right" group="arm">
     <joint name="base_link_to_link1" value="-1.6580627894"/>
-    <joint name="link1_to_link2" value="0.7679448709"/>
-    <joint name="link2_to_link3" value="-0.6457718232"/>
-    <joint name="link3_to_link4" value="-1.7453292520"/>
+    <joint name="link1_to_link2" value="1.2217304764"/>
+    <joint name="link2_to_link3" value="-0.5235987756"/>
+    <joint name="link3_to_link4" value="-1.7627825445"/>
     <joint name="link4_to_link5" value="1.5707963268"/>
   </group_state>
 

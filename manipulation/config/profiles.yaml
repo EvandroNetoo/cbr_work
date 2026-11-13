@@ -31,7 +31,7 @@ pickup:
     # 0 desabilita este recuo, independentemente do parâmetro anterior.
     post_grasp_base_retreat_m: 0.1
     # Velocidade máxima dos avanços/recuos da SH (m/s), independente da rebolada PP.
-    base_linear_max_speed_m_s: 0.10
+    base_linear_max_speed_m_s: 0.15
     approach_height_m: 0.08
     cube_size_m: 0.042
     # Z do TCP = Z da tag (no topo) - metade do cubo + este ajuste.
@@ -128,7 +128,7 @@ placements:
     # Metros: X acompanha o yaw da tag; Z ignorado.
     # Y positivo: perpendicular ao X da tag, no sentido do robô; negativo: oposto.
     calibrated_reference: true
-    reference_offset_xyz: [0.0, 0.065, 0.0]
+    reference_offset_xyz: [0.0, 0.062, 0.0]
     # Z do TCP no braço = Z do chão via TF + (ws_height_cm + offset) / 100.
     tcp_release_offset_cm: 0.0
     # Somado ao yaw da tag antes de escolher o equivalente mais próximo de zero.

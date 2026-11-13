@@ -55,9 +55,9 @@ class ContainerPipelineMixin:
             'hsv_container_min_area_le_12_5cm_px',
             'hsv_container_min_area_gt_12_5cm_px'))
         self.hsv_min_partial_areas = tuple(int(self.get_parameter(name).value) for name in (
-            'hsv_container_min_partial_area_le_5cm_px',
-            'hsv_container_min_partial_area_le_10cm_px',
-            'hsv_container_min_partial_area_gt_10cm_px'))
+            'hsv_container_min_partial_area_le_7_5cm_px',
+            'hsv_container_min_partial_area_le_12_5cm_px',
+            'hsv_container_min_partial_area_gt_12_5cm_px'))
         self.hsv_min_frames = int(self.get_parameter(
             'hsv_container_min_confirmed_frames').value)
         self.hsv_center_tolerance = positive(

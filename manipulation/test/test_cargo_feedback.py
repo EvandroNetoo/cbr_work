@@ -9,11 +9,12 @@ from manipulation.node import ManipulationServer
 
 
 @pytest.mark.parametrize('operation', ['store', 'retrieve'])
-def test_cargo_approach_feedback_follows_safe_arm_preparation(operation):
+@pytest.mark.parametrize('slot', ['left', 'right'])
+def test_cargo_approach_feedback_follows_safe_arm_preparation(operation, slot):
     server = ManipulationServer.__new__(ManipulationServer)
     server._profiles = SimpleNamespace(cargo_slots={
-        'left': SimpleNamespace(store_state='deposit_cube_left',
-                                safe_state='safe_cube_left', retrieve_state='pick_cube_left')})
+        slot: SimpleNamespace(store_state=f'deposit_cube_{slot}',
+                              safe_state=f'safe_cube_{slot}', retrieve_state=f'pick_cube_{slot}')})
     events = []
     server._transfer_state = lambda *_args: events.append('detect_apriltags')
     server._arm_state = lambda state, *_args: events.append(state)
@@ -25,15 +26,19 @@ def test_cargo_approach_feedback_follows_safe_arm_preparation(operation):
     server._run = lambda _action, _handle, _operation, execute: execute()
     action = StoreObject if operation == 'store' else RetrieveObject
     goal = action.Goal()
-    goal.slot_id = 'left'
+    goal.slot_id = slot
     getattr(server, '_execute_' + operation)(SimpleNamespace(request=goal))
     approach = events.index(ManipulationFeedback.APPROACHING)
     assert events.index('detect_apriltags') < approach
     if operation == 'store':
-        assert approach < events.index('deposit_cube_left')
+        assert events.index(f'safe_cube_{slot}') < approach < events.index(f'deposit_cube_{slot}')
+        assert events.count(f'safe_cube_{slot}') == 2
+        assert events.index(f'deposit_cube_{slot}') < events.index('open')
+        assert events.index('open') < len(events) - 2
+        assert events[-2:] == [f'safe_cube_{slot}', 'detect_apriltags']
     else:
-        assert events.index('safe_cube_left') < approach
-        assert events.index('pre_grip') < approach < events.index('pick_cube_left')
+        assert events.index(f'safe_cube_{slot}') < approach
+        assert events.index('pre_grip') < approach < events.index(f'pick_cube_{slot}')
 
 
 @pytest.mark.parametrize('slot', ['left', 'right'])
@@ -92,7 +97,7 @@ def test_immediate_store_retrieve_skips_observation_detour_and_reuses_pre_grip()
         slot_id='left', prepare_retrieve=True)))
     server._execute_retrieve(SimpleNamespace(request=RetrieveObject.Goal(slot_id='left')))
     assert events == [
-        'detect_apriltags', 'deposit_cube_left', 'open',
+        'detect_apriltags', 'safe_cube_left', 'deposit_cube_left', 'open',
         ('safe_cube_left', 'pre_grip'), 'pick_cube_left', 'grip', 'safe_cube_left',
     ]
     assert server._prepared_cargo_retrieve is None

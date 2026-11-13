@@ -5,7 +5,7 @@ cargo_slots:
   left:
     # Pose onde o objeto é liberado durante o armazenamento.
     store_state: deposit_cube_left
-    # Pose segura usada antes e depois da retirada.
+    # Pose segura usada antes e depois do depósito e da retirada.
     safe_state: safe_cube_left
     # Pose baixa onde a garra alcança o objeto armazenado.
     retrieve_state: pick_cube_left
@@ -13,7 +13,7 @@ cargo_slots:
   right:
     # Pose onde o objeto é liberado durante o armazenamento.
     store_state: deposit_cube_right
-    # Pose segura usada antes e depois da retirada.
+    # Pose segura usada antes e depois do depósito e da retirada.
     safe_state: safe_cube_right
     # Pose baixa onde a garra alcança o objeto armazenado.
     retrieve_state: pick_cube_right

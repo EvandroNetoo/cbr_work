@@ -50,14 +50,14 @@ def test_rectified_pixel_intersects_known_base_plane():
 @pytest.mark.parametrize('height, expected', [
     (0.0, (4000, 1800)),
     (0.05, (4000, 1800)),
-    (0.050001, (4000, 2500)),
-    (0.075, (4000, 2500)),
+    (0.050001, (4000, 1800)),
+    (0.075, (4000, 1800)),
     (0.075001, (6500, 2500)),
     (0.10, (6500, 2500)),
-    (0.100001, (6500, 3500)),
-    (0.125, (6500, 3500)),
+    (0.100001, (6500, 2500)),
+    (0.125, (6500, 2500)),
     (0.125001, (9000, 3500)),
 ])
-def test_complete_and_partial_height_bands_are_independent(height, expected):
+def test_complete_and_partial_share_height_bands(height, expected):
     assert area_thresholds_for_height(
         height, (4000, 6500, 9000), (1800, 2500, 3500)) == expected

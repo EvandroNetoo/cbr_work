@@ -906,9 +906,9 @@ def test_hsv_area_parameter_names_match_height_bands():
     assert parameters['hsv_container_min_area_le_7_5cm_px'] == 4000
     assert parameters['hsv_container_min_area_le_12_5cm_px'] == 6500
     assert parameters['hsv_container_min_area_gt_12_5cm_px'] == 9000
-    assert parameters['hsv_container_min_partial_area_le_5cm_px'] == 1800
-    assert parameters['hsv_container_min_partial_area_le_10cm_px'] == 2500
-    assert parameters['hsv_container_min_partial_area_gt_10cm_px'] == 3500
+    assert parameters['hsv_container_min_partial_area_le_7_5cm_px'] == 1800
+    assert parameters['hsv_container_min_partial_area_le_12_5cm_px'] == 2500
+    assert parameters['hsv_container_min_partial_area_gt_12_5cm_px'] == 5000
 
 
 @pytest.mark.parametrize('initially_on', [False, True])

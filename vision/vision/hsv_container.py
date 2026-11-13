@@ -18,10 +18,9 @@ class Blob:
 
 
 def area_thresholds_for_height(height_m, full_areas, partial_areas):
-    """Select independent height bands for complete and clipped blobs."""
-    full_index = 0 if height_m <= 0.075 else 1 if height_m <= 0.125 else 2
-    partial_index = 0 if height_m <= 0.05 else 1 if height_m <= 0.10 else 2
-    return full_areas[full_index], partial_areas[partial_index]
+    """Use shared 7.5 cm and 12.5 cm height bands for all blobs."""
+    index = 0 if height_m <= 0.075 else 1 if height_m <= 0.125 else 2
+    return full_areas[index], partial_areas[index]
 
 
 def detect_blobs(masks, image_shape, minimum_full, minimum_partial,
