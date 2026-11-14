@@ -1,29 +1,29 @@
 # Objetos por área — estados declarados no arquivo de equipe do Commander.
-# WS_1: inicial=[12]; final=[1]
-# WS_2: inicial=[1]; final=[2]
-# WS_3: inicial=[11]; final=[14, 12]
-# WS_4: inicial=[14, 2]; final=[11]
+# WS_1: inicial=[10]; final=[9, 15]; table: inicial=[10]; final=[15, 9]
+# WS_2: inicial=[9]; final=[11]; table: inicial=[9]; final=[11]
+# WS_3: inicial=[11, 15]; final=[8]; table: inicial=[15, 11]; final=[8]
+# WS_5: inicial=[8]; final=[10]; table: inicial=[8]; final=[10]
 
 schema_version: 2
 plan_id: 3_basic_transportation_test_ii
 initial_location: start
 finish: true
 visits:
-  - target: WS_4
-    tasks:
-      - {action: pick, tag_ids: [14, 2]}
-  - target: WS_2
-    tasks:
-      - {action: place_on_table, tag_ids: [2]}
-      - {action: pick, tag_ids: [1]}
-  - target: WS_1
-    tasks:
-      - {action: place_on_table, tag_ids: [1]}
-      - {action: pick, tag_ids: [12]}
   - target: WS_3
     tasks:
-      - {action: place_on_table, tag_ids: [12, 14]}
-      - {action: pick, tag_ids: [11]}
-  - target: WS_4
+      - {action: pick, tag_ids: [15, 11]}
+  - target: WS_2
     tasks:
       - {action: place_on_table, tag_ids: [11]}
+      - {action: pick, tag_ids: [9]}
+  - target: WS_1
+    tasks:
+      - {action: place_on_table, tag_ids: [9, 15]}
+      - {action: pick, tag_ids: [10]}
+  - target: WS_5
+    tasks:
+      - {action: place_on_table, tag_ids: [10]}
+      - {action: pick, tag_ids: [8]}
+  - target: WS_3
+    tasks:
+      - {action: place_on_table, tag_ids: [8]}

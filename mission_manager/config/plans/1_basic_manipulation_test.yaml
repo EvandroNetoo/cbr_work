@@ -1,15 +1,15 @@
-# Migrado dos passos ativos; rota e destinos preservados.
-# Teste de 4 minutos. Exemplo: quatro ATTCs na mesa da WS_1; somente as
-# tags 1, 2 e 3 são solicitadas. A quarta tag não entra no plano.
-# Antes da prova, ajuste os IDs solicitados e seus destinos.
-# O formato atual do plano não recebe a solicitação nem impõe o prazo.
+# Objetos por área — estados declarados no arquivo de equipe do Commander.
+# WS_1: inicial=[]; final=[2, 5, 12]; table: inicial=[]; final=[5, 2, 12]
+# WS_4: inicial=[2, 5, 11, 12]; final=[11]; table: inicial=[12, 11, 2, 5]; final=[11]
+
 schema_version: 2
 plan_id: 1_basic_manipulation_test
+initial_location: start
 finish: true
 visits:
-  - target: WS_1
-    tasks:
-      - {action: pick, tag_ids: [1, 2, 3]}
   - target: WS_4
     tasks:
-      - {action: place_on_table, tag_ids: [1, 2, 3]}
+      - {action: pick, tag_ids: [2, 5, 12]}
+  - target: WS_1
+    tasks:
+      - {action: place_on_table, tag_ids: [12, 2, 5]}
