@@ -34,6 +34,11 @@ Notebook — abrir RViz com controle Xbox.
 bash ~/ros2_ws/src/cbr_work/bringup/scripts/robot_session.bash rviz enable_xbox_teleop:=true
 ```
 
+Abrir rviz com movit wsl (se abrir o movit em dois pc pode dar bo)
+'''
+ros2 launch bringup telemetry.launch.py
+'''
+
 ## Missão — notebook
 
 Executar a missão; Ctrl+C desconecta o cliente sem cancelar a missão aceita.
