@@ -78,6 +78,22 @@ def test_all_arm_joints_have_acceleration_overrides():
         assert limits[name]['max_acceleration'] > 0.0
 
 
+def test_apriltag_observation_states_keep_default_legacy_and_shelf_poses():
+    root = ET.parse(os.path.join(CONFIG_DIR, 'so_arm_101.srdf')).getroot()
+
+    def values(name):
+        state = root.find(f"group_state[@name='{name}'][@group='arm']")
+        assert state is not None
+        return [float(joint.attrib['value']) for joint in state.findall('joint')]
+
+    assert values('detect_apriltags_inclined') == pytest.approx([
+        -0.0174532925, 0.0, 1.3962634016, -1.0471975512, 1.5533430343,
+    ])
+    default = [0.0, 0.0, 1.396263, -1.22173, 1.5707963267]
+    assert values('detect_apriltags') == pytest.approx(default)
+    assert values('detect_apriltags_shelf') == pytest.approx(default)
+
+
 def test_kinematics_uses_position_only_kdl_for_both_arm_tcps():
     data = yaml.safe_load(open(os.path.join(CONFIG_DIR, 'kinematics.yaml')))
     for group in ('arm', 'arm_container'):

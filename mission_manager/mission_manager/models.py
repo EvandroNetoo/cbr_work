@@ -131,6 +131,7 @@ class ServiceArea:
     async_motion: AsyncMotionConfig | None = None
     pickup_recovery: PickupRecoveryConfig | None = None
     table_place_search_positions_mm: tuple[int, ...] | None = None
+    apriltag_observation_state: str = 'detect_apriltags'
 
 
 @dataclass(frozen=True)
@@ -157,6 +158,7 @@ class Arena:
 
     precision_perception: PrecisionPerceptionConfig = PrecisionPerceptionConfig()
     async_motion_defaults: AsyncMotionConfig = AsyncMotionConfig()
+    apriltag_observation_state_default: str = 'detect_apriltags'
 
     def pose_for(self, target: str) -> MapPose:
         if target == 'start':

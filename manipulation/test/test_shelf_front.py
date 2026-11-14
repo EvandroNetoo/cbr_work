@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from interfaces.action import PickObject, PrepareManipulator
 from interfaces.msg import ManipulationFeedback
-from manipulation.errors import PickRecoveryRequired
+from manipulation.errors import ConfigurationError, PickRecoveryRequired
 from manipulation.node import ManipulationServer
 from manipulation.profiles import load_profiles
 import pytest
@@ -195,6 +195,28 @@ def test_prepare_observation_uses_requested_pickup_profile(selected):
 
     expected = 'observe_shelf' if selected == 'shelf_front' else 'detect_apriltags'
     assert events == [('state', expected)]
+
+
+def test_prepare_observation_prefers_explicit_state():
+    server, _goal, events = _server((0.0, -0.22, 0.14))
+    goal = PrepareManipulator.Goal()
+    goal.mode = PrepareManipulator.Goal.OBSERVATION
+    goal.profile = 'shelf_front'
+    goal.observation_state = 'detect_apriltags'
+
+    server._execute_prepare(SimpleNamespace(request=goal))
+
+    assert events == [('state', 'detect_apriltags')]
+
+
+def test_prepare_observation_rejects_unknown_explicit_state():
+    server, _goal, _events = _server((0.0, -0.22, 0.14))
+    goal = PrepareManipulator.Goal()
+    goal.mode = PrepareManipulator.Goal.OBSERVATION
+    goal.observation_state = 'does_not_exist'
+
+    with pytest.raises(ConfigurationError, match='desconhecido'):
+        server._execute_prepare(SimpleNamespace(request=goal))
 
 
 @pytest.mark.parametrize('before, after', [(0.0, 0.0), (0.12, 0.0), (0.0, 0.08), (0.12, 0.08)])

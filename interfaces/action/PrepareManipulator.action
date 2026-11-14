@@ -8,6 +8,8 @@ bool gripper_loaded
 # Pickup profile whose observation_state is used in OBSERVATION mode.
 # Empty selects tabletop; ignored in other modes.
 string profile
+# Named arm state used in OBSERVATION mode. Empty uses profile.observation_state.
+string observation_state
 ---
 interfaces/ManipulationResult outcome
 ---

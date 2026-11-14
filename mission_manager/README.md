@@ -77,8 +77,10 @@ As poses de `arena.yaml` devem ser calibradas para a arena antes da execução. 
 normalmente, mas um goal retorna `CONFIGURATION_ERROR` sem movimentar o robô se
 a arena ou o plano não forem válidos.
 
-Com `approach_departure_enabled: true`, na aproximação de uma área de serviço, o braço vai para `detect_apriltags`
-(`PrepareManipulator.OBSERVATION`) ao mesmo tempo que o alinhamento `FollowWall`.
+Com `approach_departure_enabled: true`, na aproximação de uma área de serviço, o braço vai para o estado definido por
+`apriltag_observation_state` na área, ou por
+`apriltag_observation_state_default` quando não houver sobrescrita
+(`PrepareManipulator.OBSERVATION`), ao mesmo tempo que o alinhamento `FollowWall`.
 Na saída, vai para `home` (`PrepareManipulator.NAVIGATION`, conforme as poses de
 transporte em `manipulation/config/cargo_slots.yaml`) em paralelo ao recuo.
 O executor espera os dois resultados antes da próxima ação. A falha ou o timeout
@@ -88,7 +90,12 @@ continua viajando com o braço na pose de transporte.
 
 Antes do depósito em prateleira, a base alinha com `FollowWall` mantendo a pose
 atual do braço. No retorno à distância de observação, o braço vai para
-`detect_apriltags` em paralelo somente com `table_mode: always`.
+o estado de observação configurado para a área em paralelo somente com
+`table_mode: always`.
+
+O padrão distribuído é `detect_apriltags`. O SRDF também oferece
+`detect_apriltags_inclined`, com a garra mais inclinada, e a `SH_1`
+seleciona explicitamente `detect_apriltags_shelf` no `arena.yaml`.
 
 Guardar (`store`) e retirar (`retrieve`) dos slots também podem ocorrer enquanto
 um `FollowWall` antecipa o próximo reposicionamento ou recuo de saída. A base só
@@ -374,7 +381,7 @@ inclusive em cancelamento ou falha.
 Na SH, `pick` usa o mesmo fluxo AprilTag, busca lateral e recuperação da WS,
 com o `height_cm` da área de coleta. O depósito alto usa explicitamente
 `action: place_on_shelf` no plano: move o braço para a pose fixa configurada,
-abre a garra e retorna diretamente a `detect_apriltags`. O tipo `SH` não troca a ação do plano
+abre a garra e retorna diretamente à pose de observação da prateleira. O tipo `SH` não troca a ação do plano
 automaticamente, e `height_cm` não define a altura desse depósito.
 
 O plano `example_shelf` demonstra coleta e depósito na `SH_1`. Os valores de

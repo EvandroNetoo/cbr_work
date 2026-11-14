@@ -1,6 +1,8 @@
 # Pickup strategy is selected by profile (tabletop or shelf_front).
 int32 tag_id
 string profile
+# Named arm state used for perception. Empty uses profile.observation_state.
+string observation_state
 # Optional detection for the immediate next action after fresh scene analysis.
 # Returning to a memorized viewpoint does not authorize reuse.
 # False preserves standalone perception. The server still checks profile reachability.

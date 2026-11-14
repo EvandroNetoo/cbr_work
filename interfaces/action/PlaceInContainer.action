@@ -4,6 +4,8 @@ uint8 BLUE=2
 # Deposit the object currently held by the gripper in a detected container.
 # Work-surface height above the floor, in centimeters.
 float32 ws_height_cm
+# Named arm state used for perception. Empty uses the tabletop profile.
+string observation_state
 uint8 container_color
 ---
 interfaces/ManipulationResult outcome

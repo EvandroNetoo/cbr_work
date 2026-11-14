@@ -430,11 +430,15 @@ def load_arena(path: str | Path) -> Arena:
             'table_place_search_positions_mm',
             'start', 'finish', 'service_areas',
             'shelf_place_alignment_defaults', 'precision_perception',
-            'async_motion_defaults',
+            'async_motion_defaults', 'apriltag_observation_state_default',
         },
         'arena',
     )
     frame_id = _nonempty_string(root.get('frame_id'), 'arena.frame_id')
+    observation_state_default = _nonempty_string(
+        root.get('apriltag_observation_state_default', 'detect_apriltags'),
+        'arena.apriltag_observation_state_default',
+    )
     async_defaults = _async_motion(root.get('async_motion_defaults', {}), 'arena.async_motion_defaults')
     defaults = _alignment(
         root.get('alignment_defaults'), 'arena.alignment_defaults'
@@ -467,6 +471,7 @@ def load_arena(path: str | Path) -> Arena:
                 'alignment', 'departure',
                 'shelf_place_alignment', 'alignment_error_ignore_sec',
                 'async_motion', 'pickup_recovery', 'table_place_search_positions_mm',
+                'apriltag_observation_state',
             },
             f'arena.service_areas.{area_name}',
         )
@@ -501,6 +506,10 @@ def load_arena(path: str | Path) -> Arena:
             area_recovery or pickup_recovery)
         areas[area_name] = ServiceArea(
             area_id=area_name,
+            apriltag_observation_state=_nonempty_string(
+                raw.get('apriltag_observation_state', observation_state_default),
+                f'arena.service_areas.{area_name}.apriltag_observation_state',
+            ),
             pickup_recovery=area_recovery,
             table_place_search_positions_mm=(area_table_positions
                                             if raw.get('table_place_search_positions_mm') is not None
@@ -542,6 +551,7 @@ def load_arena(path: str | Path) -> Arena:
     return Arena(
         precision_perception=pp_config,
         async_motion_defaults=async_defaults,
+        apriltag_observation_state_default=observation_state_default,
         frame_id=frame_id,
         start=_pose(root.get('start'), 'arena.start'),
         finish=_pose(root.get('finish'), 'arena.finish'),

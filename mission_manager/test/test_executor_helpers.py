@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from action_msgs.msg import GoalStatus
 from builtin_interfaces.msg import Time
 from interfaces.action import (
-    ExecuteMission, FollowWall, PickObject, PlaceInContainer, PlaceOnTable, StackObject,
-    PrepareManipulator, RetrieveObject,
+    ExecuteMission, FollowWall, PickObject, PlaceInContainer, PlaceOnPrecisionTable,
+    PlaceOnTable, StackObject, PrepareManipulator, RetrieveObject,
 )
 from interfaces.msg import (
     AprilTagStampedDetection, ContainerStampedDetection, ManipulationFeedback,
@@ -1698,9 +1698,15 @@ def test_pick_recovery_prepares_arm_in_apriltag_observation_pose():
 
 
 @pytest.mark.parametrize('area_type, expected', [('SH', 'shelf_front'), ('WS', 'tabletop'), ('PP', 'tabletop')])
-def test_observation_preparation_selects_profile_for_current_area(area_type, expected):
+def test_observation_preparation_selects_profile_and_state_for_current_area(area_type, expected):
     manager = MissionManager.__new__(MissionManager)
-    manager._arena = SimpleNamespace(service_areas={'AREA': SimpleNamespace(area_type=area_type)})
+    manager._arena = SimpleNamespace(
+        apriltag_observation_state_default='detect_apriltags',
+        service_areas={'AREA': SimpleNamespace(
+            area_type=area_type,
+            apriltag_observation_state='detect_apriltags_shelf',
+        )},
+    )
     manager._current_location = 'AREA'
     manager._prepare_client = object()
     manager._manipulation_timeout = lambda: 120.0
@@ -1711,6 +1717,31 @@ def test_observation_preparation_selects_profile_for_current_area(area_type, exp
 
     assert goals[0].mode == PrepareManipulator.Goal.OBSERVATION
     assert goals[0].profile == expected
+    assert goals[0].observation_state == 'detect_apriltags_shelf'
+
+
+@pytest.mark.parametrize('goal_type', [
+    PrepareManipulator.Goal,
+    PickObject.Goal,
+    PlaceOnTable.Goal,
+    PlaceInContainer.Goal,
+    StackObject.Goal,
+    PlaceOnPrecisionTable.Goal,
+])
+def test_perception_goals_receive_current_area_observation_state(goal_type):
+    manager = MissionManager.__new__(MissionManager)
+    manager._arena = SimpleNamespace(
+        apriltag_observation_state_default='detect_apriltags',
+        service_areas={'WS_1': SimpleNamespace(
+            apriltag_observation_state='detect_apriltags_inclined',
+        )},
+    )
+    manager._current_location = 'WS_1'
+    goal = goal_type()
+
+    manager._configure_observation_goal(goal)
+
+    assert goal.observation_state == 'detect_apriltags_inclined'
 
 
 def test_navigation_preparation_explicitly_reports_loaded_gripper():

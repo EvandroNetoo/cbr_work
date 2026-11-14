@@ -87,6 +87,12 @@ class MissionManager(PrecisionRuntime, Node):
             or not hasattr(StackObject.Result, 'RECOVERY_ALIGNMENT_REQUIRED')
             or not hasattr(PrepareManipulator.Goal(), 'gripper_loaded')
             or not hasattr(PrepareManipulator.Goal(), 'profile')
+            or not hasattr(PrepareManipulator.Goal(), 'observation_state')
+            or not hasattr(PickObject.Goal(), 'observation_state')
+            or not hasattr(PlaceOnTable.Goal(), 'observation_state')
+            or not hasattr(PlaceInContainer.Goal(), 'observation_state')
+            or not hasattr(StackObject.Goal(), 'observation_state')
+            or not hasattr(PlaceOnPrecisionTable.Goal(), 'observation_state')
             or not hasattr(PlaceOnTable.Goal(), 'use_fallback_pose')
             or not hasattr(FollowWall.Goal(), 'alignment_error_ignore_duration')
             or not hasattr(ExecuteMission.Goal(), 'start_pose')
@@ -1168,6 +1174,26 @@ class MissionManager(PrecisionRuntime, Node):
         return (area.async_motion if area is not None and area.async_motion is not None
                 else arena.async_motion_defaults)
 
+    def _apriltag_observation_state(self, area_id=None) -> str:
+        """Resolve the MoveIt observation state for the selected service area."""
+        arena = getattr(self, '_arena', None)
+        if arena is None:
+            return 'detect_apriltags'
+        area = arena.service_areas.get(
+            area_id or getattr(self, '_current_location', None)
+        )
+        return (
+            getattr(area, 'apriltag_observation_state', 'detect_apriltags')
+            if area is not None
+            else getattr(
+                arena, 'apriltag_observation_state_default',
+                'detect_apriltags',
+            )
+        )
+
+    def _configure_observation_goal(self, goal, area_id=None) -> None:
+        goal.observation_state = self._apriltag_observation_state(area_id)
+
     def _run_area_motion(self, prepare, movement, *, boundary=False, area_id=None):
         config = self._async_motion_config(area_id)
         enabled = config.approach_departure_enabled if boundary else config.table_mode == 'always'
@@ -1186,6 +1212,7 @@ class MissionManager(PrecisionRuntime, Node):
         area = (arena.service_areas.get(getattr(self, '_current_location', None))
                 if arena is not None else None)
         goal.profile = 'shelf_front' if area is not None and area.area_type == 'SH' else 'tabletop'
+        self._configure_observation_goal(goal)
         self._call_action(
             self._prepare_client,
             goal,
@@ -1941,6 +1968,7 @@ class MissionManager(PrecisionRuntime, Node):
     def _default_place_goal(self, height_cm: float) -> PlaceOnTable.Goal:
         """Build the final deterministic table-placement request."""
         goal = PlaceOnTable.Goal()
+        self._configure_observation_goal(goal)
         goal.ws_height_cm = float(height_cm)
         goal.use_fallback_pose = True
         return goal
@@ -2406,6 +2434,7 @@ class MissionManager(PrecisionRuntime, Node):
             goal = PickObject.Goal()
             goal.tag_id = int(step.tag_id)
             goal.profile = 'shelf_front' if shelf_pick else ''
+            self._configure_observation_goal(goal)
             self._configure_pp_goal(goal)
             if direct_detection is not None:
                 goal.use_observed_detection = True
@@ -3187,10 +3216,12 @@ class MissionManager(PrecisionRuntime, Node):
                 transition = 'place'
                 if step.action == 'place_on_table':
                     goal = PlaceOnTable.Goal()
+                    self._configure_observation_goal(goal)
                     goal.ws_height_cm = float(area.height_cm)
                     client = self._place_table_client
                 elif step.action == 'place_in_container':
                     goal = PlaceInContainer.Goal()
+                    self._configure_observation_goal(goal)
                     goal.ws_height_cm = float(area.height_cm)
                     goal.container_color = (
                         PlaceInContainer.Goal.RED
@@ -3200,6 +3231,7 @@ class MissionManager(PrecisionRuntime, Node):
                     client = self._place_container_client
                 elif step.action == 'stack':
                     goal = StackObject.Goal()
+                    self._configure_observation_goal(goal)
                     goal.support_tag_id = int(step.support_tag_id)
                     goal.ws_height_cm = float(area.height_cm)
                     client = self._stack_client
@@ -3207,6 +3239,7 @@ class MissionManager(PrecisionRuntime, Node):
                     if area.area_type != 'PP':
                         raise ConfigurationError('place_on_precision_table exige área PP.')
                     goal = PlaceOnPrecisionTable.Goal()
+                    self._configure_observation_goal(goal)
                     goal.reference_tag_id = int(step.reference_tag_id)
                     self._configure_pp_goal(goal)
                     goal.require_empty_slot = getattr(self, '_pp_organizing', False)

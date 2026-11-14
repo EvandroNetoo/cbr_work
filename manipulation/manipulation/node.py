@@ -382,6 +382,15 @@ class ManipulationServer(Node):
             aceleracao=ACELERACAO_MAXIMA,
         )
 
+    def _observation_state(self, request: Any, profile_name: str = 'tabletop') -> str:
+        """Resolve and validate an explicit per-area perception pose."""
+        requested = str(getattr(request, 'observation_state', '')).strip()
+        if requested and requested not in ESTADOS_DOS_GRUPOS.get(GRUPO_BRACO, {}):
+            raise ConfigurationError(
+                f"Estado de observação do braço desconhecido: '{requested}'."
+            )
+        return requested or self._profiles.pickup_profile(profile_name).observation_state
+
     def _shelf_ready_state(self, profile: PickupProfile, description: str) -> None:
         joints = dict(ESTADOS_DOS_GRUPOS[GRUPO_BRACO][profile.pre_grasp_state])
         joints['link4_to_link5'] = math.radians(profile.link4_to_link5_deg)
@@ -437,7 +446,7 @@ class ManipulationServer(Node):
         )
         self._arm_state(state, 'Recolhendo o manipulador para transporte')
 
-    def _transfer_state(self, description: str = 'Indo para detect_apriltags'):
+    def _transfer_state(self, description: str = 'Indo para a pose de observação'):
         profile = self._profiles.pickup_profile('tabletop')
         self._arm_state(profile.observation_state, description)
 
@@ -802,7 +811,8 @@ class ManipulationServer(Node):
                             [request.observed_detection] if request.use_observed_detection else snapshot_tags,
                             tag_id, duration)
                     else:
-                        self._arm_state(profile.observation_state, 'Posicionando câmera sobre a mesa')
+                        observation = self._observation_state(request, profile.name)
+                        self._arm_state(observation, 'Posicionando câmera sobre a mesa')
                         self._feedback(goal_handle, PickObject, ManipulationFeedback.OBSERVING,
                                        0.20, f'Localizando AprilTag {tag_id}')
                         attempt_detections: list[Any] = []
@@ -915,7 +925,7 @@ class ManipulationServer(Node):
                             VELOCIDADE_MAXIMA, ACELERACAO_MAXIMA,
                         )
                         self._transfer_state(
-                            'Retornando para detect_apriltags após a coleta'
+                            'Retornando para a pose de observação após a coleta'
                         )
                     return (
                         f'Objeto {tag_id} coletado com perfil {profile.name}.',
@@ -987,7 +997,7 @@ class ManipulationServer(Node):
             if slot is None:
                 raise ConfigurationError(f"Compartimento não configurado: '{slot_id}'.")
             self._transfer_state(
-                'Garantindo detect_apriltags antes do compartimento'
+                'Garantindo a pose de observação antes do compartimento'
             )
             self._arm_state(slot.safe_state, 'Indo para a pose segura do compartimento')
             self._feedback(
@@ -1012,7 +1022,7 @@ class ManipulationServer(Node):
                     slot.safe_state, 'Retornando à pose segura do compartimento'
                 )
                 self._transfer_state(
-                    'Retornando do compartimento para detect_apriltags'
+                    'Retornando do compartimento para a pose de observação'
                 )
             return (
                 f"Objeto armazenado em '{slot_id}'.",
@@ -1032,7 +1042,7 @@ class ManipulationServer(Node):
             self._prepared_cargo_retrieve = None
             if not prepared:
                 self._transfer_state(
-                    'Garantindo detect_apriltags antes da retirada do compartimento'
+                    'Garantindo a pose de observação antes da retirada do compartimento'
                 )
             self._feedback(
                 goal_handle, RetrieveObject, ManipulationFeedback.PREPARING,
@@ -1666,7 +1676,7 @@ class ManipulationServer(Node):
         )
 
     def _return_after_placement(self) -> None:
-        self._transfer_state('Preparando detect_apriltags após o depósito')
+        self._transfer_state('Preparando a pose de observação após o depósito')
 
     def _release_in_container(
         self, goal_handle: Any, release_pose: PoseStamped,
@@ -1765,8 +1775,7 @@ class ManipulationServer(Node):
             trials = self._table_search_trials(profile, yaw_options)
             analysis_bounds = self._table_analysis_bounds(
                 profile, yaw_options)
-            observation = self._profiles.pickup_profile(
-                'tabletop').observation_state
+            observation = self._observation_state(goal_handle.request)
             self._feedback(
                 goal_handle, PlaceOnTable, ManipulationFeedback.OBSERVING,
                 0.10, 'Preparando a câmera para analisar a cena da mesa',
@@ -1871,8 +1880,7 @@ class ManipulationServer(Node):
             height_cm = float(goal_handle.request.ws_height_cm)
             if not math.isfinite(height_cm):
                 raise ConfigurationError('ws_height_cm deve ser finito.')
-            observation = self._profiles.pickup_profile(
-                'tabletop').observation_state
+            observation = self._observation_state(goal_handle.request)
             self._feedback(
                 goal_handle, PlaceInContainer, ManipulationFeedback.OBSERVING,
                 0.10,
@@ -1992,7 +2000,7 @@ class ManipulationServer(Node):
                         'antes do depósito na PP.'
                     )
                 release_z = (height_cm + profile.tcp_release_offset_cm) / 100.0
-            observation = self._profiles.pickup_profile('tabletop').observation_state
+            observation = self._observation_state(goal_handle.request)
             self._feedback(
                 goal_handle, action_type, ManipulationFeedback.OBSERVING,
                 0.15,
@@ -2150,7 +2158,8 @@ class ManipulationServer(Node):
                 description = 'Manipulador recolhido para navegação.'
             elif mode == PrepareManipulator.Goal.OBSERVATION:
                 profile = self._profiles.pickup_profile(goal_handle.request.profile)
-                self._arm_state(profile.observation_state, f'Preparando observação: {profile.name}')
+                observation = self._observation_state(goal_handle.request, profile.name)
+                self._arm_state(observation, f'Preparando observação: {profile.name}')
                 description = f'Manipulador preparado para observar: {profile.name}.'
             else:
                 raise ConfigurationError(f'Modo de preparação inválido: {mode}.')

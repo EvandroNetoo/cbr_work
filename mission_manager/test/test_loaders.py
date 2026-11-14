@@ -9,6 +9,26 @@ from mission_manager.loaders import load_arena, load_plan, validate_plan
 PACKAGE = Path(__file__).parents[1]
 
 
+def test_apriltag_observation_state_uses_default_and_area_override(tmp_path):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['apriltag_observation_state_default'] = 'detect_apriltags'
+    raw['service_areas']['WS_1']['apriltag_observation_state'] = 'detect_apriltags_inclined'
+    arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+    assert arena.apriltag_observation_state_default == 'detect_apriltags'
+    assert arena.service_areas['WS_1'].apriltag_observation_state == 'detect_apriltags_inclined'
+    assert arena.service_areas['WS_3'].apriltag_observation_state == 'detect_apriltags'
+
+
+@pytest.mark.parametrize('value', ['', '   ', None, 1, True])
+def test_apriltag_observation_state_rejects_invalid_values(tmp_path, value):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['service_areas']['WS_1']['apriltag_observation_state'] = value
+    with pytest.raises(ConfigurationError, match='apriltag_observation_state'):
+        load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+
 def test_alignment_ignore_duration_is_individual_per_area(tmp_path):
     import yaml
     raw = yaml.safe_load(VALID_ARENA)

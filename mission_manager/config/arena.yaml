@@ -1,6 +1,10 @@
 schema_version: 1
 frame_id: map
 
+# Estado MoveIt usado para observar AprilTags quando a área não sobrescreve.
+# Alternativa com a garra mais inclinada: detect_apriltags_inclined.
+apriltag_observation_state_default: detect_apriltags
+
 # Padrão para WS, SH, PP e ST. Cada área pode sobrescrever em async_motion.
 async_motion_defaults:
   # disabled: sequencial; opposite_sides: compartimento e movimento em lados opostos;
@@ -108,6 +112,7 @@ service_areas:
     yaw_rad: 1.570
     height_cm: 10.0
     type: SH
+    apriltag_observation_state: detect_apriltags_shelf
     alignment:
       distance_mm: 80
     pickup_recovery:
@@ -160,6 +165,7 @@ service_areas:
     yaw_rad: 1.570
     height_cm: 16.0
     type: ST
+    apriltag_observation_state: detect_apriltags_inclined
 
   WS_4:
     x_m: 5.000
@@ -167,6 +173,7 @@ service_areas:
     yaw_rad: 1.570
     height_cm: 16.0
     type: WS
+    apriltag_observation_state: detect_apriltags_inclined
 
   WS_5:
     x_m: 5.000
@@ -174,6 +181,7 @@ service_areas:
     yaw_rad: -1.570
     height_cm: 16.0
     type: WS
+    apriltag_observation_state: detect_apriltags_inclined
 
   # Exemplo completo de área de serviço (valores ilustrativos).
   # Para usar, descomente o bloco abaixo e ajuste o ID e os valores.
@@ -189,6 +197,7 @@ service_areas:
   #   yaw_rad: 1.5707963268     # Orientação no mapa, em radianos.
   #   height_cm: 10.0           # Altura da superfície usada na coleta, em cm.
   #   type: SH                  # Valores aceitos: WS, SH, PP ou ST.
+  #   apriltag_observation_state: detect_apriltags_inclined
   #   pickup_recovery:
   #     search_positions_mm: [0, -160, 160]
   #     max_reposition_attempts: 2

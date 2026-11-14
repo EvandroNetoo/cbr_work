@@ -112,7 +112,7 @@ placements:
     enabled: true
     # 0 pula a aproximação elevada e move diretamente à pose de soltura.
     approach_height_m: 0.0
-    # 0 pula a elevação após soltar e retorna diretamente a detect_apriltags.
+    # 0 pula a elevação após soltar e retorna diretamente à pose de observação.
     retreat_height_m: 0.0
     calibrated_reference: true
     reference_offset_xyz: [0.0, 0.0, 0.015]

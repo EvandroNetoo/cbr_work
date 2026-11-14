@@ -339,7 +339,7 @@ def test_common_release_reports_physical_effect_only_after_opening_gripper():
     assert server._effect_location == ManipulationResult.LOCATION_DESTINATION
     assert gripper == ['open']
     assert len(motions) == 3
-    assert transfer_states == ['Preparando detect_apriltags após o depósito']
+    assert transfer_states == ['Preparando a pose de observação após o depósito']
     assert placed_pose.pose.position.z == pytest.approx(0.10)
     assert 'depositado' in message
     assert location > 0
