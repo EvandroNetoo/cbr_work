@@ -12,7 +12,7 @@ async_motion_defaults:
 # Padrão usado por todas as áreas; um bloco alignment local pode sobrescrever
 # somente os campos que forem diferentes.
 alignment_defaults:
-  distance_mm: 40
+  distance_mm: 200
   tolerance_mm: 5
   timeout_s: 10.0
 
