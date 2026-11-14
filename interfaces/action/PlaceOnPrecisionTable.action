@@ -4,6 +4,8 @@ int32 reference_tag_id
 float32 ws_height_cm
 # Named arm state used for perception. Empty uses the tabletop profile.
 string observation_state
+# Inclusive AprilTag depth for scene analysis. Zero uses the Vision default.
+float64 apriltag_max_depth_m
 # Detect first and request base alignment before releasing (Mission Manager).
 bool require_alignment
 # PP only: distinguish fixed references from object tags in arm_base_link.

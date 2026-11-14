@@ -130,6 +130,11 @@ def _duration_seconds(duration) -> float:
     return float(duration.sec) + float(duration.nanosec) * 1e-9
 
 
+def _apriltag_minimum_y(max_depth_m: float, fallback_min_y_m: float) -> float:
+    """Resolve the inclusive base-frame Y bound for one action goal."""
+    return -max_depth_m if max_depth_m > 0.0 else fallback_min_y_m
+
+
 def _ros_duration(seconds: float):
     from builtin_interfaces.msg import Duration as DurationMsg
     seconds = max(0.0, float(seconds))
@@ -192,6 +197,7 @@ class Session:
     table_grid_height: int = 0
     table_cell_observations: list[int] = field(default_factory=list)
     table_cell_confirmations: list[int] = field(default_factory=list)
+    apriltag_min_y_m: float = -0.35
 
 
 class SceneAnalyzer(
@@ -283,8 +289,9 @@ class SceneAnalyzer(
         self.tag_size_m = float(self.get_parameter('tag_size_m').value)
         self.apriltag_min_y_m = float(
             self.get_parameter('apriltag_min_y_m').value)
-        if not math.isfinite(self.apriltag_min_y_m):
-            raise ValueError('apriltag_min_y_m must be finite.')
+        if (not math.isfinite(self.apriltag_min_y_m)
+                or self.apriltag_min_y_m >= 0.0):
+            raise ValueError('apriltag_min_y_m must be negative and finite.')
         self.cube_color_criteria = CubeColorCriteria(
             min_band_pixels=int(self.get_parameter(
                 'cube_color_min_band_pixels').value),
@@ -527,6 +534,12 @@ class SceneAnalyzer(
         if not math.isfinite(float(goal_request.work_surface_height_m)):
             self.get_logger().warning('Rejecting non-finite work surface height.')
             return GoalResponse.REJECT
+        apriltag_max_depth_m = float(getattr(
+            goal_request, 'apriltag_max_depth_m', 0.0))
+        if (not math.isfinite(apriltag_max_depth_m)
+                or apriltag_max_depth_m < 0.0):
+            self.get_logger().warning('Rejecting invalid AprilTag maximum depth.')
+            return GoalResponse.REJECT
         if getattr(goal_request, 'classify_pp_tags', False):
             if (not math.isfinite(goal_request.pp_reference_z_m)
                     or not math.isfinite(goal_request.pp_reference_z_tolerance_m)
@@ -756,6 +769,12 @@ class SceneAnalyzer(
         x_max = float(goal_handle.request.table_search_x_max_m)
         y_min = float(goal_handle.request.table_search_y_min_m)
         y_max = float(goal_handle.request.table_search_y_max_m)
+        apriltag_max_depth_m = float(getattr(
+            goal_handle.request, 'apriltag_max_depth_m', 0.0))
+        apriltag_min_y_m = _apriltag_minimum_y(
+            apriltag_max_depth_m,
+            getattr(self, 'apriltag_min_y_m', -0.35),
+        )
         table_requested = bool(
             int(goal_handle.request.requested_detectors) & TABLE_SURFACE)
         grid_width = (
@@ -775,6 +794,7 @@ class SceneAnalyzer(
             table_grid_resolution_m=resolution if table_requested else 0.0,
             table_grid_width=grid_width,
             table_grid_height=grid_height,
+            apriltag_min_y_m=apriltag_min_y_m,
         )
         cell_count = grid_width * grid_height
         session.table_cell_observations = [0] * cell_count
@@ -1209,7 +1229,7 @@ class SceneAnalyzer(
                         pose_camera, base_transform)
                     y = pose_base.pose.position.y
                     if (not math.isfinite(y)
-                            or y < getattr(self, 'apriltag_min_y_m', -0.35)):
+                            or y < session.apriltag_min_y_m):
                         continue
                     accepted_indices.append(index)
                     base_items.append(self.to_stamped_detection_from_item(

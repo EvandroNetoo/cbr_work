@@ -283,6 +283,12 @@ cada observação. Não completa a busca de uma tag ausente antes de considerar
 as outras. A memória conserva as posições das demais tags; só a tag coletada
 é removida. Históricos são separados por área, posição e iluminação.
 
+O Mission Manager calcula `apriltag_max_depth_m` somando a distância frontal
+atual da mesa a `apriltag_table_distance_margin_cm` (20 cm por padrão) e envia
+esse limite a cada action que pode analisar AprilTags. Por exemplo, a 4 cm da
+mesa o alcance válido é 24 cm; a 20 cm, é 40 cm. O Vision aplica o limite antes
+de escolher a melhor pose por ID, acumular votos de cor e gerar o debug.
+
 Em visitas com `place_in_container`, a observação solicita o detector HSV de
 containers também em áreas PP; a classificação de referências PP permanece
 ativa e independente. Organização de alojamentos PP continua usando AprilTags.

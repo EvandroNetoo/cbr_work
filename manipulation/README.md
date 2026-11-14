@@ -65,6 +65,11 @@ após o alinhamento configurado. Chamadas isoladas
 mantêm `false` por padrão. Tentativas internas no mesmo ponto reutilizam a
 primeira captura, sem repetir fotografias a cada tentativa de planejamento.
 
+As actions que podem analisar AprilTags recebem `apriltag_max_depth_m` e
+repassam o limite à sessão do Vision. O Mission Manager preenche esse valor com
+a distância frontal atual da mesa mais a margem configurada. Zero mantém a
+compatibilidade de chamadas isoladas e seleciona o limite padrão do Vision.
+
 Após confirmar o cubo, o feedback passa para `APPROACHING` antes de calcular
 a pose de coleta e preparar o braço. Na SH, isso precede a passagem por
 `home` e a pose baixa. A tentativa que apenas solicita alinhamento da base

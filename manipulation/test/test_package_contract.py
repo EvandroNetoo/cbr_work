@@ -36,6 +36,12 @@ def test_actions_cover_pick_cargo_and_semantic_placements():
     stack = (actions / 'StackObject.action').read_text()
     assert 'int32 support_tag_id' in stack
     assert 'float32 ws_height_cm' in stack
+    for action in (
+        'PickObject', 'PlaceOnTable', 'StackObject',
+        'PlaceOnPrecisionTable',
+    ):
+        assert 'float64 apriltag_max_depth_m' in (
+            actions / f'{action}.action').read_text()
     for action in ('PickObject', 'PlaceOnTable', 'PlaceInContainer', 'StackObject'):
         assert 'interfaces/SceneObservation scene_observation' in (
             actions / f'{action}.action').read_text()

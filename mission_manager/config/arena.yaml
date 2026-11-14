@@ -16,7 +16,7 @@ async_motion_defaults:
 # Padrão usado por todas as áreas; um bloco alignment local pode sobrescrever
 # somente os campos que forem diferentes.
 alignment_defaults:
-  distance_mm: 200
+  distance_mm: 40
   tolerance_mm: 5
   timeout_s: 10.0
 
@@ -117,6 +117,11 @@ service_areas:
       distance_mm: 80
     pickup_recovery:
       safety_search_distance_mm: 100
+    # apriltag_observation_state: detect_apriltags_inclined
+    # alignment:
+    #   distance_mm: 200
+    # pickup_recovery:
+    #   safety_search_distance_mm: 210
 
     async_motion:
       table_mode: disabled
@@ -129,6 +134,11 @@ service_areas:
     type: WS
     async_motion:
       table_mode: always
+    # apriltag_observation_state: detect_apriltags_inclined
+    # alignment:
+    #   distance_mm: 200
+    # pickup_recovery:
+    #   safety_search_distance_mm: 210
 
   PP:
     x_m: 2.600
@@ -165,7 +175,6 @@ service_areas:
     yaw_rad: 1.570
     height_cm: 16.0
     type: ST
-    apriltag_observation_state: detect_apriltags_inclined
 
   WS_4:
     x_m: 5.000
@@ -173,7 +182,6 @@ service_areas:
     yaw_rad: 1.570
     height_cm: 16.0
     type: WS
-    apriltag_observation_state: detect_apriltags_inclined
 
   WS_5:
     x_m: 5.000
@@ -181,7 +189,6 @@ service_areas:
     yaw_rad: -1.570
     height_cm: 16.0
     type: WS
-    apriltag_observation_state: detect_apriltags_inclined
 
   # Exemplo completo de área de serviço (valores ilustrativos).
   # Para usar, descomente o bloco abaixo e ajuste o ID e os valores.

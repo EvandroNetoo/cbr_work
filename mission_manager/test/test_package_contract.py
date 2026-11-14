@@ -56,6 +56,14 @@ def test_execute_mission_contract_reports_step_and_completion():
     assert 'string operation' in action
 
 
+def test_apriltag_table_margin_defaults_to_twenty_centimeters():
+    config = yaml.safe_load(
+        (PACKAGE / 'config' / 'mission_manager.yaml').read_text())
+    parameters = config['mission_manager']['ros__parameters']
+
+    assert parameters['apriltag_table_distance_margin_cm'] == 20.0
+
+
 def test_follow_wall_safety_parameters_are_enabled_by_default():
     config = yaml.safe_load(
         (PACKAGE / 'config' / 'mission_manager.yaml').read_text())

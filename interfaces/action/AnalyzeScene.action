@@ -9,6 +9,9 @@ builtin_interfaces/Duration duration
 # Work-surface height relative to floor_frame. HSV detection uses TF to
 # express the known container top plane in base_frame.
 float64 work_surface_height_m
+# Inclusive AprilTag depth in base_frame. A tag is accepted when
+# pose.position.y >= -apriltag_max_depth_m. Zero uses the Vision node default.
+float64 apriltag_max_depth_m
 # Rectangular base-frame region sampled independently of any gripper geometry.
 float64 table_search_x_min_m
 float64 table_search_x_max_m

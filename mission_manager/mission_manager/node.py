@@ -84,6 +84,11 @@ class MissionManager(PrecisionRuntime, Node):
             or not hasattr(PickObject.Result(), 'used_observed_detection')
             or not hasattr(PickObject.Result, 'RECOVERY_ALIGNMENT_REQUIRED')
             or not hasattr(StackObject.Goal(), 'require_alignment')
+            or not hasattr(AnalyzeScene.Goal(), 'apriltag_max_depth_m')
+            or not hasattr(PickObject.Goal(), 'apriltag_max_depth_m')
+            or not hasattr(StackObject.Goal(), 'apriltag_max_depth_m')
+            or not hasattr(PlaceOnTable.Goal(), 'apriltag_max_depth_m')
+            or not hasattr(PlaceOnPrecisionTable.Goal(), 'apriltag_max_depth_m')
             or not hasattr(StackObject.Result, 'RECOVERY_ALIGNMENT_REQUIRED')
             or not hasattr(PrepareManipulator.Goal(), 'gripper_loaded')
             or not hasattr(PrepareManipulator.Goal(), 'profile')
@@ -123,6 +128,7 @@ class MissionManager(PrecisionRuntime, Node):
             'deposit_lateral_retreat.threshold_mm': 100,
             'deposit_lateral_retreat.distance_mm': 50,
             'vision_action': '/vision/analyze_scene',
+            'apriltag_table_distance_margin_cm': 20.0,
             'prepare_action': '/manipulation/prepare',
             'pick_action': '/manipulation/pick',
             'store_action': '/manipulation/store',
@@ -163,6 +169,9 @@ class MissionManager(PrecisionRuntime, Node):
         self._navigation_pose_recovery_radius_m = (
             self._nonnegative_float_parameter(
                 'navigation_pose_recovery_radius_m'))
+        self._apriltag_table_distance_margin_cm = (
+            self._nonnegative_float_parameter(
+                'apriltag_table_distance_margin_cm'))
 
         self._wall_max_alignment_error_mm = (
             self._nonnegative_integer_parameter(
@@ -1194,6 +1203,21 @@ class MissionManager(PrecisionRuntime, Node):
     def _configure_observation_goal(self, goal, area_id=None) -> None:
         goal.observation_state = self._apriltag_observation_state(area_id)
 
+    def _configure_apriltag_depth(self, goal) -> None:
+        """Set the per-request Vision limit from wall distance plus margin."""
+        if not hasattr(goal, 'apriltag_max_depth_m'):
+            return
+        wall_distance_mm = self._current_wall_distance_mm
+        if (wall_distance_mm is None
+                or not math.isfinite(float(wall_distance_mm))
+                or float(wall_distance_mm) < 0.0):
+            goal.apriltag_max_depth_m = 0.0
+            return
+        margin_cm = float(getattr(
+            self, '_apriltag_table_distance_margin_cm', 20.0))
+        goal.apriltag_max_depth_m = (
+            float(wall_distance_mm) / 1000.0 + margin_cm / 100.0)
+
     def _run_area_motion(self, prepare, movement, *, boundary=False, area_id=None):
         config = self._async_motion_config(area_id)
         enabled = config.approach_departure_enabled if boundary else config.table_mode == 'always'
@@ -1968,6 +1992,7 @@ class MissionManager(PrecisionRuntime, Node):
     def _default_place_goal(self, height_cm: float) -> PlaceOnTable.Goal:
         """Build the final deterministic table-placement request."""
         goal = PlaceOnTable.Goal()
+        self._configure_apriltag_depth(goal)
         self._configure_observation_goal(goal)
         goal.ws_height_cm = float(height_cm)
         goal.use_fallback_pose = True
@@ -2435,6 +2460,7 @@ class MissionManager(PrecisionRuntime, Node):
             goal.tag_id = int(step.tag_id)
             goal.profile = 'shelf_front' if shelf_pick else ''
             self._configure_observation_goal(goal)
+            self._configure_apriltag_depth(goal)
             self._configure_pp_goal(goal)
             if direct_detection is not None:
                 goal.use_observed_detection = True
@@ -2596,6 +2622,7 @@ class MissionManager(PrecisionRuntime, Node):
                     continue
                 break
             positioned_from_memory = False
+            self._configure_apriltag_depth(goal)
             result = self._call_manipulation_action(
                 client,
                 goal,
@@ -2845,6 +2872,7 @@ class MissionManager(PrecisionRuntime, Node):
             alignment_completed = True
         pp_retry_count = 0
         while True:
+            self._configure_apriltag_depth(goal)
             goal.require_alignment = not alignment_completed
             if not precision:
                 previous_pose = self._stack_previous_pose(reference_tag_id)
@@ -3217,6 +3245,7 @@ class MissionManager(PrecisionRuntime, Node):
                 if step.action == 'place_on_table':
                     goal = PlaceOnTable.Goal()
                     self._configure_observation_goal(goal)
+                    self._configure_apriltag_depth(goal)
                     goal.ws_height_cm = float(area.height_cm)
                     client = self._place_table_client
                 elif step.action == 'place_in_container':
@@ -3232,6 +3261,7 @@ class MissionManager(PrecisionRuntime, Node):
                 elif step.action == 'stack':
                     goal = StackObject.Goal()
                     self._configure_observation_goal(goal)
+                    self._configure_apriltag_depth(goal)
                     goal.support_tag_id = int(step.support_tag_id)
                     goal.ws_height_cm = float(area.height_cm)
                     client = self._stack_client
@@ -3240,6 +3270,7 @@ class MissionManager(PrecisionRuntime, Node):
                         raise ConfigurationError('place_on_precision_table exige área PP.')
                     goal = PlaceOnPrecisionTable.Goal()
                     self._configure_observation_goal(goal)
+                    self._configure_apriltag_depth(goal)
                     goal.reference_tag_id = int(step.reference_tag_id)
                     self._configure_pp_goal(goal)
                     goal.require_empty_slot = getattr(self, '_pp_organizing', False)
@@ -3334,6 +3365,7 @@ class MissionManager(PrecisionRuntime, Node):
             raise StepFailed('Observação de seleção requer garra vazia e carga conhecida.')
         self._prepare_for_pick_observation()
         goal = AnalyzeScene.Goal()
+        self._configure_apriltag_depth(goal)
         goal.requested_detectors = AnalyzeScene.Goal.APRILTAGS | AnalyzeScene.Goal.CONTAINERS_HSV
         self._configure_pp_goal(goal)
         if requested_detectors is not None:

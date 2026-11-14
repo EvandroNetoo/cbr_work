@@ -123,6 +123,8 @@ def simulated_manager(plan, visible=None):
     def analyze(goal):
         assert goal.duration.sec == 2
         assert goal.requested_detectors == AnalyzeScene.Goal.APRILTAGS | AnalyzeScene.Goal.CONTAINERS_HSV
+        assert goal.apriltag_max_depth_m == pytest.approx(
+            manager._current_wall_distance_mm / 1000.0 + 0.20)
         assert manager._world_state.snapshot()[1] == EMPTY
         events.append(('observe', manager._current_location))
         result = AnalyzeScene.Result()
@@ -138,6 +140,8 @@ def simulated_manager(plan, visible=None):
         PrepareManipulator, ManipulationResult.LOCATION_UNKNOWN))
 
     def pick(goal):
+        assert goal.apriltag_max_depth_m == pytest.approx(
+            manager._current_wall_distance_mm / 1000.0 + 0.20)
         events.append(('pick', goal.tag_id))
         scenes[manager._current_location].discard(goal.tag_id)
         result = outcome(PickObject, ManipulationResult.LOCATION_GRIPPER)

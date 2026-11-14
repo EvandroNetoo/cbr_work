@@ -26,6 +26,7 @@ except ModuleNotFoundError:
 
 from vision.constants import BLUE, RED
 from vision.scene_analyzer import (  # noqa: E402
+    _apriltag_minimum_y,
     _capture_request_succeeded,
     ContainerDebugFrame,
     SceneAnalyzer,
@@ -212,6 +213,7 @@ def test_profile_combines_apriltag_and_measured_bin3_parameters():
     assert parameters['nthreads'] == 3
     assert parameters['opencv_threads'] == 2
     assert parameters['apriltag_detection_rate_hz'] == 15.0
+    assert parameters['apriltag_min_y_m'] == pytest.approx(-0.45)
     assert parameters['hsv_container_detection_rate_hz'] == 12.0
     assert parameters['table_surface_detection_rate_hz'] == 8.0
     for color in ('white', 'black'):
@@ -220,6 +222,17 @@ def test_profile_combines_apriltag_and_measured_bin3_parameters():
             maximum = parameters[f'table_surface_{color}_max_{channel}']
             assert 0 <= minimum <= maximum <= 255
     assert not any(name.startswith('white_surface_') for name in parameters)
+
+
+@pytest.mark.parametrize('max_depth_m,expected_min_y_m', [
+    (0.24, -0.24),
+    (0.40, -0.40),
+    (0.0, -0.45),
+])
+def test_apriltag_goal_depth_resolves_to_inclusive_y_limit(
+        max_depth_m, expected_min_y_m):
+    assert _apriltag_minimum_y(max_depth_m, -0.45) == pytest.approx(
+        expected_min_y_m)
 
 
 def test_detector_rates_are_independent_and_all_wait_for_stabilization():
@@ -1035,7 +1048,7 @@ def test_apriltag_workspace_filters_duplicate_before_ranking_and_color_votes(
         monkeypatch, pp, local_y, limit, expected):
     analyzer, session, message, detections, transform, transforms = (
         _apriltag_frame_fixture(pp))
-    analyzer.apriltag_min_y_m = limit
+    session.apriltag_min_y_m = limit
     # Camera coordinates alone would accept both; apply the base translation.
     transform.transform.translation.y = -0.20
     detections[0].pose_t[1, 0] = local_y + 0.20

@@ -49,6 +49,7 @@ def test_pick_rejects_out_of_reach_tag_before_target_motion_or_retry():
         assert kwargs['analisar_apriltags'] is True
         assert kwargs['analisar_containers_hsv'] is True
         assert kwargs['analisar_mesa_branca'] is False
+        assert kwargs['apriltag_max_depth_m'] == pytest.approx(0.24)
         return [_detection(1), _detection(3)], []
 
     def pose(_detections, _tag_id, _duration):
@@ -72,6 +73,7 @@ def test_pick_rejects_out_of_reach_tag_before_target_motion_or_retry():
     goal = PickObject.Goal()
     goal.tag_id = 1
     goal.profile = 'tabletop'
+    goal.apriltag_max_depth_m = 0.24
 
     with pytest.raises(
         ObjectOutOfReach, match='fora da área de alcance'

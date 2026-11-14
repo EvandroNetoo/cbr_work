@@ -103,6 +103,10 @@ def _interfaces_are_compatible() -> bool:
         hasattr(PickObject.Result(), 'used_observed_detection'),
         hasattr(PickObject.Result, 'RECOVERY_ALIGNMENT_REQUIRED'),
         hasattr(StackObject.Goal(), 'require_alignment'),
+        hasattr(PickObject.Goal(), 'apriltag_max_depth_m'),
+        hasattr(StackObject.Goal(), 'apriltag_max_depth_m'),
+        hasattr(PlaceOnTable.Goal(), 'apriltag_max_depth_m'),
+        hasattr(PlaceOnPrecisionTable.Goal(), 'apriltag_max_depth_m'),
         hasattr(StackObject.Result, 'RECOVERY_ALIGNMENT_REQUIRED'),
         hasattr(PrepareManipulator.Goal(), 'gripper_loaded'),
         hasattr(PrepareManipulator.Goal(), 'profile'),
@@ -553,6 +557,7 @@ class ManipulationServer(Node):
         work_surface_height_m: float,
         table_bounds: tuple[float, float, float, float, float] | None = None,
         pp_request=None,
+        apriltag_max_depth_m: float = 0.0,
     ) -> tuple[list[Any], list[Any], TableSurfaceGrid | None]:
         mask = int(observation.requested_detectors)
         table_requested = bool(mask & SceneObservation.TABLE_SURFACE)
@@ -568,6 +573,7 @@ class ManipulationServer(Node):
             analisar_containers_hsv=bool(mask & SceneObservation.CONTAINERS_HSV),
             analisar_mesa_branca=table_requested,
             altura_mesa_m=float(work_surface_height_m),
+            apriltag_max_depth_m=float(apriltag_max_depth_m),
             mesa_x_min_m=bounds[0],
             mesa_x_max_m=bounds[1],
             mesa_y_min_m=bounds[2],
@@ -820,7 +826,8 @@ class ManipulationServer(Node):
                             tags, _containers, _table = self._analyze_for_operation(
                                 'pick', duration, scene_observation,
                                 work_surface_height_m=float(request.ws_height_cm) / 100.0,
-                                pp_request=request)
+                                pp_request=request,
+                                apriltag_max_depth_m=request.apriltag_max_depth_m)
                             pick_tags = ([tag for tag in tags if not _pp_is_reference(tag, request)]
                                          if getattr(request, 'classify_pp_tags', False) else tags)
                             snapshot_tags = list(pick_tags)
@@ -1793,6 +1800,8 @@ class ManipulationServer(Node):
                         analysis_bounds[2], analysis_bounds[3],
                         float(profile.search_step_m),
                     ),
+                    apriltag_max_depth_m=(
+                        goal_handle.request.apriltag_max_depth_m),
                 )
             except OperacaoCancelada:
                 raise
@@ -2013,6 +2022,8 @@ class ManipulationServer(Node):
                     operation_name, duration, scene_observation,
                     work_surface_height_m=(float(goal_handle.request.ws_height_cm) / 100.0),
                     pp_request=goal_handle.request if profile_name == 'precision_table' else None,
+                    apriltag_max_depth_m=(
+                        goal_handle.request.apriltag_max_depth_m),
                 )
                 reference_tags = tags
                 request = goal_handle.request

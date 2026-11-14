@@ -231,6 +231,7 @@ class ExecutorDoMoveIt:
         analisar_containers_hsv: bool = False,
         analisar_mesa_branca: bool = False,
         altura_mesa_m: float = 0.0,
+        apriltag_max_depth_m: float = 0.0,
         mesa_x_min_m: float = 0.0,
         mesa_x_max_m: float = 0.0,
         mesa_y_min_m: float = 0.0,
@@ -291,6 +292,7 @@ class ExecutorDoMoveIt:
         objetivo.duration.sec = segundos
         objetivo.duration.nanosec = nanossegundos
         objetivo.work_surface_height_m = float(altura_mesa_m)
+        objetivo.apriltag_max_depth_m = float(apriltag_max_depth_m)
         objetivo.table_search_x_min_m = float(mesa_x_min_m)
         objetivo.table_search_x_max_m = float(mesa_x_max_m)
         objetivo.table_search_y_min_m = float(mesa_y_min_m)

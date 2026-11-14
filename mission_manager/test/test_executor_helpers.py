@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from action_msgs.msg import GoalStatus
 from builtin_interfaces.msg import Time
 from interfaces.action import (
-    ExecuteMission, FollowWall, PickObject, PlaceInContainer, PlaceOnPrecisionTable,
+    AnalyzeScene, ExecuteMission, FollowWall, PickObject, PlaceInContainer, PlaceOnPrecisionTable,
     PlaceOnTable, StackObject, PrepareManipulator, RetrieveObject,
 )
 from interfaces.msg import (
@@ -70,6 +70,22 @@ def _arena():
 def _attach_world_state(manager):
     manager._world_state = WorldState(['left', 'right'])
     manager._publish_world_state = lambda: None
+
+
+@pytest.mark.parametrize('wall_mm,expected_depth_m', [
+    (40.0, 0.24),
+    (200.0, 0.40),
+])
+def test_mission_configures_apriltag_depth_from_table_distance_and_margin(
+        wall_mm, expected_depth_m):
+    manager = MissionManager.__new__(MissionManager)
+    manager._current_wall_distance_mm = wall_mm
+    manager._apriltag_table_distance_margin_cm = 20.0
+    goal = AnalyzeScene.Goal()
+
+    manager._configure_apriltag_depth(goal)
+
+    assert goal.apriltag_max_depth_m == pytest.approx(expected_depth_m)
 
 
 @pytest.mark.parametrize('local_distance', [None, 80])
