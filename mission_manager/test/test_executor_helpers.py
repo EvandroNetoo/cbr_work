@@ -2972,6 +2972,35 @@ def test_safety_pick_scans_seven_lit_then_seven_dark_and_restores_led(finish):
     assert commands == [('hold', True), ('led', False), ('led', True), ('hold', False)]
 
 
+@pytest.mark.parametrize('lit,dark,expected_phases', [
+    (True, True, [False, True]),
+    (True, False, [False]),
+    (False, True, [True]),
+    (False, False, []),
+])
+def test_safety_search_led_phases_are_independently_configurable(
+        lit, dark, expected_phases):
+    manager = _safety_manager()
+    manager._arena = replace(manager._arena, pickup_recovery=replace(
+        manager._arena.pickup_recovery,
+        safety_search_led_on_enabled=lit,
+        safety_search_led_off_enabled=dark))
+    commands = []
+    manager._set_vision_resource = lambda client, _name, enabled: commands.append(
+        (client, enabled))
+    observations = []
+
+    with manager._search_session():
+        while manager._move_to_next_safety_position('apriltags'):
+            observations.append(bool(getattr(manager, '_search_led_off', False)))
+
+    count = len(manager._arena.pickup_recovery.safety_search_positions_mm)
+    assert observations == [phase for phase in expected_phases for _ in range(count)]
+    assert commands == (
+        [('hold', True), ('led', False), ('led', True), ('hold', False)]
+        if dark else [])
+
+
 def test_second_tag_reuses_lit_safety_observations_and_saves_other_tags():
     manager = _safety_manager()
     manager._visited_search_positions = {'WS_1': {0, 250, -250}}

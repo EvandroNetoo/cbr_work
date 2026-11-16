@@ -93,6 +93,8 @@ def test_area_recovery_merges_partial_overrides_and_keeps_global_defaults(tmp_pa
     ({'pickup_recovery': {'search_positions_mm': [0, 400]}}, 'search_positions_mm'),
     ({'pickup_recovery': {'minimum_lateral_position_mm': -100}}, 'search_positions_mm'),
     ({'pickup_recovery': {'safety_search_positions_mm': [400]}}, 'safety_search_positions_mm'),
+    ({'pickup_recovery': {'safety_search_led_on_enabled': 1}}, 'safety_search_led_on_enabled'),
+    ({'pickup_recovery': {'safety_search_led_off_enabled': 'false'}}, 'safety_search_led_off_enabled'),
     ({'table_place_search_positions_mm': []}, 'table_place_search_positions_mm'),
     ({'table_place_search_positions_mm': [0, 0]}, 'table_place_search_positions_mm'),
     ({'table_place_search_positions_mm': [100]}, 'table_place_search_positions_mm'),
@@ -530,6 +532,24 @@ def test_safety_search_configuration_limits(tmp_path, positions, distance):
     else:
         with pytest.raises(ConfigurationError, match='safety_search'):
             load_arena(path)
+
+
+def test_safety_search_led_flags_are_loaded_and_inherited(tmp_path):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['pickup_recovery'].update({
+        'safety_search_led_on_enabled': False,
+        'safety_search_led_off_enabled': True,
+    })
+    raw['service_areas']['WS_1']['pickup_recovery'] = {
+        'safety_search_led_off_enabled': False,
+    }
+    arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+    assert not arena.pickup_recovery.safety_search_led_on_enabled
+    assert arena.pickup_recovery.safety_search_led_off_enabled
+    local = arena.service_areas['WS_1'].pickup_recovery
+    assert not local.safety_search_led_on_enabled
+    assert not local.safety_search_led_off_enabled
 
 
 @pytest.mark.parametrize('reference', [42, -1, True, '42', None])

@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from network_config import load_network
+from network_config import interface_for_address, load_network
 
 
 def configuration(role, env=os.environ):
@@ -50,12 +50,9 @@ def configuration(role, env=os.environ):
     network = load_network(env.get('CBR_NETWORK_CONFIG'))
     addr = network['CBR_RASPBERRY_WIFI_IP']
     if role == 'rasp':
-        interfaces = json.loads(subprocess.check_output(
-            ['ip', '-j', '-4', 'addr', 'show', 'dev', 'wlan0'], text=True))
-        addresses = [item['local'] for interface in interfaces
-                     for item in interface.get('addr_info', [])]
-        if addr not in addresses:
-            raise ValueError('CBR_RASPBERRY_WIFI_IP não está atribuído a wlan0')
+        # Predictable interface names vary between onboard and USB Wi-Fi.
+        # Validate ownership of the configured address without assuming wlan0.
+        interface_for_address(addr)
         config['listen']['endpoints'] = [f'tcp/{addr}:7447']
     else:
         config['connect']['endpoints'] = [f'tcp/{addr}:7447']

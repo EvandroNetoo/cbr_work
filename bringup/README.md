@@ -339,8 +339,9 @@ limpe somente esses links do pacote (não os arquivos regulares):
 find ~/ros2_ws/build/bringup ~/ros2_ws/install/bringup -xtype l -delete
 ```
 
-A bridge escuta somente no IPv4 configurado de wlan0 e o firewall restringe
-TCP7447 ao notebook. Scouting e REST estão desabilitados. As bridges não usam
+A bridge escuta somente no IPv4 configurado, independentemente do nome da
+interface, e o firewall restringe TCP7447 ao notebook. Scouting e REST estão
+desabilitados. As bridges não usam
 filtros allow/deny: **todos os tópicos, serviços e actions são permitidos por
 padrão nas duas direções**, preservando nomes e tipos. Não é necessário cadastrar
 cada action nova. Isso inclui cmd_vel, controle de hardware e serviços de escrita

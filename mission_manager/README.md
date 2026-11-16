@@ -546,12 +546,14 @@ service_areas:
 
 Após esgotar a busca padrão, coleta e empilhamento tentam
 `pickup_recovery.safety_search_positions_mm` à distância de parede
-`pickup_recovery.safety_search_distance_mm`. A arena configura 60 mm e
-`[-375, -250, -125, 0, 125, 250, 375]`. Primeiro a varredura usa LED ligado;
-se o alvo continuar ausente, repete os sete pontos com LED apagado. O serviço
+`pickup_recovery.safety_search_distance_mm`. Primeiro a varredura usa LED ligado;
+se o alvo continuar ausente, repete os pontos configurados com LED apagado. O serviço
 `/vision/hold_led_off` impede que cada análise religue o LED durante essa fase.
 O LED volta a ligar ao terminar a busca, inclusive em falha ou cancelamento.
-Uma lista de segurança vazia desativa as duas varreduras extras.
+`safety_search_led_on_enabled` e `safety_search_led_off_enabled` habilitam cada
+fase independentemente. Com ambas habilitadas, a fase iluminada ocorre primeiro;
+com ambas desabilitadas, nenhuma varredura extra é executada. Uma lista de
+segurança vazia também desativa as duas varreduras extras.
 
 O histórico de segurança separa área, alinhamento, iluminação e detector.
 Se X foi encontrado após quatro pontos de segurança iluminados, a busca de Y

@@ -2,14 +2,33 @@
 """Read the single operational network file without executing shell code."""
 import argparse
 import ipaddress
+import json
 import os
 from pathlib import Path
 import re
+import subprocess
 
 IP_KEYS = ('CBR_BANANA_WIFI_IP', 'CBR_RASPBERRY_WIFI_IP',
            'CBR_NOTEBOOK_WIFI_IP', 'CBR_NOTEBOOK_WIFI_IP_WSL')
 USER_KEYS = ('CBR_BANANA_USER', 'CBR_RASPBERRY_USER')
 KEYS = IP_KEYS + USER_KEYS
+
+
+def interface_for_address(address):
+    """Return the local interface owning address, without assuming its name."""
+    interfaces = json.loads(subprocess.check_output(
+        ['ip', '-j', '-4', 'addr', 'show'], text=True))
+    matches = [
+        interface['ifname']
+        for interface in interfaces
+        if any(item.get('local') == address
+               for item in interface.get('addr_info', []))
+    ]
+    if len(matches) != 1:
+        detail = ('não está atribuído' if not matches
+                  else 'está atribuído a mais de uma interface')
+        raise ValueError(f'{address} {detail} nesta máquina')
+    return matches[0]
 
 
 def load_network(path=None):

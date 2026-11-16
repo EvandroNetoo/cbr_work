@@ -56,6 +56,8 @@ class PickupRecoveryConfig:
     search_positions_mm: tuple[int, ...]
     safety_search_distance_mm: int = 60
     safety_search_positions_mm: tuple[int, ...] = ()
+    safety_search_led_on_enabled: bool = True
+    safety_search_led_off_enabled: bool = True
     shelf_preferred_tag_x_m: float = 0.0
     shelf_preferred_tag_y_m: float = -0.22
     stack_preferred_tag_x_m: float = 0.0

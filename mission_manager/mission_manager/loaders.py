@@ -251,6 +251,7 @@ def _pickup_recovery(raw_value: Any, context: str,
             'preferred_tag_y_m', 'wall_tolerance_mm', 'travel_tolerance_mm',
             'timeout_s', 'max_reposition_attempts', 'search_positions_mm',
             'safety_search_distance_mm', 'safety_search_positions_mm',
+            'safety_search_led_on_enabled', 'safety_search_led_off_enabled',
             'shelf_preferred_tag_x_m', 'shelf_preferred_tag_y_m',
             'stack_preferred_tag_x_m', 'stack_preferred_tag_y_m',
             'precision_preferred_tag_x_m', 'precision_preferred_tag_y_m',
@@ -349,6 +350,12 @@ def _pickup_recovery(raw_value: Any, context: str,
     return PickupRecoveryConfig(
         safety_search_distance_mm=safety_distance,
         safety_search_positions_mm=safety_positions,
+        safety_search_led_on_enabled=_boolean(
+            raw.get('safety_search_led_on_enabled', True),
+            f'{context}.safety_search_led_on_enabled'),
+        safety_search_led_off_enabled=_boolean(
+            raw.get('safety_search_led_off_enabled', True),
+            f'{context}.safety_search_led_off_enabled'),
         precision_preferred_tag_x_m=_number(
             raw.get('precision_preferred_tag_x_m', 0.0),
             f'{context}.precision_preferred_tag_x_m'),

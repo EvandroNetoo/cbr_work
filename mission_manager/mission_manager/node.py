@@ -1817,8 +1817,15 @@ class MissionManager(PrecisionRuntime, Node):
         config = self._area_pickup_config()
         if not config.safety_search_positions_mm:
             return False
+        enabled_phases = {
+            1: getattr(config, 'safety_search_led_on_enabled', True),
+            2: getattr(config, 'safety_search_led_off_enabled', True),
+        }
         phase = max(1, getattr(self, '_search_phase', 0))
         while phase <= 2:
+            if not enabled_phases[phase]:
+                phase += 1
+                continue
             if phase != getattr(self, '_search_phase', 0):
                 self._search_phase = phase
                 self._last_table_observation = None

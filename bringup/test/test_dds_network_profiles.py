@@ -20,11 +20,11 @@ def test_wsl_uses_mirrored_interface_spdp_without_redundancy():
     assert domain.findtext('c:Discovery/c:ParticipantIndex', namespaces=NS) == 'auto'
 
 
-@pytest.mark.parametrize('role,own,other,wifi', [
-    ('banana', '10.50.0.1', '10.50.0.2', 'wlan1'),
-    ('rasp', '10.50.0.2', '10.50.0.1', 'wlan0'),
+@pytest.mark.parametrize('role,own,other', [
+    ('banana', '10.50.0.1', '10.50.0.2'),
+    ('rasp', '10.50.0.2', '10.50.0.1'),
 ])
-def test_only_cable_peers_and_interface_are_allowed(role, own, other, wifi):
+def test_only_cable_peers_and_interface_are_allowed(role, own, other):
     domain = ET.parse(CONFIG / f'cyclonedds_{role}.xml').find('c:Domain', NS)
     general = domain.find('c:General', NS)
     interfaces = general.findall('c:Interfaces/c:NetworkInterface', NS)

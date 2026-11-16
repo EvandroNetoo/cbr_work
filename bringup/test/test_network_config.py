@@ -7,7 +7,7 @@ import pytest
 
 SCRIPTS = Path(__file__).parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
-from network_config import load_network
+from network_config import interface_for_address, load_network
 from zenoh_session import configuration
 
 
@@ -50,8 +50,11 @@ def test_duplicate_addresses_rejected(network):
 def test_bridge_uses_central_file_instead_of_old_ip_environment(network, monkeypatch):
     env = {'CBR_NETWORK_CONFIG': str(network), 'CBR_WIFI_IP': '192.0.2.99',
            'CBR_ROBOT_WIFI_IP': '192.0.2.98'}
-    monkeypatch.setattr('zenoh_session.subprocess.check_output',
-                        lambda *args, **kw: json.dumps([{'addr_info': [{'local': '192.0.2.20'}]}]))
+    monkeypatch.setattr('network_config.subprocess.check_output',
+                        lambda *args, **kw: json.dumps([
+                            {'ifname': 'wlx088af13ae7c1',
+                             'addr_info': [{'local': '192.0.2.20'}]},
+                        ]))
     robot = configuration('rasp', env)
     notebook = configuration('notebook', env)
     assert robot['listen']['endpoints'] == ['tcp/192.0.2.20:7447']
@@ -99,10 +102,23 @@ def test_notebook_bridge_rejects_invalid_local_domain(network, domain):
 
 
 def test_robot_cannot_bind_an_address_missing_from_wifi(network, monkeypatch):
-    monkeypatch.setattr('zenoh_session.subprocess.check_output',
-                        lambda *args, **kw: json.dumps([{'addr_info': [{'local': '192.0.2.88'}]}]))
-    with pytest.raises(ValueError, match='wlan0'):
+    monkeypatch.setattr('network_config.subprocess.check_output',
+                        lambda *args, **kw: json.dumps([
+                            {'ifname': 'wlan1',
+                             'addr_info': [{'local': '192.0.2.88'}]},
+                        ]))
+    with pytest.raises(ValueError, match='não está atribuído'):
         configuration('rasp', {'CBR_NETWORK_CONFIG': str(network)})
+
+
+def test_interface_is_discovered_from_address_not_name(monkeypatch):
+    monkeypatch.setattr('network_config.subprocess.check_output',
+                        lambda *args, **kw: json.dumps([
+                            {'ifname': 'wlan1', 'addr_info': [{'local': '192.0.2.10'}]},
+                            {'ifname': 'wlx088af13ae7c1',
+                             'addr_info': [{'local': '192.0.2.20'}]},
+                        ]))
+    assert interface_for_address('192.0.2.20') == 'wlx088af13ae7c1'
 
 
 def test_firewall_allows_both_notebook_addresses(network, monkeypatch):
@@ -113,6 +129,7 @@ def test_firewall_allows_both_notebook_addresses(network, monkeypatch):
                             capture_output=True, text=True, check=True)
     assert 'ip saddr 192.0.2.30 tcp dport 7447 accept' in result.stdout
     assert 'ip saddr 192.0.2.40 tcp dport 7447 accept' in result.stdout
+    assert 'ip daddr 192.0.2.20' in result.stdout
     assert 'tcp dport 7447 drop' in result.stdout
     assert '22' not in result.stdout  # No SSH rule is introduced.
 
@@ -126,10 +143,9 @@ def test_firewall_allows_local_ethernet_address_delivery_on_loopback(network, ro
                             env=dict(os.environ, CBR_NETWORK_CONFIG=str(network)),
                             capture_output=True, text=True, check=True)
     assert 'ip daddr 10.50.0.0/30 oifname != { "eth0", "lo" } meta l4proto udp drop' in result.stdout
-    wifi = 'wlan1' if role == 'banana' else 'wlan0'
-    assert f'iifname "{wifi}" udp dport 9900-10039 drop' in result.stdout
-    assert f'oifname "{wifi}" udp dport 9900-10039 drop' in result.stdout
-    assert f'oifname "{wifi}" udp sport 9900-10039 drop' in result.stdout
+    assert 'iifname != { "eth0", "lo" } udp dport 9900-10039 drop' in result.stdout
+    assert 'oifname != { "eth0", "lo" } udp dport 9900-10039 drop' in result.stdout
+    assert 'oifname != { "eth0", "lo" } udp sport 9900-10039 drop' in result.stdout
 
 
 @pytest.mark.parametrize('ssh_status', [0, 1])
