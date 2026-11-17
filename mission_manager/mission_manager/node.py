@@ -1228,10 +1228,10 @@ class MissionManager(PrecisionRuntime, Node):
         prepare()
         return movement()
 
-    def _prepare_for_pick_observation(self) -> None:
+    def _prepare_for_pick_observation(self, *, gripper_loaded: bool = False) -> None:
         goal = PrepareManipulator.Goal()
         goal.mode = PrepareManipulator.Goal.OBSERVATION
-        goal.gripper_loaded = False
+        goal.gripper_loaded = gripper_loaded
         arena = getattr(self, '_arena', None)
         area = (arena.service_areas.get(getattr(self, '_current_location', None))
                 if arena is not None else None)
@@ -2461,7 +2461,7 @@ class MissionManager(PrecisionRuntime, Node):
                     )
         reposition_count = 0
         while True:
-            if config.always_align_before_pick:
+            if config.always_align_before_pick_and_container_place:
                 if direct_detection is None:
                     self._observe_visit()
                     direct_detection = self._take_direct_pick_detection(int(step.tag_id))
@@ -2630,11 +2630,20 @@ class MissionManager(PrecisionRuntime, Node):
                      else self._area_pickup_config().search_positions_mm)
         container_deposit_attempts = 0
         positioned_from_memory = False
+        align_container = (step.action == 'place_in_container'
+                           and self._area_pickup_config().always_align_before_pick_and_container_place)
         if step.action == 'place_in_container':
             color = int(goal.container_color)
-            positioned_from_memory = self._position_from_container_memory(
-                color)
+            if not align_container:
+                positioned_from_memory = self._position_from_container_memory(color)
         while True:
+            if align_container:
+                scene = self._scene_at_current_position()
+                # A positive observation still authorizes alignment here, even
+                # when this search point was already visited during selection.
+                positioned_from_memory = positioned_from_memory or bool(
+                    scene is not None and scene.containers_observed
+                    and color in scene.detected_container_colors)
             if (
                 step.action == 'place_in_container'
                 and not positioned_from_memory
@@ -2658,6 +2667,20 @@ class MissionManager(PrecisionRuntime, Node):
                     continue
                 break
             positioned_from_memory = False
+            if align_container:
+                self._observe_visit(
+                    requested_detectors=AnalyzeScene.Goal.CONTAINERS_HSV,
+                    allow_loaded_gripper=True)
+                if self._current_observation_excludes_container(color):
+                    self._container_observations.pop((self._current_location, color), None)
+                    self._mark_current_search_position(visited, positions)
+                    if self._move_to_next_place_search_position(step, visited, positions):
+                        container_deposit_attempts = 0
+                        continue
+                    break
+                self._position_from_container_memory(color)
+                # PlaceInContainer captures a new scene after this alignment;
+                # a missing target follows the existing search/fallback path.
             self._configure_apriltag_depth(goal)
             result = self._call_manipulation_action(
                 client,
@@ -3394,12 +3417,16 @@ class MissionManager(PrecisionRuntime, Node):
             else:
                 self._execute_manipulation(step, slot_movement)
 
-    def _observe_visit(self, *, requested_detectors: int | None = None) -> None:
+    def _observe_visit(self, *, requested_detectors: int | None = None,
+                       allow_loaded_gripper: bool = False) -> None:
         """Observe without requesting any particular object or physical pick."""
         known, gripper, _slots = self._world_state.snapshot()
-        if not known or gripper != EMPTY:
+        if not known or (gripper != EMPTY and not allow_loaded_gripper):
             raise StepFailed('Observação de seleção requer garra vazia e carga conhecida.')
-        self._prepare_for_pick_observation()
+        if gripper != EMPTY:
+            self._prepare_for_pick_observation(gripper_loaded=True)
+        else:
+            self._prepare_for_pick_observation()
         goal = AnalyzeScene.Goal()
         self._configure_apriltag_depth(goal)
         goal.requested_detectors = AnalyzeScene.Goal.APRILTAGS | AnalyzeScene.Goal.CONTAINERS_HSV
@@ -3442,7 +3469,7 @@ class MissionManager(PrecisionRuntime, Node):
         class ObservationResult:
             scene_observation = scene
         self._remember_scene_observations(ObservationResult())
-        self._direct_pick_observation = self._last_table_observation
+        self._direct_pick_observation = self._last_table_observation if gripper == EMPTY else None
 
     def _scheduler_observed_together(self):
         scene = self._scene_at_current_position()

@@ -66,9 +66,18 @@ def outcome(action_type, location):
     return result
 
 
-def simulated_manager(plan, visible=None):
+def simulated_manager(plan, visible=None, *, align_before_manipulation=False):
     manager = MissionManager.__new__(MissionManager)
     manager._arena = load_arena(Path(__file__).parents[1] / 'config' / 'arena.yaml')
+    # Tests choose this behavior explicitly, independently of the robot's YAML default.
+    manager._arena = replace(manager._arena, pickup_recovery=replace(
+        manager._arena.pickup_recovery,
+        always_align_before_pick_and_container_place=align_before_manipulation))
+    for area_id, area in manager._arena.service_areas.items():
+        if area.pickup_recovery is not None:
+            manager._arena.service_areas[area_id] = replace(area, pickup_recovery=replace(
+                area.pickup_recovery,
+                always_align_before_pick_and_container_place=align_before_manipulation))
     manager._world_state = WorldState(['left', 'right'])
     manager._lock = threading.RLock()
     manager._cancel_event = threading.Event()
@@ -122,10 +131,13 @@ def simulated_manager(plan, visible=None):
 
     def analyze(goal):
         assert goal.duration.sec == 2
-        assert goal.requested_detectors == AnalyzeScene.Goal.APRILTAGS | AnalyzeScene.Goal.CONTAINERS_HSV
+        if goal.requested_detectors == AnalyzeScene.Goal.CONTAINERS_HSV:
+            assert manager._world_state.snapshot()[1] != EMPTY
+        else:
+            assert goal.requested_detectors == AnalyzeScene.Goal.APRILTAGS | AnalyzeScene.Goal.CONTAINERS_HSV
+            assert manager._world_state.snapshot()[1] == EMPTY
         assert goal.apriltag_max_depth_m == pytest.approx(
             manager._current_wall_distance_mm / 1000.0 + 0.20)
-        assert manager._world_state.snapshot()[1] == EMPTY
         events.append(('observe', manager._current_location))
         result = AnalyzeScene.Result()
         result.frames_processed = 10

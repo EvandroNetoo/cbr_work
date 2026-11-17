@@ -693,7 +693,7 @@ def test_always_align_pick_reanalyzes_before_color_and_grasp(
     manager = MissionManager.__new__(MissionManager)
     _attach_world_state(manager)
     manager._arena = replace(_arena(), pickup_recovery=replace(
-        _arena().pickup_recovery, enabled=recovery_enabled, always_align_before_pick=True))
+        _arena().pickup_recovery, enabled=recovery_enabled, always_align_before_pick_and_container_place=True))
     manager._current_location = 'WS_1'
     manager._current_wall_distance_mm = 200.
     manager._current_lateral_position_mm = 0.
@@ -730,7 +730,7 @@ def test_always_align_pick_resumes_search_when_cube_disappears():
     manager = MissionManager.__new__(MissionManager)
     _attach_world_state(manager)
     manager._arena = replace(_arena(), pickup_recovery=replace(
-        _arena().pickup_recovery, always_align_before_pick=True))
+        _arena().pickup_recovery, always_align_before_pick_and_container_place=True))
     manager._current_location = 'WS_1'
     manager._tag_observations = {}
     manager._pick_client = object()
@@ -1053,6 +1053,129 @@ def test_container_memory_centers_base_and_still_calls_semantic_action(
 
     assert moves[0][0:2] == (200, expected_lateral)
     assert calls == [(client, goal)]
+
+
+@pytest.mark.parametrize('missing', ['never', 'before_alignment', 'after_alignment', 'exhausted'])
+@pytest.mark.parametrize('previously_observed', [False, True])
+def test_forced_container_alignment_precedes_deposit_and_preserves_search(missing, previously_observed):
+    manager = MissionManager.__new__(MissionManager)
+    _attach_world_state(manager)
+    manager._world_state.commit_pick(5)
+    manager._arena = replace(_arena(), pickup_recovery=replace(
+        _arena().pickup_recovery, always_align_before_pick_and_container_place=True))
+    manager._current_location = 'WS_1'
+    manager._current_wall_distance_mm = 200.
+    manager._current_lateral_position_mm = 0.
+    manager._tag_observations = {}
+    manager._container_observations = {}
+    manager._visited_search_positions = {}
+    manager.get_logger = lambda: SimpleNamespace(info=lambda _: None, warning=lambda _: None)
+    events = []
+    observations = []
+    deposits = []
+
+    def observe(**kwargs):
+        assert kwargs == dict(requested_detectors=AnalyzeScene.Goal.CONTAINERS_HSV,
+                              allow_loaded_gripper=True)
+        assert manager._world_state.snapshot()[1] == 5
+        events.append('detect')
+        scene = SceneObservation()
+        scene.completed = True
+        scene.requested_detectors = SceneObservation.CONTAINERS_HSV
+        if observations or missing not in {'before_alignment', 'exhausted'}:
+            detection = _container_detection(PlaceInContainer.Goal.BLUE)
+            detection.pose.position.x = .05
+            scene.containers = [detection]
+        manager._remember_scene_observations(SimpleNamespace(scene_observation=scene))
+        observations.append(scene)
+
+    def align(wall, lateral, description):
+        events.append('align')
+        manager._current_lateral_position_mm = float(lateral)
+        return True
+
+    def deposit(client, goal, *args):
+        events.append('deposit_analysis')
+        code = (ManipulationResult.OBJECT_NOT_FOUND
+                if missing == 'after_alignment' and not deposits else ManipulationResult.SUCCESS)
+        result = _place_result(PlaceInContainer, code,
+                               location=(ManipulationResult.LOCATION_SOURCE
+                                         if code != ManipulationResult.SUCCESS
+                                         else ManipulationResult.LOCATION_DESTINATION))
+        deposits.append(result)
+        return result
+
+    def search(*args):
+        events.append('search')
+        assert manager._world_state.snapshot()[1] == 5
+        manager._current_lateral_position_mm = 250.
+        return missing != 'exhausted'
+
+    manager._observe_visit = observe
+    manager._move_to_table_position = align
+    manager._call_manipulation_action = deposit
+    manager._move_to_next_place_search_position = search
+    manager._execute_place_fallback = lambda *args: events.append('fallback')
+    if previously_observed:
+        scene = SceneObservation()
+        scene.completed = True
+        scene.requested_detectors = SceneObservation.CONTAINERS_HSV
+        scene.containers = [_container_detection(PlaceInContainer.Goal.BLUE)]
+        manager._remember_scene_observations(SimpleNamespace(scene_observation=scene))
+    goal = PlaceInContainer.Goal()
+    goal.container_color = PlaceInContainer.Goal.BLUE
+    manager._execute_place_with_recovery_impl(
+        Step('place', 'place_in_container', container_color='blue'), object(), goal, 5, 12.5, 30.)
+    expected = {
+        'never': ['detect', 'align', 'deposit_analysis'],
+        'before_alignment': ['detect', 'search', 'detect', 'align', 'deposit_analysis'],
+        'after_alignment': ['detect', 'align', 'deposit_analysis', 'search',
+                            'detect', 'align', 'deposit_analysis'],
+        'exhausted': ['detect', 'search', 'fallback'],
+    }
+    assert events == expected[missing]
+
+
+@pytest.mark.parametrize('allow_loaded', [False, True])
+def test_container_observation_with_held_cube_requires_explicit_permission(allow_loaded):
+    manager = MissionManager.__new__(MissionManager)
+    _attach_world_state(manager)
+    manager._world_state.commit_pick(5)
+    manager._arena = _arena()
+    manager._current_location = 'WS_1'
+    manager._current_wall_distance_mm = 200.
+    manager._current_lateral_position_mm = 0.
+    manager._tag_observations = {}
+    manager._container_observations = {}
+    manager._visited_search_positions = {}
+    manager._vision_client = object()
+    manager._prepare_client = object()
+    manager._manipulation_timeout = lambda: 30.
+    preparations = []
+    def call(client, goal, *args):
+        if client is manager._prepare_client:
+            preparations.append(goal)
+            return PrepareManipulator.Result()
+        assert goal.requested_detectors == AnalyzeScene.Goal.CONTAINERS_HSV
+        result = AnalyzeScene.Result()
+        result.frames_processed = 1
+        result.frames_with_base_transform = 1
+        result.best_containers_base = [_container_detection(PlaceInContainer.Goal.BLUE)]
+        return result
+    manager._call_action = call
+    if not allow_loaded:
+        with pytest.raises(StepFailed, match='garra vazia'):
+            manager._observe_visit(requested_detectors=AnalyzeScene.Goal.CONTAINERS_HSV)
+        assert preparations == []
+        return
+    manager._observe_visit(requested_detectors=AnalyzeScene.Goal.CONTAINERS_HSV,
+                           allow_loaded_gripper=True)
+    assert len(preparations) == 1
+    assert preparations[0].mode == PrepareManipulator.Goal.OBSERVATION
+    assert preparations[0].gripper_loaded
+    assert manager._world_state.snapshot()[1] == 5
+    assert manager._direct_pick_observation is None
+    assert ('WS_1', PlaceInContainer.Goal.BLUE) in manager._container_observations
 
 
 def test_container_absence_skips_repeated_analysis_at_same_position():

@@ -303,7 +303,7 @@ A detecção da análise explícita autoriza uma única coleta direta, imediatam
 após essa análise. O servidor `manipulation` valida o alcance pelo
 `profiles.yaml` antes de planejar a pegada. Se a tag estiver alcançável, a coleta
 usa essa detecção sem alinhar a base nem capturar novamente quando
-`pickup_recovery.always_align_before_pick` está desativada. Com a flag ativa,
+`pickup_recovery.always_align_before_pick_and_container_place` está desativada. Com a flag ativa,
 tenta alinhar e analisa novamente antes da coleta. Se estiver fora do
 alcance, a recuperação alinha a base e solicita uma nova detecção.
 
@@ -536,21 +536,29 @@ própria. Campos omitidos de `pickup_recovery` herdam os valores globais; listas
 locais substituem a lista inteira. As posições efetivas são validadas contra
 os limites laterais da própria área, inclusive quando a lista é herdada.
 
-`pickup_recovery.always_align_before_pick: true` exige uma tentativa de
+`pickup_recovery.always_align_before_pick_and_container_place: true` exige uma tentativa de
 alinhamento ao cubo detectado antes de confirmar sua cor ou coletá-lo, mesmo
 com `enabled: false`. Depois da tentativa, uma nova análise fornece a pose
 para a coleta. Se o cubo não aparecer, segue o fluxo normal de seleção/busca,
 sem falha específica de alinhamento. Usa os alvos `preferred_tag_x_m/y_m`
 (na SH, `shelf_preferred_tag_x_m/y_m`) e os limites existentes. A flag está
 ativa na arena fornecida; se omitida, o padrão é `false`. Cada área pode
-sobrescrevê-la em `service_areas.<id>.pickup_recovery.always_align_before_pick`.
+sobrescrevê-la em `service_areas.<id>.pickup_recovery.always_align_before_pick_and_container_place`.
+
+A mesma flag também força o alinhamento antes de `place_in_container`:
+com o cubo na garra, observa o contêiner da cor solicitada, centraliza a base
+usando o centro detectado e chama o depósito, que faz uma nova análise antes
+de soltar. Se o contêiner desaparecer, mantém o cubo e continua a busca normal;
+ao esgotá-la, aplica o fallback existente. A centralização usa a correção
+lateral e os limites já usados pela memória de contêineres. Os demais tipos
+de depósito não são afetados.
 
 ```yaml
 service_areas:
   WS_3:
     # ... pose, height_cm, type e demais parâmetros da área ...
     pickup_recovery:
-      always_align_before_pick: false
+      always_align_before_pick_and_container_place: false
       search_positions_mm: [0, -160, 160]
       max_reposition_attempts: 2
     table_place_search_positions_mm: [0, 160, -160]

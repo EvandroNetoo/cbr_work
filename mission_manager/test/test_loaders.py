@@ -190,30 +190,30 @@ def _write(tmp_path, name, content):
 
 
 @pytest.mark.parametrize('global_value,local_value', [(True, False), (False, True)])
-def test_always_align_before_pick_inherits_and_overrides(tmp_path, global_value, local_value):
+def test_always_align_before_pick_and_container_place_inherits_and_overrides(tmp_path, global_value, local_value):
     import yaml
     raw = yaml.safe_load(VALID_ARENA)
     legacy = load_arena(_write(tmp_path, 'legacy.yaml', VALID_ARENA))
-    assert legacy.pickup_recovery.always_align_before_pick is False
-    raw['pickup_recovery']['always_align_before_pick'] = global_value
+    assert legacy.pickup_recovery.always_align_before_pick_and_container_place is False
+    raw['pickup_recovery']['always_align_before_pick_and_container_place'] = global_value
     raw['service_areas']['WS_1']['pickup_recovery'] = {
-        'always_align_before_pick': local_value}
+        'always_align_before_pick_and_container_place': local_value}
     arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
-    assert arena.pickup_recovery.always_align_before_pick is global_value
-    assert arena.service_areas['WS_1'].pickup_recovery.always_align_before_pick is local_value
+    assert arena.pickup_recovery.always_align_before_pick_and_container_place is global_value
+    assert arena.service_areas['WS_1'].pickup_recovery.always_align_before_pick_and_container_place is local_value
     assert (arena.service_areas['WS_3'].pickup_recovery or
-            arena.pickup_recovery).always_align_before_pick is global_value
+            arena.pickup_recovery).always_align_before_pick_and_container_place is global_value
 
 
 @pytest.mark.parametrize('value', ['true', 1, None])
 @pytest.mark.parametrize('local', [False, True])
-def test_always_align_before_pick_requires_boolean(tmp_path, value, local):
+def test_always_align_before_pick_and_container_place_requires_boolean(tmp_path, value, local):
     import yaml
     raw = yaml.safe_load(VALID_ARENA)
     target = (raw['service_areas']['WS_1'].setdefault('pickup_recovery', {})
               if local else raw['pickup_recovery'])
-    target['always_align_before_pick'] = value
-    with pytest.raises(ConfigurationError, match='always_align_before_pick'):
+    target['always_align_before_pick_and_container_place'] = value
+    with pytest.raises(ConfigurationError, match='always_align_before_pick_and_container_place'):
         load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
 
 

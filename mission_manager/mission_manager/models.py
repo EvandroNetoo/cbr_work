@@ -64,7 +64,7 @@ class PickupRecoveryConfig:
     stack_preferred_tag_y_m: float = -0.22
     precision_preferred_tag_x_m: float = 0.0
     precision_preferred_tag_y_m: float = -0.22
-    always_align_before_pick: bool = False
+    always_align_before_pick_and_container_place: bool = False
 
 
 @dataclass(frozen=True)

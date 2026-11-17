@@ -239,12 +239,14 @@ def test_valid_goal_reserves_executor_and_runs_validated_files():
 
 @pytest.mark.parametrize('split', [False, True])
 @pytest.mark.parametrize('colors', list(product(('red', 'blue'), repeat=2)))
-def test_executor_uses_remembered_colors_for_real_action_goals(split, colors):
+@pytest.mark.parametrize('align_before_manipulation', [False, True])
+def test_executor_uses_remembered_colors_for_real_action_goals(split, colors, align_before_manipulation):
     from test_visit_executor import simulated_manager
     plan = route(split)
     fixture_plan = replace(plan, visits=(replace(plan.visits[0], tasks=(
         Step('p1', 'pick', tag_id=1), Step('p2', 'pick', tag_id=2))),) + plan.visits[1:])
-    manager, _navs, events, _departures = simulated_manager(fixture_plan)
+    manager, _navs, events, _departures = simulated_manager(
+        fixture_plan, align_before_manipulation=align_before_manipulation)
     from interfaces.msg import ContainerStampedDetection
     from mission_manager.models import AsyncMotionConfig
     manager._arena = replace(manager._arena, async_motion_defaults=AsyncMotionConfig('disabled', False))
