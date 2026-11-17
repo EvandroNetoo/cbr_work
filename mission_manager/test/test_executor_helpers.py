@@ -687,6 +687,74 @@ def _detection(tag_id, x, y):
 
 
 @pytest.mark.parametrize('recovery_enabled', [False, True])
+@pytest.mark.parametrize('initially_observed', [False, True])
+def test_always_align_pick_reanalyzes_before_color_and_grasp(
+        recovery_enabled, initially_observed):
+    manager = MissionManager.__new__(MissionManager)
+    _attach_world_state(manager)
+    manager._arena = replace(_arena(), pickup_recovery=replace(
+        _arena().pickup_recovery, enabled=recovery_enabled, always_align_before_pick=True))
+    manager._current_location = 'WS_1'
+    manager._current_wall_distance_mm = 200.
+    manager._current_lateral_position_mm = 0.
+    manager._tag_observations = {}
+    manager._pick_client = object()
+    before, after = _detection(1, .1, -.22), _detection(1, 0., -.22)
+    detections = iter(([before] if initially_observed else [None, before]) + [after])
+    manager._take_direct_pick_detection = lambda tag: next(detections)
+    events = []
+    manager._observe_visit = lambda: events.append('observe')
+    manager._recover_pick = lambda result, step, **kw: events.append(('align', result.detected_pose.pose))
+    def color(step, detection):
+        assert detection is after
+        events.append('color')
+        return detection
+    manager._confirm_pick_color = color
+    manager._configure_observation_goal = lambda goal: None
+    manager._configure_apriltag_depth = lambda goal: None
+    manager._configure_pp_goal = lambda goal: None
+    def pick(client, goal, *args):
+        assert goal.alignment_completed
+        assert goal.use_observed_detection
+        assert goal.observed_detection == after
+        events.append('pick')
+        return _pick_result(ManipulationResult.SUCCESS)
+    manager._call_manipulation_action = pick
+    manager._forget_picked_tag = lambda tag: None
+    manager._execute_pick_impl(Step('pick', 'pick', tag_id=1), 120.)
+    expected = [('align', before.pose), 'observe', 'color', 'pick']
+    assert events == (expected if initially_observed else ['observe'] + expected)
+
+
+def test_always_align_pick_resumes_search_when_cube_disappears():
+    manager = MissionManager.__new__(MissionManager)
+    _attach_world_state(manager)
+    manager._arena = replace(_arena(), pickup_recovery=replace(
+        _arena().pickup_recovery, always_align_before_pick=True))
+    manager._current_location = 'WS_1'
+    manager._tag_observations = {}
+    manager._pick_client = object()
+    detections = iter([_detection(1, .1, -.22), None,
+                       _detection(1, -.1, -.22), _detection(1, 0., -.22)])
+    manager._take_direct_pick_detection = lambda tag: next(detections)
+    events = []
+    manager._observe_visit = lambda: events.append('observe')
+    manager._recover_pick = lambda *args, **kw: events.append('align')
+    manager._move_to_next_search_position = lambda tag: events.append('search') or True
+    manager._confirm_pick_color = lambda step, detection: detection
+    manager._configure_observation_goal = lambda goal: None
+    manager._configure_apriltag_depth = lambda goal: None
+    manager._configure_pp_goal = lambda goal: None
+    def pick(*args):
+        events.append('pick')
+        return _pick_result(ManipulationResult.SUCCESS)
+    manager._call_manipulation_action = pick
+    manager._forget_picked_tag = lambda tag: None
+    manager._execute_pick_impl(Step('pick', 'pick', tag_id=1), 120.)
+    assert events == ['align', 'observe', 'search', 'observe', 'align', 'observe', 'pick']
+
+
+@pytest.mark.parametrize('recovery_enabled', [False, True])
 def test_shelf_pick_always_aligns_and_requests_a_second_detection(recovery_enabled):
     manager = MissionManager.__new__(MissionManager)
     _attach_world_state(manager)

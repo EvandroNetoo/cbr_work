@@ -2461,6 +2461,35 @@ class MissionManager(PrecisionRuntime, Node):
                     )
         reposition_count = 0
         while True:
+            if config.always_align_before_pick:
+                if direct_detection is None:
+                    self._observe_visit()
+                    direct_detection = self._take_direct_pick_detection(int(step.tag_id))
+                if direct_detection is not None and not alignment_completed:
+                    self._recover_pick(
+                        SimpleNamespace(detected_pose=SimpleNamespace(pose=direct_detection.pose)),
+                        step, alignment_only=True)
+                    alignment_completed = True
+                    # Reanalyze even if already centered: grasp only from the
+                    # current observation after the alignment attempt.
+                    self._observe_visit()
+                    direct_detection = self._take_direct_pick_detection(int(step.tag_id))
+                if direct_detection is None:
+                    alignment_completed = False
+                    self._tag_observations.pop((self._current_location, int(step.tag_id)), None)
+                    if (getattr(self, '_flexible_pick', False)
+                            and (area.area_type != 'PP' or not config.enabled)):
+                        raise TaskNotFound(f'AprilTag {step.tag_id} não encontrada nesta observação.')
+                    if config.enabled:
+                        searching = (self._pp_move_to_next_search_point(
+                            int(step.tag_id), reference=False, attempted=pp_search_attempts)
+                            if area.area_type == 'PP'
+                            else self._move_to_next_search_position(int(step.tag_id)))
+                        if searching:
+                            continue
+                    raise StepFailed(
+                        f"passo '{step.step_id}' (pick) falhou: AprilTag "
+                        f'{step.tag_id} não encontrada após a busca normal.')
             direct_detection = self._confirm_pick_color(step, direct_detection)
             self._pp_skip_confirmed_pick(int(step.tag_id))
             goal = PickObject.Goal()

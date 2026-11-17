@@ -402,7 +402,7 @@ class PrecisionRuntime(MissionResilience):
                                           f'Busca PP do cubo {tag_id}')
             if error is not None:
                 raise PrecisionTaskFailed(Step(visit.visit_id, 'pick', tag_id=tag_id), error)
-        # The immediate pick must consume the supplied pose without normal base alignment.
+        # Supply the current pose; the optional pre-pick alignment may refresh it.
         self._pp_direct_pick_tag = tag_id
         self._pp_skip_correct_pick_tag = tag_id if skip_if_correct else None
         try:

@@ -51,6 +51,9 @@ departure_defaults:
 # longo da parede; o eixo y corrige a distância perpendicular à parede.
 pickup_recovery:
   enabled: true
+  # Detecta, tenta alinhar, analisa novamente e só então coleta.
+  # Independente de enabled; cada área pode sobrescrever esta flag.
+  always_align_before_pick: true
   minimum_wall_distance_mm: 40
   maximum_wall_distance_mm: 250
   # Limites laterais absolutos relativos ao alinhamento inicial (posição 0).
@@ -201,6 +204,7 @@ service_areas:
   #   type: SH                  # Valores aceitos: WS, SH ou PP.
   #   apriltag_observation_state: detect_apriltags_inclined
   #   pickup_recovery:
+  #     always_align_before_pick: false
   #     search_positions_mm: [0, -160, 160]
   #     max_reposition_attempts: 2
   #   table_place_search_positions_mm: [0, -160, 160]

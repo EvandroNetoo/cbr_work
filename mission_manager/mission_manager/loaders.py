@@ -245,7 +245,7 @@ def _pickup_recovery(raw_value: Any, context: str,
     _only_keys(
         raw,
         {
-            'enabled', 'minimum_wall_distance_mm',
+            'enabled', 'always_align_before_pick', 'minimum_wall_distance_mm',
             'maximum_wall_distance_mm', 'minimum_lateral_position_mm',
             'maximum_lateral_position_mm', 'preferred_tag_x_m',
             'preferred_tag_y_m', 'wall_tolerance_mm', 'travel_tolerance_mm',
@@ -348,6 +348,9 @@ def _pickup_recovery(raw_value: Any, context: str,
     if any(not minimum_lateral <= value <= maximum_lateral for value in safety_positions):
         raise ConfigurationError(f'{context}.safety_search_positions_mm fora dos limites laterais.')
     return PickupRecoveryConfig(
+        always_align_before_pick=_boolean(
+            raw.get('always_align_before_pick', False),
+            f'{context}.always_align_before_pick'),
         safety_search_distance_mm=safety_distance,
         safety_search_positions_mm=safety_positions,
         safety_search_led_on_enabled=_boolean(
