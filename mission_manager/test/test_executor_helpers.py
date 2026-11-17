@@ -634,7 +634,7 @@ def test_pickup_recovery_stops_at_absolute_lateral_limit():
     assert 'limitada para 25 mm' in warnings[0]
 
 
-@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP', 'ST'])
+@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP'])
 def test_pick_retries_after_one_recoverable_result(area_type):
     manager = MissionManager.__new__(MissionManager)
     _attach_world_state(manager)
@@ -1400,7 +1400,7 @@ def test_navigation_returns_to_departure_lateral_origin_while_backing_away(
     assert wall_calls[0][1]['minimum_lateral_clearance_mm'] == 25
 
 
-@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP', 'ST'])
+@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP'])
 @pytest.mark.parametrize('lateral_position', [-250.0, 0.0, 250.0])
 def test_navigation_to_same_area_departs_before_navigating_and_aligning(
     area_type, lateral_position,
@@ -2134,7 +2134,7 @@ def test_executor_maps_sequential_steps_to_semantic_action_goals():
     assert calls[5][1].ws_height_cm == 12.5
 
 
-@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP', 'ST'])
+@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP'])
 def test_service_area_vision_is_enabled_after_navigation_and_before_alignment(area_type):
     manager = MissionManager.__new__(MissionManager)
     manager._arena = _arena()
@@ -2224,7 +2224,7 @@ def test_pp_arrival_clears_table_memory_before_vision(area_type, failure_stage):
         assert manager._world_state.snapshot() == cargo_before
 
 
-@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP', 'ST'])
+@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP'])
 def test_service_area_vision_is_disabled_before_departure_alignment(area_type):
     manager = MissionManager.__new__(MissionManager)
     manager._arena = _arena()
@@ -2477,7 +2477,7 @@ def _stack_search_manager():
 
 
 @pytest.mark.parametrize('enabled', [False, True])
-@pytest.mark.parametrize('area_type', ['WS', 'SH', 'ST'])
+@pytest.mark.parametrize('area_type', ['WS', 'SH'])
 def test_stack_aligns_first_cube_with_own_targets_and_reuses_alignment(enabled, area_type):
     manager = _stack_search_manager()
     manager._arena = replace(manager._arena, pickup_recovery=replace(
@@ -2781,7 +2781,7 @@ def test_second_stack_uses_first_stacks_placement_viewpoint():
     assert moves == [(200, 0.0)]
 
 
-@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP', 'ST'])
+@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP'])
 @pytest.mark.parametrize('ending', ['success', 'failure', 'cancel'])
 def test_initial_service_area_enables_vision_and_cleans_up(area_type, ending):
     manager = MissionManager.__new__(MissionManager)

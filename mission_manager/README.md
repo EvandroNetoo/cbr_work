@@ -106,7 +106,7 @@ frontais; `disabled` mantém a execução sequencial. O executor usa o deslocame
 efetivo após os limites laterais e o recuo de folga existentes. Sem destino
 conhecido ou sem movimento além da tolerância, não inicia sobreposição.
 
-O padrão vale para WS, SH, PP e ST, em `arena.yaml`:
+O padrão vale para WS, SH e PP, em `arena.yaml`:
 
 ```yaml
 async_motion_defaults:
@@ -249,13 +249,13 @@ um limite superior, pois candidatos de outra cor não geram manipulação.
 
  As entregas disponíveis são
 `place_on_table`, `place_in_container` (`container_color: red|blue`),
-`place_on_shelf` e `stack`. Empilhamentos (`stack`) exigem uma área de tipo
-`ST` (stacking), como `ST` em `arena.yaml`. A ST usa a altura, o alinhamento,
+`place_on_shelf` e `stack`. Empilhamentos (`stack`) exigem uma workstation
+(`type: WS`), indicada por `stacking_areas` no arquivo de equipe. Ela usa a altura, o alinhamento,
 o recuo e a recuperação configurados para a área. Uma pilha sem ordem fixa
 é declarada em uma visita a essa área assim:
 
 ```yaml
-- target: ST
+- target: WS_4
   tasks:
     - action: stack
       support_tag_id: 14
@@ -379,7 +379,7 @@ inválida e comunicação continuam encerrando a missão.
 
 ## Áreas de serviço e prateleira (SH)
 
-Câmera e LED são ativados na chegada a qualquer área `WS`, `SH`, `PP` ou `ST`,
+Câmera e LED são ativados na chegada a qualquer área `WS`, `SH` ou `PP`,
 antes do alinhamento. Também são ativados se `initial_location` for uma área
 de serviço. São desligados antes do recuo de saída e ao encerrar a missão,
 inclusive em cancelamento ou falha.
@@ -643,8 +643,8 @@ interrompendo a missão por segurança.
 
 ### Gerar um plano a partir do Commander
 
-As áreas usam os IDs do YAML de equipe: `SH_1`, `WS_1` a `WS_5`, `PP` e
-`ST`. As áreas adicionais são `PP_67` e `WS_67`. Poses e calibrações são
+As áreas usam os IDs do YAML de equipe: `SH_1`, `WS_1` a `WS_5` e `PP`.
+A WS_4 hospeda a zona de empilhamento na metaarena local. As áreas adicionais são `PP_67` e `WS_67`. Poses e calibrações são
 mantidas; atualize também arquivos externos que ainda usem os nomes antigos.
 
 Compile e carregue o workspace:
@@ -674,7 +674,7 @@ somente a geração de missões. Mantenha-os compatíveis com o robô ao recalib
 essas dimensões.
 
 Gere a missão a partir do arquivo `*_equipe.yaml` exportado
-pelo `src/atwork_commander` na branch `feat/contrato-yaml-2026` (contrato de equipe v2):
+pelo `src/atwork_commander` na branch `feat/contrato-yaml-2026` (contrato de equipe v3):
 
 ```bash
 ros2 run mission_manager generate_plan \
@@ -722,7 +722,7 @@ Objetivos:
 | `distance` | Menor comprimento total dos caminhos Nav2; visitas desempatam. |
 | `visits_then_distance` (padrão) | Mesmo critério de `visits`, com prioridade explícita. |
 
-O empilhamento deve ser concluído em uma única viagem à ST, em qualquer
+O empilhamento deve ser concluído em uma única viagem à workstation de empilhamento, em qualquer
 objetivo. O gerador coleta os cubos necessários antes de concluir a pilha;
 a ordem dos cubos é livre e o executor atualiza o apoio após cada depósito.
 Se a capacidade de carga e da garra
@@ -770,10 +770,11 @@ seu quadrado de busca. O início aceita a quantização da grade (diagonal de um
 célula). Desvios acima desses limites continuam causando erro, com o par de
 áreas, o desvio medido em centímetros e os limites utilizados.
 
-Conversão do contrato de equipe v2 (edição 2026):
+Conversão do contrato de equipe v3 (edição 2026):
 
 | Campo do Commander | Uso no plano |
 | --- | --- |
+| `objects: [{id: ..., color: BLUE ou RED}]` | IDs e cores explícitos; o parser confere a cor dos cubos nos contêineres. |
 | `obj_ids` | Conjunto de objetos da área; a ordem não define posição nem pilha. |
 | `table` | `place_on_table`, mesmo quando há contêineres na mesma WS. |
 | `containers: {RED: [...], BLUE: [...]}` | `place_in_container` com `tag_ids` e `container_color` explícitos. |
@@ -785,10 +786,15 @@ Conversão do contrato de equipe v2 (edição 2026):
 A pilha de `stack: [13, 8]`, com `reference_tag: 200`, gera
 `{action: stack, tag_ids: [8, 13], support_tag_id: 200}`. A ordem da lista
 `stack` do Commander não restringe o plano: o executor escolhe o primeiro cubo
-e usa o topo confirmado como apoio para o seguinte. Se já houver cubos na
-pilha, preserva-os e usa seu topo como apoio para os novos cubos.
-A referência da pilha pertence à **ST**; as referências da **PP**
-identificam os slots.
+e usa o topo confirmado como apoio para o seguinte.
+A referência da pilha pertence à **workstation indicada em `stacking_areas`**;
+as referências da **PP** identificam os slots.
+
+Em ATT1 e FINAL, `stacking_areas: {WS_7: {reference_tag: 200}}`, por exemplo,
+reserva a WS_7 para a pilha: começa vazia, mantém `table: []` e não hospeda
+contêineres. A chave `stack` é obrigatória nessa WS nos dois estados. Nas demais
+provas o bloco não aparece e essa mesa funciona como uma WS comum. Não há área
+`ST` nem um ID fixo de workstation no importador.
 
 O gerador usa somente o arquivo de equipe. Entregas em contêiner não usam
 `possible_tag_ids`/`tag_color`, inclusive quando os dois contêineres dividem a
@@ -815,12 +821,15 @@ coordenada horizontal por cubo. Como nas provas do gerador, coleta em prateleira
 reorganização PP numa missão mista são rejeitadas quando necessárias; não são
 operações geradas pelas sete provas atuais.
 
-A metaarena local agora está versionada em `config/metaarena.json`, no schema 5
+A metaarena local agora está versionada em `config/metaarena.json`, no schema 6
 do Commander. Foi migrada de `~/.config/atwork_commander/metaarena.json`,
-preservando as oito áreas, alturas nominais do rulebook, lado marcado,
+preservando as sete áreas físicas, alturas nominais do rulebook, lado marcado,
 inventário de 14 cubos e dois contêineres de cada cor. As poses e alturas
-calibradas do robô continuam em `config/arena.yaml`. O arquivo antigo não tinha
-referências: foram acrescentados os padrões do Commander, **PP 101..107 e ST
+calibradas do robô continuam em `config/arena.yaml`. A antiga ST (temporariamente WS_6) era fisicamente a mesma mesa da **WS_4**
+e foi removida. A WS_4 mantém sua calibração e recebe `empilhamento: true`,
+`max_pilha: 3` e `tag_referencia: 200` na metaarena.
+O arquivo de equipe pode indicar outra WS para a pilha em cada prova. O arquivo antigo não tinha
+referências: foram acrescentados os padrões do Commander, **PP 101..107 e referência de empilhamento
 200**. Ajuste esses campos aos IDs físicos antes de gerar missões; o Commander
 atual valida referências >= 100. O importador de planos usa os IDs declarados
 na task, inclusive uma referência 41 fornecida por outro exportador.

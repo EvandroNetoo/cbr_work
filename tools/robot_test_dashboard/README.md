@@ -127,8 +127,8 @@ neste computador. Os caminhos aceitam `~`, por exemplo `~/ros2_ws`.
 O Commander padrão é `~/ros2_ws/src/atwork_commander`, branch
 `feat/contrato-yaml-2026`, e a metaarena versionada é
 `~/ros2_ws/src/cbr_work/mission_manager/config/metaarena.json`. Valores já salvos
-têm prioridade. A geração exige o contrato de equipe v2, com posições e
-referências PP/ST explícitas.
+têm prioridade. A geração exige o contrato de equipe v3, com posições, cores dos objetos
+e referências PP/empilhamento explícitas.
 
 O servidor é reutilizado entre seeds e não movimenta o robô. Mudar mapa, máscara
 keepout, arena, setup ou parâmetros reinicia o planejamento; uma geração ativa

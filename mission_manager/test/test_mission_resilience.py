@@ -321,7 +321,7 @@ def test_uncertain_pick_is_optimistically_committed_and_route_continues():
 def test_abandoned_stack_member_does_not_become_support():
     plan = Plan('stack', (
         Visit('source', 'WS_1', (Step('pick', 'pick', tag_ids=(1, 2)),)),
-        Visit('stack', 'ST', (Step('stack', 'stack', tag_ids=(1, 2), support_tag_id=14),)),
+        Visit('stack', 'WS_4', (Step('stack', 'stack', tag_ids=(1, 2), support_tag_id=14),)),
     ))
     scheduler = Scheduler(plan, ('left', 'right'))
     state, removed = scheduler.abandon(scheduler.initial_state, 1, 'WS_1')
@@ -340,7 +340,7 @@ def test_abandoned_stack_member_does_not_become_support():
 def test_failed_stack_base_removes_dependents_transitively():
     plan = Plan('stack', (
         Visit('a', 'WS_1', (Step('pick', 'pick', tag_ids=(1, 2, 3)),)),
-        Visit('b', 'ST', (Step('base', 'place_on_table', tag_id=1),
+        Visit('b', 'WS_4', (Step('base', 'place_on_table', tag_id=1),
                           Step('middle', 'stack', tag_ids=(2,), support_tag_id=1),
                           Step('top', 'stack', tag_ids=(3,), support_tag_id=2))),
     ))

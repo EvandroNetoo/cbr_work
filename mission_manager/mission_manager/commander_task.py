@@ -1,4 +1,4 @@
-"""Validate the explicit positions in the Commander 2026 team contract v2."""
+"""Validate the explicit positions in the Commander 2026 team contract v3."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -59,8 +59,11 @@ def parse_commander(raw, arena: Arena) -> CommanderTask:
     if not isinstance(objects, list) or not objects:
         raise ConfigurationError('objects deve ser uma lista não vazia.')
     for obj in objects:
-        _keys(obj, {'id'}, set(), 'objects[]')
+        _keys(obj, {'id', 'color'}, set(), 'objects[]')
+        if not isinstance(obj['color'], str) or obj['color'] not in {'BLUE', 'RED'}:
+            raise ConfigurationError('objects[].color deve ser BLUE ou RED.')
     tags = set(_ids([obj['id'] for obj in objects], 'objects'))
+    colors = {obj['id']: obj['color'] for obj in objects}
     if raw['task_id'] == 'AMT' and (len(active) != 1 or types[active[0]] != 'PP'):
         raise ConfigurationError('AMT exige uma única área PP.')
 
@@ -88,10 +91,13 @@ def parse_commander(raw, arena: Arena) -> CommanderTask:
 
     precision = _mapping(raw.get('precision_tables', {}), 'precision_tables')
     stacking = _mapping(raw.get('stacking_areas', {}), 'stacking_areas')
-    for block, area_type, context in ((precision, 'PP', 'precision_tables'),
-                                      (stacking, 'ST', 'stacking_areas')):
-        if set(block) != {a for a in active if types[a] == area_type}:
-            raise ConfigurationError(f'{context} deve declarar exatamente as áreas {area_type} ativas.')
+    if set(precision) != {a for a in active if types[a] == 'PP'}:
+        raise ConfigurationError('precision_tables deve declarar exatamente as áreas PP ativas.')
+    expected_zones = 1 if raw['task_id'] in {'ATT1', 'FINAL'} else 0
+    if len(stacking) != expected_zones or any(types.get(a) != 'WS' for a in stacking):
+        raise ConfigurationError('stacking_areas deve indicar uma workstation ativa em ATT1 ou FINAL.')
+    if any(by_area[a] for a in stacking):
+        raise ConfigurationError('A workstation de empilhamento não pode hospedar containers.')
     for area, entry in precision.items():
         _keys(entry, {'slot_tags'}, set(), f'precision_tables.{area}')
         slots = entry['slot_tags']
@@ -113,10 +119,14 @@ def parse_commander(raw, arena: Arena) -> CommanderTask:
             context = f'{name}.{area}'
             kind = types[area]
             required = {'WS': {'table'}, 'SH': {'levels'},
-                        'PP': {'slots'}, 'ST': {'stack'}}[kind] | {'obj_ids'}
+                        'PP': {'slots'}}[kind] | {'obj_ids'}
+            if area in stacking:
+                required.add('stack')
             if by_area[area]:
                 required.add('containers')
-            _keys(entry, required, {'table'} if kind == 'ST' else set(), context)
+            _keys(entry, required, set(), context)
+            if area in stacking and (entry['table'] or (name == 'start_state' and entry['stack'])):
+                raise ConfigurationError(f'{context}: a mesa de empilhamento começa vazia e só recebe a pilha.')
             expected = _ids(entry['obj_ids'], f'{context}.obj_ids')
             positioned = []
 
@@ -135,6 +145,8 @@ def parse_commander(raw, arena: Arena) -> CommanderTask:
                     raise ConfigurationError(f'{context}: containers inconsistentes.')
                 for color, values in content.items():
                     for tag in _ids(values, f'{context}.containers.{color}'):
+                        if colors.get(tag) != color:
+                            raise ConfigurationError(f'{context}: objeto {tag} deve ir ao container da própria cor.')
                         place(tag, Position(area, 'container', color))
             if kind == 'SH':
                 levels = entry['levels']
@@ -157,7 +169,7 @@ def parse_commander(raw, arena: Arena) -> CommanderTask:
                     for slot, tag in slots.items():
                         if tag is not None:
                             place(tag, Position(area, 'slot', slot))
-            if kind == 'ST':
+            if area in stacking:
                 support = stacking[area]['reference_tag']
                 for tag in _ids(entry['stack'], f'{context}.stack'):
                     place(tag, Position(area, 'stack', support))

@@ -111,7 +111,7 @@ def test_stack_fallback_becomes_new_support_with_confirmed_pose(retreat_failed):
     from test_visit_executor import outcome, simulated_manager
     plan = Plan('stack_fallback', (
         Visit('collect', 'WS_1', (Step('pick', 'pick', tag_ids=(1, 2)),)),
-        Visit('deliver', 'ST', (Step('pile', 'stack', tag_ids=(1, 2), support_tag_id=14),)),
+        Visit('deliver', 'WS_4', (Step('pile', 'stack', tag_ids=(1, 2), support_tag_id=14),)),
     ), finish=True)
     manager, navs, _, _ = simulated_manager(plan)
     manager._arena = replace(manager._arena, pickup_recovery=replace(
@@ -145,7 +145,7 @@ def test_stack_fallback_becomes_new_support_with_confirmed_pose(retreat_failed):
     manager._stack_client.responder = stack
     manager._place_table_client.responder = fallback
     manager._run_plan(SimpleNamespace(publish_feedback=lambda _: None), plan)
-    assert navs[-1] == 'ST'
+    assert navs[-1] == 'WS_4'
     assert 'finish' not in navs
     assert supports[-1] == (2, 1)
     assert previous_poses[0][0], previous_poses

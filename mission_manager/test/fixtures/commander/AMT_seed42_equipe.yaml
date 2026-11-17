@@ -11,11 +11,14 @@
 #   levels     = prateleira: BOTTOM e TOP, cada nivel da esquerda para a direita.
 #   slots      = mesa de precisao: tag de referencia do slot -> ID do objeto
 #                (null = slot vazio). As tags estao em precision_tables.
-#   stack      = area de empilhamento: pilha sobre a tag de referencia, da BASE
-#                ao TOPO. A tag esta em stacking_areas.
+#   stack      = zona de empilhamento (uma WS, listada em stacking_areas):
+#                pilha sobre a tag de referencia, da BASE ao TOPO. Nesta prova
+#                essa mesa so recebe a pilha.
 #   A uniao de table/containers/levels/slots/stack e' SEMPRE igual a obj_ids.
-# Objetos sao identificados so pelo ID da AprilTag; IDs nao se repetem nesta
-# task. A cor dos ATTCs nao e' informada: identificar cor e' tarefa do robo.
+# Cada objeto e' um ATTC: `id` = ID da AprilTag, `color` = cor do cubo (BLUE |
+# RED). Os IDs nao se repetem nesta task, entao nos estados o ID basta.
+# Containers nao tem AprilTag: o arquivo diz a cor e a workstation de cada um;
+# localizar o container sobre a mesa, pela cor, e' tarefa do robo.
 # AMT: o arranjo INICIAL da mesa de precisao nao e' informado (slots: null em
 # start_state). O robo deve ler as tags para descobrir em que slot cada objeto
 # esta e reorganizar conforme finish_state.
@@ -24,12 +27,12 @@ name: Advanced Manipulation Test
 duration_min: 15
 active_service_areas: [PP]
 objects:
-- {id: 1}
-- {id: 2}
-- {id: 3}
-- {id: 4}
-- {id: 5}
-- {id: 6}
+- {id: 1, color: BLUE}
+- {id: 2, color: RED}
+- {id: 3, color: RED}
+- {id: 4, color: BLUE}
+- {id: 5, color: RED}
+- {id: 6, color: BLUE}
 precision_tables:
   PP:
     slot_tags: [101, 102, 103, 104, 105, 106, 107]

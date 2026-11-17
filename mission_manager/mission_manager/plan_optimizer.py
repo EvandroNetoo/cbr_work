@@ -224,7 +224,7 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
                 elif not state.delivered & bit:
                     targets.add(item.destination)
             for target in sorted(targets - {state.location}):
-                # Complete the entire pile before leaving ST; never return to it.
+                # Complete the entire pile before leaving the stacking workstation; never return to it.
                 required = single_visit_masks.get(state.location, 0)
                 if state.delivered & required != required:
                     continue
@@ -245,7 +245,7 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
                 parents[child] = (state, operation)
                 heapq.heappush(pending, (candidate, next(serial), child))
     if terminal is None:
-        constraint = ' O empilhamento exige uma única viagem à ST.' if single_visit_masks else ''
+        constraint = ' O empilhamento exige uma única viagem à workstation de empilhamento.' if single_visit_masks else ''
         raise ConfigurationError(
             'Nenhuma rota viável para a missão e as distâncias disponíveis.' + constraint)
     operations = []

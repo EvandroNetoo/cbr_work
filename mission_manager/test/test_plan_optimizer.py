@@ -25,11 +25,11 @@ def arena():
 def team(sources, destinations, task_id='BTT1', containers=()):
     active = list(dict.fromkeys([*sources.values(), *destinations.values()]))
     raw = {'task_id': task_id, 'active_service_areas': active,
-           'objects': [{'id': tag} for tag in sources], 'containers': list(containers)}
+           'objects': [{'id': tag, 'color': 'BLUE' if tag % 2 else 'RED'} for tag in sources], 'containers': list(containers)}
     if 'PP' in active:
         raw['precision_tables'] = {'PP': {'slot_tags': list(range(101, 108))}}
-    if 'ST' in active:
-        raw['stacking_areas'] = {'ST': {'reference_tag': 200}}
+    if 'WS_4' in active:
+        raw['stacking_areas'] = {'WS_4': {'reference_tag': 200}}
     for name, locations in [('start_state', sources), ('finish_state', destinations)]:
         raw[name] = {}
         for area in active:
@@ -40,7 +40,8 @@ def team(sources, destinations, task_id='BTT1', containers=()):
                 entry['slots'] = (None if task_id == 'AMT' and name == 'start_state'
                                   else {slot: tags[i] if i < len(tags) else None
                                         for i, slot in enumerate(range(101, 108))})
-            elif area == 'ST':
+            elif area == 'WS_4':
+                entry['table'] = []
                 entry['stack'] = tags
             elif area.startswith('SH_'):
                 entry['levels'] = {'BOTTOM': tags if name == 'start_state' else [],
@@ -69,7 +70,7 @@ def generate(tmp_path, arena, mission, **kwargs):
 
 
 def test_shipped_area_ids_and_plan_targets_use_commander_spelling(arena):
-    assert {'SH_1', 'WS_1', 'WS_2', 'WS_3', 'WS_4', 'WS_5', 'PP', 'ST'} <= arena.service_areas.keys()
+    assert {'SH_1', 'WS_1', 'WS_2', 'WS_3', 'WS_4', 'WS_5', 'PP'} <= arena.service_areas.keys()
     for path in (PACKAGE / 'config/plans').glob('*.yaml'):
         plan = load_plan(path)
         assert all(v.target == v.target.upper() for v in plan.visits)
@@ -91,7 +92,7 @@ def test_more_than_cargo_capacity_requires_repeat_source(tmp_path, arena):
 
 
 def test_same_shelf_is_transport_but_bmt_stationary_cube_is_ignored(tmp_path, arena):
-    raw = team({1: 'SH_1', 2: 'WS_1'}, {1: 'SH_1', 2: 'WS_1'}, task_id='FINAL')
+    raw = team({1: 'SH_1', 2: 'WS_1'}, {1: 'SH_1', 2: 'WS_1'}, task_id='ATT2')
     mission = import_commander(raw, arena)
     assert [t.tag for t in mission.transports] == [1]
     _, plan = generate(tmp_path, arena, mission)
@@ -109,31 +110,31 @@ def test_pp_requires_store_and_retrieve_using_explicit_slot_references(tmp_path,
 
 
 def test_stack_groups_all_cubes_on_fixed_reference(tmp_path, arena):
-    raw = team({7: 'WS_1', 2: 'WS_2'}, {7: 'ST', 2: 'ST'}, task_id='FINAL')
+    raw = team({7: 'WS_1', 2: 'WS_2'}, {7: 'WS_4', 2: 'WS_4'}, task_id='FINAL')
     mission = import_commander(raw, arena)
     assert all(t.action == 'stack' and t.support_tag_id == 200 for t in mission.transports)
-    raw['finish_state']['ST']['stack'].reverse()
+    raw['finish_state']['WS_4']['stack'].reverse()
     assert import_commander(raw, arena) == mission
     _, plan = generate(tmp_path, arena, mission)
     stacks = [t for v in plan.visits for t in v.tasks if t.action == 'stack']
     assert len(stacks) == 1
     assert set(stacks[0].tag_ids) == {2, 7} and stacks[0].support_tag_id == 200
-    assert sum(v.target == 'ST' for v in plan.visits) == 1
+    assert sum(v.target == 'WS_4' for v in plan.visits) == 1
 
 
 @pytest.mark.parametrize('objective', ['visits', 'distance', 'visits_then_distance'])
 def test_stack_single_visit_even_when_two_trips_are_shorter(tmp_path, arena, objective):
     raw = team({7: 'WS_1', 2: 'WS_2', 5: 'WS_3'},
-               {7: 'ST', 2: 'ST', 5: 'ST'}, task_id='FINAL')
+               {7: 'WS_4', 2: 'WS_4', 5: 'WS_4'}, task_id='FINAL')
     mission = import_commander(raw, arena)
 
     def length(a, b):
-        # Going through ST after each pickup is cheaper than collecting first.
+        # Going through the stacking workstation after each pickup is cheaper than collecting first.
         return 10.0 if a.startswith('WS_') and b.startswith('WS_') else unit(a, b)
 
     result = optimize(mission, length, plan_id='test_plan', objective=objective)
     plan = write_validated(result.document, tmp_path / 'test_plan.yaml', arena, ['left', 'right'])
-    assert sum(v.target == 'ST' for v in plan.visits) == 1
+    assert sum(v.target == 'WS_4' for v in plan.visits) == 1
     assert {v.target for v in plan.visits[:3]} == {'WS_1', 'WS_2', 'WS_3'}
     tasks = plan.visits[-1].tasks
     assert len(tasks) == 1
@@ -143,32 +144,20 @@ def test_stack_single_visit_even_when_two_trips_are_shorter(tmp_path, arena, obj
 
 def test_stack_rejects_pile_exceeding_single_trip_capacity(arena):
     raw = team({t: 'WS_1' for t in range(1, 5)},
-               {t: 'ST' for t in range(1, 5)}, task_id='FINAL')
-    with pytest.raises(ConfigurationError, match='única viagem à ST'):
+               {t: 'WS_4' for t in range(1, 5)}, task_id='FINAL')
+    with pytest.raises(ConfigurationError, match='única viagem à workstation de empilhamento'):
         optimize(import_commander(raw, arena), unit, plan_id='too_large')
 
 
-def test_stack_keeps_existing_base_at_st(tmp_path, arena):
-    raw = team({7: 'ST', 2: 'WS_1'}, {7: 'ST', 2: 'ST'}, task_id='FINAL')
-    _, plan = generate(tmp_path, arena, import_commander(raw, arena))
-    assert [v.target for v in plan.visits] == ['WS_1', 'ST']
-    assert plan.visits[-1].tasks[0].support_tag_id == 7
-
-
-def test_existing_stack_order_is_ignored_and_new_cubes_share_its_top(tmp_path, arena):
-    raw = team({7: 'ST', 2: 'ST', 3: 'WS_1', 4: 'WS_1'},
-               {4: 'ST', 2: 'ST', 3: 'ST', 7: 'ST'}, task_id='FINAL')
-    mission = import_commander(raw, arena)
-    assert {t.tag for t in mission.transports} == {3, 4}
-    assert all(t.support_tag_id == 2 for t in mission.transports)
-    _, plan = generate(tmp_path, arena, mission)
-    assert len(plan.visits[-1].tasks) == 1
-    assert set(plan.visits[-1].tasks[0].tag_ids) == {3, 4}
-    assert plan.visits[-1].tasks[0].support_tag_id == 2
+@pytest.mark.parametrize('initial', [{7: 'WS_4', 2: 'WS_1'}, {7: 'WS_4', 2: 'WS_4'}])
+def test_stacking_workstation_must_start_empty(arena, initial):
+    raw = team(initial, {7: 'WS_4', 2: 'WS_4'}, task_id='FINAL')
+    with pytest.raises(ConfigurationError, match='começa vazia'):
+        import_commander(raw, arena)
 
 
 def test_two_containers_same_destination_use_explicit_assignments(tmp_path, arena):
-    raw = team({1: 'WS_1', 2: 'WS_1'}, {1: 'WS_2', 2: 'WS_2'}, task_id='ATT1',
+    raw = team({1: 'WS_1', 2: 'WS_1'}, {1: 'WS_2', 2: 'WS_2'}, task_id='ATT2',
                containers=[{'at': 'WS_2', 'color': 'BLUE'}, {'at': 'WS_2', 'color': 'RED'}])
     result, plan = generate(tmp_path, arena, import_commander(raw, arena))
     assert {(t.container_color, t.tag_ids) for t in plan.visits[-1].tasks} == {

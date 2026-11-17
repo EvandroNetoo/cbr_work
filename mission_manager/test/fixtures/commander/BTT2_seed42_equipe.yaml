@@ -11,21 +11,24 @@
 #   levels     = prateleira: BOTTOM e TOP, cada nivel da esquerda para a direita.
 #   slots      = mesa de precisao: tag de referencia do slot -> ID do objeto
 #                (null = slot vazio). As tags estao em precision_tables.
-#   stack      = area de empilhamento: pilha sobre a tag de referencia, da BASE
-#                ao TOPO. A tag esta em stacking_areas.
+#   stack      = zona de empilhamento (uma WS, listada em stacking_areas):
+#                pilha sobre a tag de referencia, da BASE ao TOPO. Nesta prova
+#                essa mesa so recebe a pilha.
 #   A uniao de table/containers/levels/slots/stack e' SEMPRE igual a obj_ids.
-# Objetos sao identificados so pelo ID da AprilTag; IDs nao se repetem nesta
-# task. A cor dos ATTCs nao e' informada: identificar cor e' tarefa do robo.
+# Cada objeto e' um ATTC: `id` = ID da AprilTag, `color` = cor do cubo (BLUE |
+# RED). Os IDs nao se repetem nesta task, entao nos estados o ID basta.
+# Containers nao tem AprilTag: o arquivo diz a cor e a workstation de cada um;
+# localizar o container sobre a mesa, pela cor, e' tarefa do robo.
 task_id: BTT2
 name: Basic Transportation Test II
 duration_min: 10
-active_service_areas: [WS_1, WS_2, WS_3, WS_5]
+active_service_areas: [WS_1, WS_2, WS_3, WS_4]
 objects:
-- {id: 2}
-- {id: 3}
-- {id: 4}
-- {id: 5}
-- {id: 14}
+- {id: 2, color: RED}
+- {id: 3, color: RED}
+- {id: 4, color: BLUE}
+- {id: 5, color: RED}
+- {id: 14, color: BLUE}
 start_state:
   WS_1:
     obj_ids: [2]
@@ -36,7 +39,7 @@ start_state:
   WS_3:
     obj_ids: [4]
     table: [4]
-  WS_5:
+  WS_4:
     obj_ids: [5]
     table: [5]
 finish_state:
@@ -49,6 +52,6 @@ finish_state:
   WS_3:
     obj_ids: [3]
     table: [3]
-  WS_5:
+  WS_4:
     obj_ids: [4]
     table: [4]

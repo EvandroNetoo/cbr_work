@@ -332,28 +332,28 @@ visits:
 """
 
 
-@pytest.mark.parametrize('area_type', ['ST', 'WS', 'SH', 'PP'])
-def test_stack_requires_st_area(tmp_path, area_type):
+@pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP'])
+def test_stack_requires_workstation(tmp_path, area_type):
     arena = load_arena(_write(
         tmp_path, 'arena.yaml', VALID_ARENA.replace('type: WS', f'type: {area_type}')))
     source = _plan_yaml().replace(
         'action: place_in_container, tag_ids: [1], container_color: red',
         'action: stack, tag_ids: [1], support_tag_id: 14')
     plan = load_plan(_write(tmp_path, 'plan.yaml', source))
-    if area_type == 'ST':
+    if area_type == 'WS':
         validate_plan(plan, arena)
         area = arena.service_areas['WS_1']
-        assert area.area_type == 'ST'
+        assert area.area_type == 'WS'
         assert area.height_cm == 10.0
         assert area.alignment.distance_mm == 200
         assert area.departure.distance_mm == 250
         assert area.async_motion == arena.async_motion_defaults
     else:
-        with pytest.raises(ConfigurationError, match='stack exige área ST'):
+        with pytest.raises(ConfigurationError, match='stack exige área WS'):
             validate_plan(plan, arena)
 
 
-def test_shipped_stacks_use_dedicated_st_area():
+def test_shipped_stacks_use_workstation():
     arena = load_arena(PACKAGE / 'config/arena.yaml')
     stacks = []
     for path in sorted((PACKAGE / 'config/plans').glob('*.yaml')):
@@ -361,17 +361,24 @@ def test_shipped_stacks_use_dedicated_st_area():
         for visit in plan.visits:
             for task in visit.tasks:
                 if task.action == 'stack':
-                    assert visit.target == 'ST'
-                    assert arena.service_areas[visit.target].area_type == 'ST'
+                    assert visit.target == 'WS_4'
+                    assert arena.service_areas[visit.target].area_type == 'WS'
                     stacks.append((path.name, task.tag_ids))
-    assert stacks == [
-        ('5_advanced_transportation_test_i.yaml', (4, 5)),
-        ('7_final_test.yaml', (1, 3)),
-    ]
+    expected_sources = {
+        '5_advanced_transportation_test_i.yaml': PACKAGE / 'test/fixtures/commander/ATT1_seed42_equipe.yaml',
+        '7_final_test.yaml': PACKAGE / 'test/fixtures/commander/FINAL_seed42_equipe.yaml',
+        'final_otimizado.yaml': PACKAGE.parent / 'tools/robot_test_dashboard/tests/fixtures/FINAL_seed8_equipe.yaml',
+    }
+    import yaml
+    assert {name: set(tags) for name, tags in stacks} == {
+        name: set(yaml.safe_load(source.read_text())['finish_state']['WS_4']['stack'])
+        for name, source in expected_sources.items()
+    }
     final = load_plan(PACKAGE / 'config/plans/7_final_test.yaml')
     validate_plan(final, arena)
-    assert any(visit.target == 'WS_4' and task.action == 'pick'
-               for visit in final.visits for task in visit.tasks)
+    assert all(task.action == 'stack' for visit in final.visits if visit.target == 'WS_4'
+               for task in visit.tasks)
+
 
 
 @pytest.mark.parametrize('path', sorted((PACKAGE / 'config' / 'plans').glob('*.yaml')))
@@ -497,7 +504,7 @@ def test_advanced_transportation_v2_preserves_active_route_and_deliveries():
     plan = load_plan(PACKAGE / 'config/plans/advanced_transportation_test_i.yaml')
     validate_plan(plan, load_arena(PACKAGE / 'config/arena.yaml'))
     assert [visit.target for visit in plan.visits] == [
-        'WS_3', 'WS_2', 'WS_1', 'WS_5', 'WS_6', 'SH_1', 'WS_1']
+        'WS_3', 'WS_2', 'WS_1', 'WS_5', 'WS_4', 'SH_1', 'WS_1']
     assert [(task.possible_tag_ids, task.tag_color, task.action) for task in plan.visits[1].tasks] == [
         ((1, 2), 'blue', 'place_in_container'), ((1, 2), 'red', 'place_on_table')]
     stack, = plan.visits[3].tasks
@@ -638,3 +645,8 @@ def test_departure_lateral_retreat_rejects_invalid_config(tmp_path, field, value
     raw['departure_defaults'][field] = value
     with pytest.raises(ConfigurationError, match=field):
         load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+
+def test_retired_st_area_type_is_rejected(tmp_path):
+    with pytest.raises(ConfigurationError, match='type deve ser WS, SH ou PP'):
+        load_arena(_write(tmp_path, 'arena.yaml', VALID_ARENA.replace('type: WS', 'type: ST')))

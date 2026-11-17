@@ -11,93 +11,92 @@
 #   levels     = prateleira: BOTTOM e TOP, cada nivel da esquerda para a direita.
 #   slots      = mesa de precisao: tag de referencia do slot -> ID do objeto
 #                (null = slot vazio). As tags estao em precision_tables.
-#   stack      = area de empilhamento: pilha sobre a tag de referencia, da BASE
-#                ao TOPO. A tag esta em stacking_areas.
+#   stack      = zona de empilhamento (uma WS, listada em stacking_areas):
+#                pilha sobre a tag de referencia, da BASE ao TOPO. Nesta prova
+#                essa mesa so recebe a pilha.
 #   A uniao de table/containers/levels/slots/stack e' SEMPRE igual a obj_ids.
-# Objetos sao identificados so pelo ID da AprilTag; IDs nao se repetem nesta
-# task. A cor dos ATTCs nao e' informada: identificar cor e' tarefa do robo.
+# Cada objeto e' um ATTC: `id` = ID da AprilTag, `color` = cor do cubo (BLUE |
+# RED). Os IDs nao se repetem nesta task, entao nos estados o ID basta.
+# Containers nao tem AprilTag: o arquivo diz a cor e a workstation de cada um;
+# localizar o container sobre a mesa, pela cor, e' tarefa do robo.
 task_id: FINAL
 name: Final Test
 duration_min: 30
-active_service_areas: [SH_1, WS_1, PP, WS_2, WS_3, ST, WS_5, WS_4]
+active_service_areas: [SH_1, WS_1, WS_2, WS_3, WS_4, WS_5, PP]
 objects:
-- {id: 1}
-- {id: 2}
-- {id: 3}
-- {id: 4}
-- {id: 5}
-- {id: 6}
-- {id: 8}
-- {id: 11}
-- {id: 12}
-- {id: 13}
+- {id: 1, color: BLUE}
+- {id: 3, color: RED}
+- {id: 4, color: BLUE}
+- {id: 5, color: RED}
+- {id: 6, color: BLUE}
+- {id: 8, color: BLUE}
+- {id: 12, color: BLUE}
+- {id: 13, color: RED}
+- {id: 14, color: BLUE}
+- {id: 15, color: RED}
 containers:
-- {color: BLUE, at: WS_4}
+- {color: BLUE, at: WS_2}
 - {color: RED, at: WS_5}
 precision_tables:
   PP:
     slot_tags: [101, 102, 103, 104, 105, 106, 107]
 stacking_areas:
-  ST: {reference_tag: 200}
+  WS_4: {reference_tag: 200}
 start_state:
   SH_1:
-    obj_ids: [11, 13]
+    obj_ids: [6, 15]
     levels:
-      BOTTOM: [11, 13]
+      BOTTOM: [15, 6]
       TOP: []
   WS_1:
-    obj_ids: [1, 3]
-    table: [3, 1]
+    obj_ids: [3, 4]
+    table: [4, 3]
+  WS_2:
+    obj_ids: [12, 13]
+    table: [12, 13]
+    containers:
+      BLUE: []
+  WS_3:
+    obj_ids: [1, 8]
+    table: [8, 1]
+  WS_4:
+    obj_ids: []
+    table: []
+    stack: []
+  WS_5:
+    obj_ids: [5, 14]
+    table: [14, 5]
+    containers:
+      RED: []
   PP:
     obj_ids: []
     slots: {101: null, 102: null, 103: null, 104: null, 105: null, 106: null, 107: null}
-  WS_2:
-    obj_ids: [5, 12]
-    table: [12, 5]
-  WS_3:
-    obj_ids: [2, 8]
-    table: [8, 2]
-  ST:
-    obj_ids: []
-    stack: []
-  WS_5:
-    obj_ids: [6]
-    table: [6]
-    containers:
-      RED: []
-  WS_4:
-    obj_ids: [4]
-    table: [4]
-    containers:
-      BLUE: []
 finish_state:
   SH_1:
-    obj_ids: [4, 11]
+    obj_ids: [12, 14]
     levels:
       BOTTOM: []
-      TOP: [4, 11]
+      TOP: [14, 12]
   WS_1:
     obj_ids: []
     table: []
-  PP:
-    obj_ids: [8, 13]
-    slots: {101: 13, 102: null, 103: null, 104: null, 105: null, 106: null, 107: 8}
   WS_2:
-    obj_ids: []
+    obj_ids: [1, 8]
     table: []
+    containers:
+      BLUE: [1, 8]
   WS_3:
     obj_ids: []
     table: []
-  ST:
-    obj_ids: [3, 12]
-    stack: [12, 3]
-  WS_5:
-    obj_ids: [2, 5]
-    table: []
-    containers:
-      RED: [2, 5]
   WS_4:
-    obj_ids: [1, 6]
+    obj_ids: [4, 6]
+    table: []
+    stack: [4, 6]
+  WS_5:
+    obj_ids: [3, 15]
     table: []
     containers:
-      BLUE: [1, 6]
+      RED: [3, 15]
+  PP:
+    obj_ids: [5, 13]
+    slots: {101: 13, 102: null, 103: null, 104: 5, 105: null, 106: null, 107: null}
