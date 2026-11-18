@@ -3,10 +3,8 @@ plan_id: cubos_1_2_3
 finish: true
 
 visits:
-  - target: SH_1
+  - target: WS_3
     tasks:
       - {action: pick, tag_ids: [1, 2, 3]}
-  - target: WS_2
-    tasks:
-      - {action: place_on_table, tag_ids: [1, 2, 3]}
+      - {action: place_in_container, tag_ids: [1, 2, 3], container_color: red}
 

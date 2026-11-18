@@ -53,7 +53,7 @@ pickup_recovery:
   enabled: true
   # Detecta, tenta alinhar e analisa novamente antes de coletar ou depositar em contêiner.
   # Independente de enabled; cada área pode sobrescrever esta flag.
-  always_align_before_pick_and_container_place: true
+  always_align_before_pick_and_container_place: false
   minimum_wall_distance_mm: 40
   maximum_wall_distance_mm: 250
   # Limites laterais absolutos relativos ao alinhamento inicial (posição 0).
