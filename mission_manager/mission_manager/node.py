@@ -3512,13 +3512,16 @@ class MissionManager(PrecisionRuntime, Node):
         if not scheduler.feasible(state):
             raise ConfigurationError(scheduler.infeasibility_reason(state))
         retry_visits = set()
+        visited_service_areas = set()
+        if self._current_location in self._arena.service_areas:
+            visited_service_areas.add(self._current_location)
         pp_occupancy = {}
         recovery_rounds = getattr(self, '_mission_recovery_rounds', 1)
         fallback_failures = set()
         for recovery_round in range(recovery_rounds + 1):
             state, retry_visits = self._run_route(
                 goal_handle, plan, scheduler, state, retry_visits, pp_occupancy,
-                fallback_failures, recovery=bool(recovery_round))
+                fallback_failures, visited_service_areas, recovery=bool(recovery_round))
             if not self._mission_failures:
                 break
             if not plan.finish or recovery_round >= recovery_rounds:
@@ -3552,13 +3555,24 @@ class MissionManager(PrecisionRuntime, Node):
                 self._record_mission_failure(step, error)
 
     def _run_route(self, goal_handle, plan, scheduler, state, retry_visits,
-                   pp_occupancy, fallback_failures, *, recovery=False):
+                   pp_occupancy, fallback_failures, visited_service_areas, *, recovery=False):
         """Run pending work using the current confirmed inventory and task effects."""
         failed_visits = set()
         while not scheduler.complete(state):
             visit = plan.visits[state.visit]
             if recovery and not (scheduler.masks[state.visit] & ~state.done
                                  or state.visit in retry_visits):
+                state = replace(state, visit=state.visit + 1)
+                continue
+            # Failed objects can leave a later visit without pending work.
+            # Preserve the first arrival and explicit navigation-only visits.
+            if ((scheduler.recovering or recovery) and (visit.tasks or recovery)
+                    and not scheduler.masks[state.visit] & ~state.done
+                    and visit.pp_final_state is None
+                    and visit.target in visited_service_areas):
+                self.get_logger().info(
+                    f'Ignorando visita {visit.visit_id} sem tarefas pendentes: '
+                    f'{visit.target} já foi visitada nesta missão.')
                 state = replace(state, visit=state.visit + 1)
                 continue
             starts_here = (
@@ -3577,6 +3591,10 @@ class MissionManager(PrecisionRuntime, Node):
             operation = (lambda: self._arrive_at_target(visit.target)) if starts_here else (
                 lambda: self._execute_step(nav))
             error = self._retry_operation(operation, nav.step_id)
+            # Arrival remains a physical fact if subsequent alignment fails.
+            if (visit.target in self._arena.service_areas
+                    and (error is None or self._current_location == visit.target)):
+                visited_service_areas.add(visit.target)
             if error is not None:
                 failed_visits.add(state.visit)
                 self._record_mission_failure(nav, error)

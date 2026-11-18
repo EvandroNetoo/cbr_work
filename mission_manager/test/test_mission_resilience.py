@@ -602,6 +602,97 @@ def test_canceling_recovery_prevents_finish_and_new_pick():
     assert 'finish' not in navs
 
 
+@pytest.mark.parametrize('previously_visited', [False, True])
+@pytest.mark.parametrize('independent_work', [False, True])
+def test_abandoned_visit_only_navigates_with_pending_work_or_unvisited_area(
+        previously_visited, independent_work):
+    picks = (Step('p1', 'pick', tag_id=1),)
+    deliveries = (Step('d1', 'place_on_shelf', tag_id=1),)
+    if independent_work:
+        picks += (Step('p2', 'pick', tag_id=2),)
+        deliveries += (Step('d2', 'place_on_shelf', tag_id=2),)
+    visits = (Visit('first_shelf', 'SH_1', ()),) if previously_visited else ()
+    plan = Plan('empty_after_failure', visits + (
+        Visit('source', 'WS_1', picks),
+        Visit('destination', 'SH_1', deliveries),
+    ), finish=True)
+    manager, navs, _, _ = simulated_manager(plan)
+    original = manager._pick_client.responder
+    manager._pick_client.responder = lambda goal: (
+        failed(PickObject, ManipulationResult.LOCATION_SOURCE) if goal.tag_id == 1
+        else original(goal))
+
+    run(manager, plan)
+
+    expected = ['SH_1'] if previously_visited else []
+    expected += ['WS_1']
+    if not previously_visited or independent_work:
+        expected += ['SH_1']
+    expected += ['WS_1']  # The failed pick still has work in the recovery round.
+    assert navs == expected
+    assert [delivery.tag_id for delivery in manager._delivery_outcomes] == (
+        [2] if independent_work else [])
+    assert manager._mission_failures
+
+
+def test_explicit_empty_repeated_visit_is_preserved_after_failure():
+    plan = Plan('explicit_transit', (
+        Visit('first', 'SH_1', ()),
+        Visit('source', 'WS_1', (Step('pick', 'pick', tag_id=1),
+                                  Step('place', 'place_on_table', tag_id=1))),
+        Visit('explicit_return', 'SH_1', ()),
+    ))
+    manager, navs, _, _ = simulated_manager(plan)
+    manager._pick_client.responder = lambda _: failed(
+        PickObject, ManipulationResult.LOCATION_SOURCE)
+    run(manager, plan)
+    assert navs == ['SH_1', 'WS_1', 'SH_1']
+
+
+def test_arrival_counts_as_visited_even_if_alignment_failed():
+    plan = Plan('failed_alignment', (
+        Visit('first_shelf', 'SH_1', ()),
+        Visit('source', 'WS_1', (Step('pick', 'pick', tag_id=1),)),
+        Visit('destination', 'SH_1', (Step('deliver', 'place_on_shelf', tag_id=1),)),
+    ))
+    manager, navs, _, _ = simulated_manager(plan)
+    original = manager._navigate
+
+    def navigate(target):
+        original(target)
+        if target == 'SH_1':
+            raise StepFailed('alignment failed after arrival')
+
+    manager._navigate = navigate
+    manager._pick_client.responder = lambda _: failed(
+        PickObject, ManipulationResult.LOCATION_SOURCE)
+    run(manager, plan)
+    assert navs == ['SH_1', 'SH_1', 'WS_1']
+
+
+def test_failed_empty_visit_needs_no_recovery_if_area_was_later_visited():
+    plan = Plan('transit', (
+        Visit('failed_waypoint', 'WS_1', ()),
+        Visit('later_waypoint', 'WS_1', ()),
+    ), finish=True)
+    manager, navs, _, _ = simulated_manager(plan)
+    original = manager._navigate
+    attempts = []
+
+    def navigate(target):
+        if target == 'WS_1':
+            attempts.append(target)
+            if len(attempts) <= 2:
+                raise RuntimeError('waypoint temporarily unavailable')
+        return original(target)
+
+    manager._navigate = navigate
+    run(manager, plan)
+    assert len(attempts) == 3
+    assert navs == ['WS_1', 'finish']
+    assert not manager._mission_failures
+
+
 def test_failed_transit_visit_is_revisited_even_without_tasks():
     plan = Plan('transit', (Visit('waypoint', 'WS_1', ()),), finish=True)
     manager, navs, _, _ = simulated_manager(plan)

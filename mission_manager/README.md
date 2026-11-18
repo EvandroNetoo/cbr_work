@@ -25,8 +25,11 @@ recuperação; não há retomada automática após o encerramento da action.
 
 Esgotadas as tentativas, o escalonador ignora as próximas tarefas daquele objeto
 e as dependências de empilhamento. Por exemplo, falhar na coleta do cubo 1 remove
-seu depósito na mesa 2, mas mantém a visita à mesa 2 e o trabalho com outros
-cubos. Grupos são filtrados por cubo; um membro ignorado não passa a ser o apoio
+seu depósito na mesa 2, mas mantém o trabalho com outros cubos. Se a visita ficar
+sem tarefas pendentes, ela só é mantida se a área de serviço ainda não tiver sido
+visitada nesta missão. O histórico vale também nas rodadas de recuperação e é
+reiniciado a cada missão. Visitas de navegação declaradas com `tasks: []` no plano
+original são preservadas. Grupos são filtrados por cubo; um membro ignorado não passa a ser o apoio
 da pilha. Rotas por cor preservam outra cópia da mesma tag em uma origem diferente.
 O YAML original não é alterado: o descarte vale somente para a execução atual.
 
