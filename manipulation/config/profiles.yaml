@@ -4,7 +4,7 @@ pickup:
   tabletop:
     observation_state: detect_apriltags
     approach_height_m: 0.08
-    cube_size_m: 0.042
+    cube_size_m: 0.046
     yaw_offset_deg: 0.0
     attempts: 1
     # RL, CP e CL exclusivos da coleta; calibrar independentemente do depósito.
@@ -106,7 +106,7 @@ placements:
   stack:
     # Se a tag do último cubo depositado não aparecer, somar este XYZ à
     # última pose de soltura, em arm_base_link e metros. Z = altura do cubo.
-    missing_tag_offset_xyz: [0.0, 0.0, 0.042]
+    missing_tag_offset_xyz: [0.0, 0.01, 0.042]
     strategy: tag_relative
     # Offset calibrado do TCP em relação à tag do cubo de apoio.
     enabled: true
@@ -115,7 +115,7 @@ placements:
     # 0 pula a elevação após soltar e retorna diretamente à pose de observação.
     retreat_height_m: 0.0
     calibrated_reference: true
-    reference_offset_xyz: [0.0, 0.0, 0.015]
+    reference_offset_xyz: [0.0, 0.01, 0.015]
     yaw_offset_deg: 0.0
     # Tolerância de inclinação na soltura, em graus, independente da coleta
     # e dos outros depósitos. Ex.: 5.0. null mantém o padrão (~11.46 graus).
