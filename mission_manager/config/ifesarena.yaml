@@ -1,0 +1,228 @@
+schema_version: 1
+frame_id: map
+
+# Estado MoveIt usado para observar AprilTags quando a área não sobrescreve.
+# Alternativa com a garra mais inclinada: detect_apriltags_inclined.
+apriltag_observation_state_default: detect_apriltags
+
+# Padrão para WS, SH e PP. Cada área pode sobrescrever em async_motion.
+async_motion_defaults:
+  # disabled: sequencial; opposite_sides: compartimento e movimento em lados opostos;
+  # always: paralelo sempre que houver movimento e a fase segura permitir.
+  table_mode: opposite_sides
+  # Independente do modo acima: preparação do braço junto à aproximação/recuo.
+  approach_departure_enabled: true
+
+# Padrão usado por todas as áreas; um bloco alignment local pode sobrescrever
+# somente os campos que forem diferentes.
+alignment_defaults:
+  distance_mm: 40
+  tolerance_mm: 5
+  timeout_s: 10.0
+
+# Antes de qualquer depósito em uma SH: distância frontal medida pelo VL53.
+# Cada SH pode sobrescrever os campos em shelf_place_alignment.
+shelf_place_alignment_defaults:
+  distance_mm: 40
+  tolerance_mm: 5
+  timeout_s: 10.0
+
+# Distância segura da superfície antes de entregar novamente o movimento ao
+# Nav2. Cada área pode sobrescrever estes campos em um bloco `departure`.
+departure_defaults:
+  distance_mm: 250
+  tolerance_mm: 25
+  timeout_s: 10.0
+  # Coordenada lateral absoluta do centro registrado ao chegar à mesa.
+  lateral_position_mm: 0
+  # Proteções usadas no retorno lateral executado junto com o recuo.
+  # Para desativar a proteção no recuo, defina ambos como zero.
+  max_alignment_error_mm: 0
+  alignment_recovery_distance_mm: 0
+  minimum_lateral_clearance_mm: 40
+  # Após o recuo ao centro: se algum lado estiver abaixo deste limite,
+  # desloca uma vez para o lado oposto. Qualquer valor 0 desativa a regra.
+  # Folgas medidas pelo LiDAR desde o footprint; percurso em milímetros.
+  lateral_retreat_threshold_mm: 150
+  lateral_retreat_distance_mm: 150
+
+# Se uma coleta estiver fora do alcance, centraliza novamente a AprilTag no
+# referencial do braço e repete a detecção. O eixo x corrige o percurso ao
+# longo da parede; o eixo y corrige a distância perpendicular à parede.
+pickup_recovery:
+  enabled: true
+  # Detecta, tenta alinhar e analisa novamente antes de coletar ou depositar em contêiner.
+  # Independente de enabled; cada área pode sobrescrever esta flag.
+  always_align_before_pick_and_container_place: false
+  minimum_wall_distance_mm: 40
+  maximum_wall_distance_mm: 250
+  # Limites laterais absolutos relativos ao alinhamento inicial (posição 0).
+  minimum_lateral_position_mm: -900
+  maximum_lateral_position_mm: 900
+  preferred_tag_x_m: 0.0
+  preferred_tag_y_m: -0.22
+  # SH: alinhamento obrigatório, mesmo quando a tag já está alcançável.
+  # Valores iniciais; calibrar separadamente da coleta superior.
+  shelf_preferred_tag_x_m: 0.0
+  shelf_preferred_tag_y_m: -0.32
+  # Stack: alvo XY da tag de apoio no referencial do braço, independente da SH.
+  # O alinhamento é tentado mesmo com pickup_recovery.enabled: false.
+  stack_preferred_tag_x_m: 0.015
+  stack_preferred_tag_y_m: -0.22
+  # Alvo da tag de referência PP no referencial do braço; calibrar com o offset.
+  precision_preferred_tag_x_m: 0.0
+  precision_preferred_tag_y_m: -0.267
+  wall_tolerance_mm: 5
+  travel_tolerance_mm: 5
+  timeout_s: 15.0
+  max_reposition_attempts: 1
+  # Coordenadas laterais absolutas relativas ao alinhamento inicial da área.
+  # A próxima posição ainda não observada é escolhida pela menor distância.
+  search_positions_mm: [0, -325, 325]
+  # Após a busca padrão: pontos abaixo a 6 cm com LED ligado; depois os
+  # mesmos pontos com LED apagado durante toda a varredura.
+  safety_search_distance_mm: 60
+  safety_search_positions_mm: [550, 450, 375, 250, 125, 0, -125, -250, -375, -450, -550]
+  safety_search_led_on_enabled: true
+  safety_search_led_off_enabled: false
+
+# Usado SOMENTE em PP. Alturas no referencial arm_base_link (não no mapa/chão).
+# Calibre reference_z_m medindo as tags fixas reais; objetos ficam fora da faixa.
+precision_perception:
+  reference_z_m: 0.02
+  reference_z_tolerance_m: 0.015
+  # Centro XY da cavidade em relação à tag; manter igual ao offset de precision_table.
+  slot_offset_x_m: 0.0
+  slot_offset_y_m: 0.0675
+  occupancy_radius_m: 0.04
+
+# Posições fixas de busca de espaço livre para place_on_table, em milímetros.
+# Coleta e depósito em contêiner continuam usando pickup_recovery.search_positions_mm.
+table_place_search_positions_mm: [0, -160, -325, 160, 325]
+
+# Preencher com poses medidas no mapa antes da primeira execução.
+start:
+  x_m: 5.000
+  y_m: 2.500
+  yaw_rad: 1.570
+finish:
+  x_m: 5.000
+  y_m: 2.500
+  yaw_rad: 1.570
+
+service_areas:
+  SH_1:
+    x_m: 3.000
+    y_m: 4.250
+    yaw_rad: 1.570
+    height_cm: 10.0
+    type: SH
+    apriltag_observation_state: detect_apriltags_shelf
+    alignment:
+      distance_mm: 80
+    pickup_recovery:
+      safety_search_distance_mm: 100
+    # apriltag_observation_state: detect_apriltags_inclined
+    # alignment:
+    #   distance_mm: 200
+    # pickup_recovery:
+    #   safety_search_distance_mm: 210
+
+    async_motion:
+      table_mode: disabled
+
+  WS_1:
+    x_m: 2.600
+    y_m: 2.500
+    yaw_rad: 1.570
+    height_cm: 11.4
+    type: WS
+    async_motion:
+      table_mode: always
+    # apriltag_observation_state: detect_apriltags_inclined
+    # alignment:
+    #   distance_mm: 200
+    # pickup_recovery:
+    #   safety_search_distance_mm: 210
+
+  PP:
+    x_m: 2.600
+    y_m: 3.750
+    yaw_rad: -1.570
+    height_cm: 11.4
+    type: PP
+    alignment:
+      distance_mm: 80
+    async_motion:
+      table_mode: always
+
+  WS_2:
+    x_m: 3.400
+    y_m: 3.450
+    yaw_rad: 0
+    height_cm: 5.0
+    type: WS
+    async_motion:
+      table_mode: always
+
+  WS_3:
+    x_m: 4.700
+    y_m: 3.450
+    yaw_rad: 3.14
+    height_cm: 5.0
+    type: WS
+    async_motion:
+      table_mode: always
+
+  WS_4:
+    x_m: 5.000
+    y_m: 5.450
+    yaw_rad: 1.570
+    height_cm: 16.0
+    type: WS
+
+  WS_5:
+    x_m: 5.000
+    y_m: 6.700
+    yaw_rad: -1.570
+    height_cm: 16.0
+    type: WS
+
+  # Exemplo completo de área de serviço (valores ilustrativos).
+  # Para usar, descomente o bloco abaixo e ajuste o ID e os valores.
+  # Campos de alignment/departure omitidos herdam os respectivos defaults.
+  # pickup_recovery aceita sobrescritas parciais por área; o restante herda o global.
+  # table_place_search_positions_mm por área substitui a lista global inteira.
+  # area_exemplo:
+  # async_motion:
+  #   table_mode: always
+  #   approach_departure_enabled: false
+  #   x_m: 1.0                  # Posição X no mapa, em metros.
+  #   y_m: 2.0                  # Posição Y no mapa, em metros.
+  #   yaw_rad: 1.5707963268     # Orientação no mapa, em radianos.
+  #   height_cm: 10.0           # Altura da superfície usada na coleta, em cm.
+  #   type: SH                  # Valores aceitos: WS, SH ou PP.
+  #   apriltag_observation_state: detect_apriltags_inclined
+  #   pickup_recovery:
+  #     always_align_before_pick_and_container_place: false
+  #     search_positions_mm: [0, -160, 160]
+  #     max_reposition_attempts: 2
+  #   table_place_search_positions_mm: [0, -160, 160]
+  #   alignment_error_ignore_sec: 1.0  # Janela após primeira leitura VL53 válida (>= 0).
+  #   shelf_place_alignment:    # Somente SH; herda shelf_place_alignment_defaults.
+  #     distance_mm: 40         # Distância frontal obrigatória antes do depósito.
+  #   # Na SH, place_on_shelf usa a pose fixa do perfil shelf, não height_cm.
+  #   alignment:
+  #     distance_mm: 40         # Distância frontal desejada na chegada (> 0).
+  #     tolerance_mm: 5         # Tolerância da distância frontal (> 0).
+  #     timeout_s: 10.0         # Tempo limite do alinhamento, em segundos (> 0).
+  #   departure:
+  #     distance_mm: 250        # Distância frontal desejada antes de sair (> 0).
+  #     tolerance_mm: 25        # Tolerância da distância frontal (> 0).
+  #     timeout_s: 10.0         # Tempo limite do recuo, em segundos (> 0).
+  #     lateral_position_mm: 0  # Destino lateral absoluto relativo à chegada.
+  #     # Proteções aplicadas quando a saída inclui deslocamento lateral.
+  #     max_alignment_error_mm: 100          # Erro máximo; 0 desativa o limite.
+  #     alignment_recovery_distance_mm: 100  # Percurso de recuperação; 0 desativa.
+  #     # Recuperação > 0 exige max_alignment_error_mm > 0.
+  #     minimum_lateral_clearance_mm: 10     # Folga lateral mínima; 0 desativa.
