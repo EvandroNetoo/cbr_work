@@ -7,15 +7,15 @@ def test_commander_final_acceptance(scenario, record):
     assert scenario['mission'] == 'FINAL'
     assert scenario['seed'] == '8'
     assert len(scenario['objects']) == 10
-    assert len(scenario['areas']) == 8
+    assert len(scenario['areas']) == 7
     assert record['limit_s'] == 1800
     record['attempts'][0]['completed'] = True
     record['attempts'][0]['elapsed_s'] = 1800
     result = score(record)
-    assert result['base'] == 3300
+    assert result['base'] == 3200
     assert result['perfect_bonus'] == 300
     assert result['time_bonus'] == 0
-    assert result['total'] == 3600
+    assert result['total'] == 3500
 
 
 @pytest.mark.parametrize('elapsed,completed,perfect,time', [
@@ -37,7 +37,7 @@ def test_independent_outcomes_and_drop(record):
     result = score(record)
     assert result['missing'] == 200
     assert result['penalties'] == 100
-    assert result['total'] == 3000
+    assert result['total'] == 2900
     assert attempt['objects'][2]['captured'] is True
     assert attempt['objects'][0]['identified'] is True
 
@@ -45,7 +45,7 @@ def test_independent_outcomes_and_drop(record):
 def test_arrivals_once_per_distinct_area(record):
     record['attempts'][0]['arrivals']['WS_2'] = False
     assert score(record)['missing'] == 100
-    assert score(record)['base'] == 3300
+    assert score(record)['base'] == 3200
 
 
 def test_deduction_per_process_and_repeated_incidents(record):
@@ -79,7 +79,7 @@ def test_restart_preserves_first_attempt_and_time(record):
 def test_severe_collision_end_and_restart(record):
     first = record['attempts'][0]
     incident = add_incident(first, 'colisao_grave', decision='encerrar')
-    assert score(record)['total'] == 1650
+    assert score(record)['total'] == 1600
     assert score(record)['time_bonus'] == 0
     with pytest.raises(ValueError, match='encerramento'):
         restart(record)
@@ -88,7 +88,7 @@ def test_severe_collision_end_and_restart(record):
         score(record)
     restart(record)
     add_incident(record['attempts'][1], 'colisao_grave', decision='encerrar')
-    assert score(record)['total'] == 1650
+    assert score(record)['total'] == 1600
 
 
 def test_pending_adjudication_and_signed_adjustments(record):
@@ -97,7 +97,7 @@ def test_pending_adjudication_and_signed_adjustments(record):
     assert score(record)['pending'] == ['Colisão com fita']
     adj = attempt['adjustments'][0]
     adj.update(resolved=True, points=-165, reason='Uma colisão: 5% sobre 3300 pontos.')
-    assert score(record)['total'] == 3135
+    assert score(record)['total'] == 3035
     assert not score(record)['pending']
     adj['reason'] = ''
     with pytest.raises(ValueError, match='justificativa'):
@@ -116,7 +116,7 @@ def test_snapshot_rules_and_scenario(record, scenario):
     assert record['scenario']['objects'][0]['source'] != 'EDITADO'
     record['rules']['arrival'] = 42
     assert RULES['arrival'] == 100
-    assert score(record)['base'] == 2836
+    assert score(record)['base'] == 2794
 
 
 def test_hash_ignores_comments_but_not_contents(scenario):

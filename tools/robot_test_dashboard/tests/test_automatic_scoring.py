@@ -5,7 +5,7 @@ from domain import add_incident, new_record, restart, score, upgrade_rules
 from storage import Store
 
 
-@pytest.mark.parametrize('followed_line,bonus,total', [(False, 660, 3960), (True, 0, 3300)])
+@pytest.mark.parametrize('followed_line,bonus,total', [(False, 640, 3840), (True, 0, 3200)])
 def test_line_bonus(scenario, followed_line, bonus, total):
     p = new_record(scenario, '8')
     p['attempts'][0]['followed_line'] = followed_line
@@ -23,8 +23,8 @@ def test_tape_automatic_non_cumulative(scenario, count, rate):
     s = score(p)
     assert s['tape_count'] == count
     assert s['tape_rate'] == rate
-    assert s['tape_loss'] == 3960 * rate
-    assert s['total'] == 3960 * (1-rate)
+    assert s['tape_loss'] == 3200 * rate
+    assert s['total'] == round(3840 * (1-rate))
     assert not s['pending']
     assert not p['attempts'][0]['adjustments']
 
@@ -37,19 +37,19 @@ def test_bonus_tape_fixed_penalty_and_severe_order(scenario):
     add_incident(a, 'fita')
     add_incident(a, 'colisao_grave', decision='encerrar')
     s = score(p)
-    assert s['navigation_bonus'] == 620
-    assert s['tape_loss'] == 186
-    assert s['total'] == (3100 * 1.2 * .95) / 2
+    assert s['navigation_bonus'] == 285
+    assert s['tape_loss'] == 75
+    assert s['total'] == (3000 * .5 * .95) * 1.2
 
 
-def test_perfect_and_time_included_in_bonus(scenario):
+def test_perfect_and_time_added_after_navigation(scenario):
     p = new_record(scenario, '8')
     p['attempts'][0].update(completed=True, elapsed_s=1200)
     s = score(p)
     assert s['perfect_bonus'] == 300
     assert s['time_bonus'] == 600
-    assert s['navigation_bonus'] == 840
-    assert s['total'] == 5040
+    assert s['navigation_bonus'] == 640
+    assert s['total'] == 4740
 
 
 def test_restart_discards_first_tape_and_navigation(scenario):
@@ -61,7 +61,7 @@ def test_restart_discards_first_tape_and_navigation(scenario):
     s = score(p)
     assert s['elapsed_s'] == 60
     assert s['tape_count'] == s['navigation_bonus'] == 0
-    assert s['total'] == 3300
+    assert s['total'] == 3200
 
 
 def test_upgrade_preserves_old_revision_and_removes_automatic_manual_adjustments(tmp_path, record):
@@ -74,7 +74,7 @@ def test_upgrade_preserves_old_revision_and_removes_automatic_manual_adjustments
     new = store.save(upgraded, expected_revision=1)
     assert old['score']['pending']
     assert not new['score']['pending']
-    assert new['score']['total'] == 3762
+    assert new['score']['total'] == 3648
     assert store.history(record['id'])[-1] == old
     restored = Store(tmp_path / 'restored.sqlite3')
     assert restored.restore(store.export_json()) == 2

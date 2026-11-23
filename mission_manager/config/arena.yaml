@@ -23,7 +23,7 @@ alignment_defaults:
 # Antes de qualquer depósito em uma SH: distância frontal medida pelo VL53.
 # Cada SH pode sobrescrever os campos em shelf_place_alignment.
 shelf_place_alignment_defaults:
-  distance_mm: 40
+  distance_mm: 60
   tolerance_mm: 5
   timeout_s: 10.0
 
@@ -100,93 +100,202 @@ precision_perception:
 # Coleta e depósito em contêiner continuam usando pickup_recovery.search_positions_mm.
 table_place_search_positions_mm: [0, -160, -325, 160, 325]
 
-# Preencher com poses medidas no mapa antes da primeira execução.
+# Mapa: bringup/maps/arena.yaml; resolução 0.05 m/pixel, origem [0, 0, 0].
+# X cresce para a direita do PGM; Y cresce para cima; yaw em radianos.
+# Poses no centro dos marcadores cinza de 2x2 ou 2x1 pixels (inclusive 1x2), em frente às mesas.
+# Conversão do centro (coluna, linha), índices a partir de zero:
+# x = (coluna + 0.5) * 0.05; y = (240 - linha - 0.5) * 0.05.
+# Numeração da foto: WS_1 é o retângulo cinza mais escuro no PGM.
+# Alturas provisórias da referência IFES (WS/PP: 11.4 cm; SH: 10 cm).
+# O PGM e a foto não fornecem alturas: calibrar height_cm antes de operar.
+# Start/finish: ponto escolhido no espaço livre ao lado superior do divisor
+# direito do PGM (Start/Finish à direita na foto), voltado para o interior.
 start:
-  x_m: 5.000
-  y_m: 2.500
-  yaw_rad: 1.570
+  x_m: 6.400
+  y_m: 5.500
+  yaw_rad: 3.141593
 finish:
-  x_m: 5.000
-  y_m: 2.500
-  yaw_rad: 1.570
+  x_m: 6.400
+  y_m: 5.500
+  yaw_rad: 3.141593
 
 service_areas:
-  SH_1:
+  # Marcador no PGM: coluna 127.5, linha 96.0; yaw voltado para a superfície.
+  WS_1:
+    x_m: 6.400
+    y_m: 7.175
+    yaw_rad: 0.000000
+    height_cm: 5
+    type: WS
+    async_motion:
+      table_mode: always
+
+  # Marcador no PGM: coluna 127.5, linha 62.0; yaw voltado para a superfície.
+  WS_2:
+    x_m: 6.400
+    y_m: 8.875
+    yaw_rad: 0.000000
+    height_cm: 10
+    type: WS
+    async_motion:
+      table_mode: always
+
+  # Marcador no PGM: coluna 83.5, linha 97.5; yaw voltado para a superfície.
+  WS_3:
+    x_m: 4.200
+    y_m: 7.100
+    yaw_rad: 3.141593
+    height_cm: 15
+    type: WS
+
+  # Marcador no PGM: coluna 59.5, linha 97.5; yaw voltado para a superfície.
+  WS_4:
     x_m: 3.000
-    y_m: 4.250
-    yaw_rad: 1.570
-    height_cm: 10.0
+    y_m: 7.100
+    yaw_rad: 0.000000
+    height_cm: 15
+    type: WS
+
+  # Marcador no PGM: coluna 80.0, linha 129.5; yaw voltado para a superfície.
+  WS_5:
+    x_m: 4.025
+    y_m: 5.500
+    yaw_rad: -1.570796
+    height_cm: 10
+    type: WS
+    async_motion:
+      table_mode: always
+
+  # Marcador no PGM: coluna 80.0, linha 152.5; yaw voltado para a superfície.
+  WS_6:
+    x_m: 4.025
+    y_m: 4.350
+    yaw_rad: 1.570796
+    height_cm: 10
+    type: WS
+    async_motion:
+      table_mode: always
+
+  # Marcador no PGM: coluna 127.5, linha 190.0; yaw voltado para a superfície.
+  WS_7:
+    x_m: 6.400
+    y_m: 2.475
+    yaw_rad: 0.000000
+    height_cm: 5
+    type: WS
+    async_motion:
+      table_mode: always
+
+  # Marcador no PGM: coluna 127.5, linha 223.5; yaw voltado para a superfície.
+  WS_8:
+    x_m: 6.400
+    y_m: 0.800
+    yaw_rad: 0.000000
+    height_cm: 10
+    type: WS
+    async_motion:
+      table_mode: always
+
+  # Marcador no PGM: coluna 58.5, linha 183.5; yaw voltado para a superfície.
+  WS_9:
+    x_m: 2.950
+    y_m: 2.800
+    yaw_rad: 0.000000
+    height_cm: 15
+    type: WS
+
+  # Marcador no PGM: coluna 81.5, linha 183.5; yaw voltado para a superfície.
+  WS_10:
+    x_m: 4.100
+    y_m: 2.800
+    yaw_rad: 3.141593
+    height_cm: 15
+    type: WS
+
+  # Marcador no PGM: coluna 72.5, linha 58.0; yaw voltado para a superfície.
+  SH_1:
+    x_m: 3.650
+    y_m: 9.075
+    yaw_rad: 3.141593
+    height_cm: 5
     type: SH
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
       distance_mm: 80
     pickup_recovery:
       safety_search_distance_mm: 100
-    # apriltag_observation_state: detect_apriltags_inclined
-    # alignment:
-    #   distance_mm: 200
-    # pickup_recovery:
-    #   safety_search_distance_mm: 210
-
     async_motion:
       table_mode: disabled
 
-  WS_1:
-    x_m: 2.600
-    y_m: 2.500
-    yaw_rad: 1.570
-    height_cm: 11.4
-    type: WS
+  # Marcador no PGM: coluna 17.5, linha 62.5; yaw voltado para a superfície.
+  SH_2:
+    x_m: 0.900
+    y_m: 8.850
+    yaw_rad: 2.356194
+    height_cm: 5
+    type: SH
+    apriltag_observation_state: detect_apriltags_shelf
+    alignment:
+      distance_mm: 80
+    pickup_recovery:
+      safety_search_distance_mm: 100
     async_motion:
-      table_mode: always
-    # apriltag_observation_state: detect_apriltags_inclined
-    # alignment:
-    #   distance_mm: 200
-    # pickup_recovery:
-    #   safety_search_distance_mm: 210
+      table_mode: disabled
 
-  PP:
-    x_m: 2.600
-    y_m: 3.750
-    yaw_rad: -1.570
-    height_cm: 11.4
+  # Marcador no PGM: coluna 69.5, linha 226.0; yaw voltado para a superfície.
+  SH_3:
+    x_m: 3.500
+    y_m: 0.675
+    yaw_rad: 3.141593
+    height_cm: 5
+    type: SH
+    apriltag_observation_state: detect_apriltags_shelf
+    alignment:
+      distance_mm: 80
+    pickup_recovery:
+      safety_search_distance_mm: 100
+    async_motion:
+      table_mode: disabled
+
+  # Marcador no PGM: coluna 17.5, linha 221.5; yaw voltado para a superfície.
+  SH_4:
+    x_m: 0.900
+    y_m: 0.900
+    yaw_rad: -2.356194
+    height_cm: 5
+    type: SH
+    apriltag_observation_state: detect_apriltags_shelf
+    alignment:
+      distance_mm: 80
+    pickup_recovery:
+      safety_search_distance_mm: 100
+    async_motion:
+      table_mode: disabled
+
+  # Marcador no PGM: coluna 17.5, linha 125.0; yaw voltado para a superfície.
+  PP_1:
+    x_m: 0.900
+    y_m: 5.725
+    yaw_rad: 3.141593
+    height_cm: 10
     type: PP
     alignment:
       distance_mm: 80
     async_motion:
       table_mode: always
 
-  WS_2:
-    x_m: 3.400
-    y_m: 3.450
-    yaw_rad: 0
-    height_cm: 5.0
-    type: WS
+  # Marcador no PGM: coluna 17.5, linha 160.5; yaw voltado para a superfície.
+  PP_2:
+    x_m: 0.900
+    y_m: 3.950
+    yaw_rad: 3.141593
+    height_cm: 10
+    type: PP
+    alignment:
+      distance_mm: 80
     async_motion:
       table_mode: always
 
-  WS_3:
-    x_m: 4.700
-    y_m: 3.450
-    yaw_rad: 3.14
-    height_cm: 5.0
-    type: WS
-    async_motion:
-      table_mode: always
-
-  WS_4:
-    x_m: 5.000
-    y_m: 5.450
-    yaw_rad: 1.570
-    height_cm: 16.0
-    type: WS
-
-  WS_5:
-    x_m: 5.000
-    y_m: 6.700
-    yaw_rad: -1.570
-    height_cm: 16.0
-    type: WS
 
   # Exemplo completo de área de serviço (valores ilustrativos).
   # Para usar, descomente o bloco abaixo e ajuste o ID e os valores.

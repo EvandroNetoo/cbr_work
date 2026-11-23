@@ -172,9 +172,16 @@ def test_versioned_metaarena_retains_local_inventory_and_areas(arena):
     meta = json.loads((PACKAGE / 'config/metaarena.json').read_text())
     assert meta['schema_version'] == 6
     assert {a['id'] for a in meta['areas']} == {
-        'SH_1', 'WS_1', 'PP', 'WS_2', 'WS_3', 'WS_4', 'WS_5'}
+        *(f'WS_{i}' for i in range(1, 11)),
+        *(f'SH_{i}' for i in range(1, 5)), 'PP_1', 'PP_2'}
     assert set(arena.service_areas) == {a['id'] for a in meta['areas']}
-    assert next(a for a in meta['areas'] if a['id'] == 'PP')['slot_tags'] == list(range(101, 108))
+    types = {'WS': 'WORKSTATION', 'SH': 'SHELF', 'PP': 'PRECISION'}
+    for area in meta['areas']:
+        source = arena.service_areas[area['id']]
+        assert area['tipo'] == types[source.area_type]
+        assert area['altura_cm'] == (source.height_cm if source.area_type == 'WS' else None)
+        if source.area_type == 'PP':
+            assert area['slot_tags'] == list(range(101, 108))
     assert next(a for a in meta['areas'] if a['id'] == 'WS_4')['tag_referencia'] == 200
     assert len(meta['cubos']) == 14
     assert meta['containers'] == {'BLUE': 2, 'RED': 2}

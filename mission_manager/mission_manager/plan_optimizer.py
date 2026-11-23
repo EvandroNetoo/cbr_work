@@ -43,12 +43,13 @@ class Mission:
     organization: tuple[str, dict[int, int | None]] | None = None
     single_visit_destinations: tuple[str, ...] = ()
     organization_start: dict[int, int | None] | None = None
+    active_areas: tuple[str, ...] = ()
 
     @property
     def targets(self):
         if self.organization:
             return (self.organization[0],)
-        return tuple(sorted({t.source for t in self.transports} |
+        return tuple(sorted(set(self.active_areas) | {t.source for t in self.transports} |
                             {t.destination for t in self.transports}))
 
 
@@ -101,10 +102,9 @@ def import_commander(raw, arena: Arena) -> Mission:
         else:
             action = 'place_on_table'
         transports.append(Transport(tag, source.area, destination.area, action, **parameters))
-    if not transports:
-        raise ConfigurationError('A missão não contém transportes executáveis.')
     return Mission(tuple(transports), single_visit_destinations=tuple(sorted({
-        t.destination for t in transports if t.action == 'stack'})))
+        t.destination for t in transports if t.action == 'stack'})),
+        active_areas=tuple(raw['active_service_areas']))
 
 
 @dataclass(frozen=True)
@@ -114,6 +114,7 @@ class SearchState:
     delivered: int = 0
     gripper: int = -1
     normalized: int = 0
+    visited: int = 0
 
 
 @dataclass(frozen=True)
@@ -145,6 +146,12 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
     items = mission.transports
     count = len(items)
     all_done = (1 << count) - 1
+    # Transport endpoints are necessarily visited while doing the work. Track
+    # only the additional active areas to avoid redundant search dimensions.
+    work_targets = {t.source for t in items} | {t.destination for t in items}
+    visit_only = {target: 1 << i for i, target in enumerate(
+        sorted(set(mission.active_areas) - work_targets))}
+    all_visited = (1 << len(visit_only)) - 1
     by_tag = {t.tag: i for i, t in enumerate(items)}
     single_visit_masks = {
         target: sum(1 << i for i, item in enumerate(items) if item.destination == target)
@@ -187,20 +194,20 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
         edges = []
         onboard = state.picked & ~state.delivered
         stored = onboard & ~(1 << state.gripper if state.gripper >= 0 else 0)
-        if state.delivered == all_done:
-            edges.append((SearchState('finish', state.picked, state.delivered),
+        if state.delivered == all_done and state.visited == all_visited:
+            edges.append((SearchState('finish', state.picked, state.delivered, visited=state.visited),
                           ('finish', None), 0, length(state.location, 'finish')))
         elif state.gripper < 0:
             for i, item in enumerate(items):
                 bit = 1 << i
                 if item.source == state.location and not state.picked & bit:
                     edges.append((SearchState(state.location, state.picked | bit,
-                                              state.delivered, i, state.normalized),
+                                              state.delivered, i, state.normalized, state.visited),
                                   ('pick', i), 0, 0.0))
                 if stored & bit:
                     normalized = state.normalized | (bit if item.action == 'place_on_precision_table' else 0)
                     edges.append((SearchState(state.location, state.picked,
-                                              state.delivered, i, normalized),
+                                              state.delivered, i, normalized, state.visited),
                                   ('retrieve', i), 0, 0.0))
         else:
             i = state.gripper
@@ -208,15 +215,15 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
             item = items[i]
             if stored.bit_count() < cargo_capacity:
                 edges.append((SearchState(state.location, state.picked, state.delivered,
-                                          -1, state.normalized), ('store', i), 0, 0.0))
+                                          -1, state.normalized, state.visited), ('store', i), 0, 0.0))
             support = by_tag.get(item.support_tag_id)
             supported = support is None or state.delivered & (1 << support)
             if (item.destination == state.location and supported
                     and (item.action != 'place_on_precision_table' or state.normalized & bit)):
                 edges.append((SearchState(state.location, state.picked, state.delivered | bit,
-                                          -1, state.normalized & ~bit), ('deliver', i), 0, 0.0))
-        if state.delivered != all_done:
-            targets = set()
+                                          -1, state.normalized & ~bit, state.visited), ('deliver', i), 0, 0.0))
+        if state.delivered != all_done or state.visited != all_visited:
+            targets = {target for target, bit in visit_only.items() if not state.visited & bit}
             for i, item in enumerate(items):
                 bit = 1 << i
                 if not state.picked & bit:
@@ -231,10 +238,12 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
                 required = single_visit_masks.get(target, 0)
                 if required and state.delivered & required == required:
                     continue
-                if state.gripper >= 0 and items[state.gripper].destination != target:
+                if (state.gripper >= 0 and items[state.gripper].destination != target
+                        and target not in visit_only):
                     continue
                 edges.append((SearchState(target, state.picked, state.delivered,
-                                          state.gripper, state.normalized),
+                                          state.gripper, state.normalized,
+                                          state.visited | visit_only.get(target, 0)),
                               ('navigate', target), 1, length(state.location, target)))
         for child, operation, add_visits, add_meters in edges:
             if not math.isfinite(add_meters):
@@ -256,10 +265,10 @@ def optimize(mission: Mission, distance: Callable[[str, str], float], *,
     visits_out = []
     for action, value in reversed(operations):
         if action == 'navigate':
-            visits_out.append({'target': value, 'tasks': []})
+            visits_out.append({'target': value})
         elif action in {'pick', 'deliver'}:
             item = items[value]
-            tasks = visits_out[-1]['tasks']
+            tasks = visits_out[-1].setdefault('tasks', [])
             task = {'action': 'pick', 'tag_ids': [item.tag]} if action == 'pick' else item.delivery()
             group = {k: v for k, v in task.items() if k != 'tag_ids'}
             previous = next((t for t in tasks if {k: v for k, v in t.items()

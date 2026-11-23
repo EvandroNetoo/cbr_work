@@ -147,68 +147,59 @@ os arquivos anexados a cada teste entram. O backup diário continua automático.
 
 ## Pontuação e interpretações
 
-A versão atual é `CBR-2026-local-v4`, baseada no PDF
-`CBR_RoboCup_Work_Rulebook_2026.pdf`, seções 5.5 e 6. O painel é um registro de
-treinos com as interpretações abaixo preservadas em cada teste:
+A versão atual é `CBR-2026-local-v5`, com a mesma composição de pontos da
+planilha dos juízes do Commander (`atwork/planilha/formula.py`).
 
 | Parcela | Valor |
 |---|---:|
-| Chegada a cada área ativa distinta, sem start/finish nem repetição por retorno | 100 |
-| Identificação por objeto | 50 |
-| Captura por objeto | 100 |
-| Entrega correta por objeto | 100 |
-| Perfect Run: tarefas dentro do limite e nenhum incidente, ou seleção manual | 30 por objeto |
-| Tempo restante, somente com Perfect Run ativo | 1 por segundo |
+| Chegada a cada área ativa distinta, sem start/finish nem repetição | 100 |
+| Identificação / captura / entrega correta por objetivo | 50 / 100 / 100 |
+| Perfect Run | 30 por objetivo |
+| Tempo restante, somente com Perfect Run | 1 por segundo, arredondado para cima |
 | Queda / intervenção humana | −100 por ocorrência |
-| Manipulação incorreta / colisão leve | −50 por ocorrência |
-| Manipulação deduzida | −50 por processo afetado |
-| Navegação sem seguidor de linha | +20% |
-| Fita: uma / duas / três ou mais colisões | −5% / −10% / −25% |
+| Manipulação incorreta / deduzida / colisão leve | −50 por ocorrência |
+| Navegação sem seguidor de linha | +20% da execução após descontos percentuais |
+| Fita: uma / duas / três ou mais colisões | −5% / −10% / −25%, não cumulativos |
+| Colisão grave com encerramento | −50% da execução |
 
-O cálculo é **base − tarefas não realizadas − penalidades fixas + perfeição +
-tempo + ajustes excepcionais**, depois **+20% se não seguiu linha**, depois
-**−5%, −10% ou −25% por fita** e, por fim, a redução de colisão grave quando aplicável.
-Incidentes são descontados separadamente e não apagam resultados já alcançados.
-Não há piso zero nem arredondamento implícito. Desclassificação zera o resultado.
+A execução é **tarefas realizadas − penalidades fixas + ajustes excepcionais**.
+O total é **execução × fator de colisão grave × (1 − percentual de fita) ×
+(1 + bônus sem seguidor de linha) + Perfect Run + tempo**. O total é arredondado
+para inteiro como no Excel e limitado a zero. Desclassificação zera o resultado.
+Perfect Run e tempo ficam fora dos percentuais. Exemplo: 3.300 pontos de tarefas,
+300 de Perfect Run e 600 de tempo, sem seguir linha, resultam em **4.860**.
 
-Colisão grave encerra a tentativa: escolha encerrar com metade dos pontos ou
-reiniciar. Na segunda tentativa, só é permitido encerrar. Um reinício manual
-também está disponível: a tentativa anterior fica preservada, seus pontos e
-penalidades são descartados e seu tempo continua consumido. Há no máximo um
-reinício. O tempo da primeira tentativa pode ser corrigido no bloco de consulta;
-os valores anteriores continuam preservados nas revisões do histórico.
+Somente objetos cuja posição completa muda são objetivos. A comparação inclui
+mesa, container, nível, slot e altura na pilha. No BMT, o quarto cubo que permanece
+na mesa não pontua nem conta para Perfect Run. Arquivos anteriores ao contrato v3
+não contêm essas posições; preservamos seus objetivos originais (exceto o cubo
+imóvel do BMT, identificável pela área), sem inventar detalhes ausentes.
 
-O uso de seguidor de linha é uma opção por tentativa, desmarcada por padrão.
-O bônus de 20% usa o subtotal com tarefas conquistadas, penalidades fixas,
-perfeição, tempo e eventuais exceções. O desconto de fita usa esse subtotal com
-o bônus de navegação. As faixas de fita não se somam: duas colisões descontam
-10%, três ou mais descontam 25%. Assim, 3.300 pontos sem seguir linha tornam-se
-3.960; uma colisão com fita desconta 198 e resulta em **3.762 pontos**.
+Perfect Run pode ser sugerido automaticamente quando todas as tarefas foram
+realizadas dentro do limite e sem incidentes. A seleção manual do juiz prevalece,
+como na planilha. Tempo só pontua com Perfect Run ativo. O tempo informado é por
+tentativa; a soma inclui o tempo consumido antes de um reinício.
 
-Não é necessário criar ajuste de arbitragem para esses casos. O bloco recolhido
-**Simplificações e exceções (opcional)** serve apenas para decisões sem valor
-fixado no regulamento, como uma simplificação combinada com os árbitros.
+Colisão grave encerra a tentativa: encerrar com metade da execução ou reiniciar.
+Há no máximo um reinício; somente os resultados e penalidades da última tentativa
+entram na conta. Na segunda tentativa, colisão grave só permite encerrar.
+Manipulação deduzida conta cada ocorrência registrada; use o processo para
+identificar a captura ou entrega e evitar registrar o mesmo evento duas vezes.
+Ajustes excepcionais continuam disponíveis e entram na execução antes dos percentuais.
 
-Decisões da primeira tentativa podem ser resolvidas após o reinício, mas seus
-valores não entram na pontuação da segunda tentativa. A regra de colisão grave
-aplica 50% ao subtotal após navegação e fita e sem bônus de conclusão. Cada ficha permite
-consultar todas essas regras e interpretações; ela não depende de mudanças futuras
-nos arquivos originais nem nas constantes do programa.
+Revisões antigas mantêm suas regras e pontuações originais. Para atualizar as
+últimas fichas, preservando status, resultados, incidentes, uso de linha e decisão
+de Perfect Run, execute (simulação por padrão):
 
-Na versão v3, incidentes impedem o Perfect Run automático e a marcação manual
-tem prioridade até voltar ao automático. A escolha é preservada nas revisões e
-exportações. Fichas antigas adotam essa regra ao serem abertas para edição;
-resultados e revisões anteriores mantêm o cálculo original.
+```bash
+python migrate_worksheet.py --report data/migrations/worksheet-v5-preview.json
+python migrate_worksheet.py --apply --report data/migrations/worksheet-v5.json
+```
 
-O exemplo `tests/fixtures/FINAL_seed8_equipe.yaml` tem dez objetos e oito áreas:
-**3.300 pontos de tarefas + 300 de perfeição**, antes do bônus de tempo e ajustes.
-
-As fichas `v1` conservam o cálculo original, inclusive os ajustes manuais já
-registrados. Ao abrir um rascunho antigo ou criar uma correção, use **Atualizar
-ficha para cálculo automático** para gerar uma revisão com as regras novas.
-Essa atualização substitui os ajustes manuais de fita e navegação pelo cálculo
-automático e começa com a opção de seguidor de linha desmarcada; confira-a antes
-de finalizar. As revisões anteriores continuam no histórico e nas exportações.
+A migração valida as contas anteriores, cria um backup SQLite consistente e
+adiciona as novas revisões em uma única transação. O relatório JSON e o CSV ao
+lado mostram o antes/depois de cada ficha. Uma nova execução não altera fichas
+já migradas. Backups antigos continuam restauráveis.
 
 ## Histórico, comparações e recuperação
 

@@ -13,6 +13,8 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from worksheet_rules import SCORING_POLICY, excel_round, objective_ids
+
 
 TZ = ZoneInfo('America/Sao_Paulo')
 RULES = {
@@ -59,6 +61,17 @@ PERFECT_INTERPRETATIONS = [
     'Bônus de tempo: somente quando Perfect Run estiver ativo; 1 ponto por segundo restante, sem valores negativos.',
 ]
 RULES['interpretations'] = [line for line in RULES['interpretations'] if not line.startswith('Bônus de perfeição:')] + PERFECT_INTERPRETATIONS
+RULES.update(version='CBR-2026-local-v5', scoring_policy=SCORING_POLICY)
+RULES['interpretations'] = [
+    'Planilha do Commander: áreas + objetivos realizados − penalidades fixas + ajustes excepcionais.',
+    'Objetivos: apenas objetos cuja posição completa muda; inclui nível, container, slot e altura na pilha.',
+    'Colisão grave: reduz a execução em 50%; fita reduz em 5%, 10% ou 25% para 1, 2 ou 3+ colisões.',
+    'Sem seguidor de linha: +20% da execução após colisão grave e fita, antes de Perfect Run e tempo.',
+    'Perfect Run e tempo são somados após os percentuais; tempo restante arredondado para cima.',
+    'Manipulação deduzida: −50 por ocorrência registrada de captura ou entrega.',
+    'Tempo anterior ao reinício continua consumido; apenas os pontos da última tentativa contam.',
+    'Total arredondado para inteiro, com piso zero. Desclassificação zera o resultado.',
+] + PERFECT_INTERPRETATIONS
 MISSIONS = {'BMT', 'BTT1', 'BTT2', 'AMT', 'ATT1', 'ATT2', 'FINAL'}
 
 
@@ -125,10 +138,17 @@ def import_scenario(text, filename):
     }
 
 
-def new_attempt(scenario, automatic=True):
+def task_objects(scenario, rules):
+    if rules.get('scoring_policy') == SCORING_POLICY:
+        ids = objective_ids(scenario['raw'])
+        return [o for o in scenario['objects'] if o['id'] in ids]
+    return scenario['objects']
+
+
+def new_attempt(scenario, automatic=True, rules=None):
     return {'arrivals': {a: True for a in scenario['areas']},
             'objects': [{**o, 'identified': True, 'captured': True, 'delivered': True}
-                        for o in scenario['objects']],
+                        for o in task_objects(scenario, rules or {})],
             'elapsed_s': 0, 'completed': False, 'incidents': [], 'adjustments': [],
             **({'automatic_percentages': True, 'followed_line': False} if automatic else {})}
 
@@ -139,7 +159,7 @@ def new_record(scenario, seed, plan=None):
     return {'id': str(uuid4()), 'created_at': now(), 'tested_at': now(),
             'scenario': deepcopy(scenario), 'seed': str(seed).strip(),
             'limit_s': scenario['duration_s'], 'plan': deepcopy(plan),
-            'rules': deepcopy(RULES), 'attempts': [new_attempt(scenario)], 'notes': ''}
+            'rules': deepcopy(RULES), 'attempts': [new_attempt(scenario, rules=RULES)], 'notes': ''}
 
 
 def restart(record):
@@ -152,17 +172,31 @@ def restart(record):
         raise ValueError('Uma desclassificação não permite reinício.')
     if any(i['type'] == 'colisao_grave' and i.get('decision') != 'reiniciar' for i in first['incidents']):
         raise ValueError('A colisão grave foi registrada com encerramento.')
-    record['attempts'].append(new_attempt(record['scenario'], record['rules'].get('automatic_percentages', False)))
+    record['attempts'].append(new_attempt(record['scenario'], record['rules'].get('automatic_percentages', False), record['rules']))
 
 
 def upgrade_rules(record):
     """Migração explícita de uma ficha; a revisão anterior permanece no SQLite."""
+    if record['rules'].get('scoring_policy') == SCORING_POLICY:
+        return
+    old_rules = record['rules']
+    # Preserve explicit choices and the previous automatic Perfect Run decision.
+    perfect = perfect_run(record)
     record['rules'] = deepcopy(RULES)
+    # Keep any deliberately customized point values on the individual record.
+    for key in ('arrival', 'identified', 'captured', 'delivered', 'perfect_per_object',
+                'time_per_second', 'penalties', 'navigation_rate', 'tape_rates'):
+        if key in old_rules:
+            record['rules'][key] = deepcopy(old_rules[key])
+    ids = {o['id'] for o in task_objects(record['scenario'], record['rules'])}
     for attempt in record['attempts']:
         tape_ids = {i['id'] for i in attempt['incidents'] if i['type'] == 'fita'}
         attempt['adjustments'] = [a for a in attempt['adjustments']
                                   if a['id'] not in tape_ids and a['label'] != 'Bônus de navegação sem marcações']
-        attempt.update(automatic_percentages=True, followed_line=False)
+        attempt['objects'] = [o for o in attempt['objects'] if o['id'] in ids]
+        attempt.update(automatic_percentages=True, followed_line=attempt.get('followed_line', False))
+    if perfect_run(record) != perfect:
+        record['attempts'][-1].setdefault('perfect_override', perfect)
 
 
 def enable_perfect_selection(record):
@@ -242,9 +276,10 @@ def validate(record):
             raise ValueError('Uma tentativa reiniciada não pode estar concluída.')
         if set(attempt['arrivals']) != set(scenario['areas']) or any(type(v) is not bool for v in attempt['arrivals'].values()):
             raise ValueError('Ficha de chegadas inconsistente.')
-        if len(attempt['objects']) != len(scenario['objects']):
+        expected_objects = task_objects(scenario, rules)
+        if len(attempt['objects']) != len(expected_objects):
             raise ValueError('Ficha de objetos incompleta.')
-        for obj, expected in zip(attempt['objects'], scenario['objects']):
+        for obj, expected in zip(attempt['objects'], expected_objects):
             if any(obj.get(k) != expected[k] for k in ('id', 'source', 'destination')) or any(type(obj.get(k)) is not bool for k in ('identified', 'captured', 'delivered')):
                 raise ValueError('Ficha de objetos inconsistente.')
         if attempt['completed'] and (not all(attempt['arrivals'].values()) or not all(o[k] for o in attempt['objects'] for k in ('identified', 'captured', 'delivered'))):
@@ -289,6 +324,7 @@ def validate(record):
 def score(record):
     validate(record)
     rules, attempts = record['rules'], record['attempts']
+    worksheet = rules.get('scoring_policy') == SCORING_POLICY
     active = attempts[-1]
     elapsed = sum(a['elapsed_s'] for a in attempts)
     base = len(active['arrivals']) * rules['arrival'] + len(active['objects']) * sum(rules[k] for k in ('identified', 'captured', 'delivered'))
@@ -308,12 +344,14 @@ def score(record):
     perfect_bonus = len(active['objects']) * rules['perfect_per_object'] if perfect else 0
     time_eligible = perfect if rules.get('time_requires_perfect') else completed and elapsed <= record['limit_s']
     time_bonus = max(0, record['limit_s'] - elapsed) * rules['time_per_second'] if time_eligible else 0
+    if worksheet and time_eligible:
+        time_bonus = math.ceil(max(0, record['limit_s'] - elapsed)) * rules['time_per_second']
     seen_processes = set()
     penalty = 0
     for incident in active['incidents']:
         kind = incident['type']
         points = rules['penalties'].get(kind, 0)
-        if kind == 'manipulacao_deduzida':
+        if kind == 'manipulacao_deduzida' and not worksheet:
             if incident['process'] in seen_processes:
                 continue
             seen_processes.add(incident['process'])
@@ -327,22 +365,33 @@ def score(record):
     for adj in active['adjustments']:
         if adj['resolved'] and adj['points'] < 0:
             losses.append({'kind': 'ajuste', 'cause': adj['label'], 'area': '', 'object': None, 'points': -adj['points']})
-    subtotal = base - missing - penalty + perfect_bonus + time_bonus + adjustment
+    subtotal = (base - missing - penalty + adjustment if worksheet else
+                base - missing - penalty + perfect_bonus + time_bonus + adjustment)
     automatic = rules.get('automatic_percentages', False)
     navigation_bonus = tape_loss = tape_rate = 0
     tape_count = sum(i['type'] == 'fita' for i in active['incidents'])
-    if automatic:
-        navigation_bonus = subtotal * rules['navigation_rate'] if not active['followed_line'] else 0
-        subtotal += navigation_bonus
+    severe = any(i['type'] == 'colisao_grave' and i['decision'] == 'encerrar' for i in active['incidents'])
+    severe_loss = subtotal * 0.5 if severe and worksheet else 0
+    if worksheet:
+        subtotal -= severe_loss
         tape_rate = rules['tape_rates'][min(tape_count, 3) - 1] if tape_count else 0
         tape_loss = subtotal * tape_rate
         subtotal -= tape_loss
+    if automatic:
+        navigation_bonus = subtotal * rules['navigation_rate'] if not active['followed_line'] else 0
+        subtotal += navigation_bonus
+        if not worksheet:
+            tape_rate = rules['tape_rates'][min(tape_count, 3) - 1] if tape_count else 0
+            tape_loss = subtotal * tape_rate
+            subtotal -= tape_loss
         if tape_loss:
             losses.append({'kind': 'penalidade', 'cause': f'Colisão com fita ({tape_rate:.0%})',
                            'area': '', 'object': None, 'points': tape_loss})
-    severe = any(i['type'] == 'colisao_grave' and i['decision'] == 'encerrar' for i in active['incidents'])
-    severe_loss = subtotal * 0.5 if severe else 0
-    total = subtotal - severe_loss
+    if worksheet:
+        total = max(0, excel_round(subtotal + perfect_bonus + time_bonus))
+    else:
+        severe_loss = subtotal * 0.5 if severe else 0
+        total = subtotal - severe_loss
     disqualified = any(i['type'] == 'desclassificacao' for a in attempts for i in a['incidents'])
     if severe_loss:
         losses.append({'kind': 'penalidade', 'cause': 'Colisão grave (50%)', 'area': '', 'object': None, 'points': severe_loss})
@@ -356,6 +405,8 @@ def score(record):
     if automatic:
         result.update(navigation_bonus=navigation_bonus, tape_loss=tape_loss,
                       tape_rate=tape_rate, tape_count=tape_count)
+    if worksheet:
+        result['scoring_policy'] = SCORING_POLICY
     return result
 
 

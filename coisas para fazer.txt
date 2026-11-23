@@ -1,2 +1,5 @@
-mandar sempre empilhar em so 1 viagem
-escrever log na memoria ram
+mapear async - OK
+testar pick
+container em massa - OK
+obstaculo na arena
+PP

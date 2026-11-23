@@ -103,7 +103,7 @@ def test_incident_form_grave_restart_and_pending_adjustment(tmp_path, monkeypatc
     by_label(app.checkbox, 'Decisão resolvida').check().run()
     assert not app.exception
     assert not app.error
-    assert store.latest(record['id'])['score']['total'] == 3135
+    assert store.latest(record['id'])['score']['total'] == 3035
     assert not store.latest(record['id'])['score']['pending']
 
 
@@ -148,21 +148,21 @@ def test_incident_requires_new_review(tmp_path, monkeypatch, record):
 def test_automatic_line_and_tape_without_manual_arbitration(tmp_path, monkeypatch, scenario):
     record = new_record(scenario, '8')
     app, store = start_app(tmp_path, monkeypatch, record)
-    assert store.latest(record['id'])['score']['total'] == 6480
+    assert store.latest(record['id'])['score']['total'] == 5940
     assert not any(e.label == 'Novo ajuste de arbitragem' for e in app.selectbox)
     assert not any(e.label == 'Decisão para colisão grave' for e in app.selectbox)
     by_label(app.checkbox, 'Usou seguidor de linha').check().run()
-    assert store.latest(record['id'])['score']['total'] == 5400
+    assert store.latest(record['id'])['score']['total'] == 5300
     by_label(app.selectbox, 'Tipo de incidente').set_value('fita').run()
     by_label(app.button, 'Adicionar incidente').click().run()
     assert not app.exception
     assert not app.error
     latest = store.latest(record['id'])
-    assert latest['score']['total'] == 3135
+    assert latest['score']['total'] == 3040
     assert not latest['score']['pending']
     assert not any(e.label == 'Valor em pontos (+ / −)' for e in app.number_input)
     by_label(app.checkbox, 'Usou seguidor de linha').uncheck().run()
-    assert store.latest(record['id'])['score']['total'] == 3762
+    assert store.latest(record['id'])['score']['total'] == 3648
 
 
 def test_upgrade_button_keeps_old_revision(tmp_path, monkeypatch, record):
@@ -170,8 +170,8 @@ def test_upgrade_button_keeps_old_revision(tmp_path, monkeypatch, record):
     by_label(app.button, 'Atualizar ficha para cálculo automático').click().run()
     assert not app.exception
     assert not app.error
-    assert store.latest(record['id'])['score']['total'] == 6480
-    assert store.history(record['id'])[-1]['score']['total'] == 3300
+    assert store.latest(record['id'])['score']['total'] == 5940
+    assert store.history(record['id'])[-1]['score']['total'] == 3200
 
 
 @pytest.mark.parametrize('incident,penalty', [('colisao_leve', 50), ('queda', 100), ('intervencao_humana', 100), ('fita', 0)])
@@ -344,7 +344,7 @@ def test_summary_and_save_status_update_in_the_same_render(tmp_path, monkeypatch
     by_label(app.number_input, 'Tempo consumido (segundos)').set_value(125).run()
     latest = store.latest(record['id'])
     assert app.metric[0].value == f"{latest['score']['total']:g}"
-    assert app.metric[1].value == '37/38'
+    assert app.metric[1].value == '36/37'
     assert app.metric[2].value == '2.08 min'
     assert any(e.value == f"Salvo automaticamente · revisão {latest['revision']}" for e in app.caption)
     assert not app.exception and not app.error

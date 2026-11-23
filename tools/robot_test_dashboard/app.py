@@ -13,6 +13,7 @@ from storage import Store
 from generation_ui import generation_form, settings_form
 from ui import apply_theme, workflow_step
 from statistics_chart import score_history_chart
+from worksheet_rules import SCORING_POLICY
 
 
 st.set_page_config(page_title='Bancada de testes · CBR', page_icon='🤖', layout='wide')
@@ -54,13 +55,21 @@ def score_view(calculated):
     b.metric('Pontos não conquistados', f"−{calculated['missing']:g}")
     c.metric('Penalidades fixas', f"−{calculated['penalties']:g}")
     d.metric('Tempo acumulado', f"{calculated['elapsed_s'] / 60:.2f} min")
-    st.caption(
+    worksheet = calculated.get('scoring_policy') == SCORING_POLICY
+    st.caption((
+        f"Execução: base {calculated['base']:g} − tarefas {calculated['missing']:g} "
+        f"− penalidades {calculated['penalties']:g} + ajustes ({calculated['adjustments']:g}) "
+        f"− colisão grave {calculated['severe_loss']:g} − fita {calculated['tape_loss']:g} "
+        f"+ navegação {calculated['navigation_bonus']:g}; "
+        f"+ Perfect Run {calculated['perfect_bonus']:g} + tempo {calculated['time_bonus']:g}; "
+        f"arredondado com piso zero = {calculated['total']:g}"
+    ) if worksheet else (
         f"Base {calculated['base']:g} − tarefas {calculated['missing']:g} "
         f"− penalidades {calculated['penalties']:g} + perfeição {calculated['perfect_bonus']:g} "
         f"+ tempo {calculated['time_bonus']:g} + ajustes ({calculated['adjustments']:g}) "
         + (f"+ navegação {calculated['navigation_bonus']:g} − fita {calculated['tape_loss']:g} " if 'navigation_bonus' in calculated else '') +
         f"− colisão grave {calculated['severe_loss']:g} = {calculated['total']:g}"
-    )
+    ))
     if calculated['disqualified']:
         st.warning('Desclassificação: pontuação final zerada.')
     if calculated['pending']:
@@ -107,7 +116,7 @@ def incident_editor(store, payload, attempt, prefix):
     st.subheader('Incidentes')
     automatic = payload['rules'].get('automatic_percentages', False)
     areas = payload['scenario']['areas']
-    objects = [o['id'] for o in attempt['objects']]
+    objects = [o['id'] for o in payload['scenario']['objects']]
     with st.container(border=True):
         kind = st.selectbox('Tipo de incidente', list(INCIDENTS), format_func=INCIDENTS.get, key=prefix + ':incident_kind')
         with st.form(prefix + ':incident', clear_on_submit=True):
@@ -118,7 +127,7 @@ def incident_editor(store, payload, attempt, prefix):
             process = ''
             if not automatic or kind == 'manipulacao_deduzida':
                 process = st.text_input('Identificador do processo (obrigatório para manipulação deduzida)',
-                                    help='Ex.: captura_objeto4_WS2_tentativa1. Repetições no mesmo processo cobram uma única dedução; uma nova captura ou depósito usa outro identificador.')
+                                    help='Ex.: captura_objeto4_WS2_tentativa1. Na regra atual, cada ocorrência registrada é cobrada. Registre cada captura ou entrega uma única vez; fichas antigas mantêm sua regra.')
             decision = 'encerrar'
             if not automatic or kind == 'colisao_grave':
                 decision = st.selectbox('Decisão para colisão grave', ['encerrar', 'reiniciar'],
@@ -250,6 +259,9 @@ def perfect_editor(payload, prefix):
 def task_editor(store, payload, attempt, prefix):
     st.subheader('Resultado por objeto')
     st.caption('As tarefas começam marcadas. Desmarque o que não foi realizado; cada resultado é independente.')
+    stationary = {o['id'] for o in payload['scenario']['objects']} - {o['id'] for o in attempt['objects']}
+    if stationary:
+        st.caption('Devem permanecer no local, sem pontuar: ' + ', '.join(map(str, sorted(stationary))) + '.')
     with st.container(key='task_grid'):
         headers = st.columns([3, 2, 2, 2])
         for col, title in zip(headers, ['Transporte', 'Identificado', 'Capturado', 'Entrega correta']):

@@ -29,7 +29,7 @@ pickup:
     pre_grasp_base_retreat_m: 0.0
     # Metros: após o pick e o retorno a ready, recua antes de ir para home.
     # 0 desabilita este recuo, independentemente do parâmetro anterior.
-    post_grasp_base_retreat_m: 0.1
+    post_grasp_base_retreat_m: 0.0
     # Velocidade máxima dos avanços/recuos da SH (m/s), independente da rebolada PP.
     base_linear_max_speed_m_s: 0.15
     approach_height_m: 0.08

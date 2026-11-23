@@ -59,14 +59,14 @@ scene_analyzer:
     external_height_m: 0.073
 
     # Initial HSV thresholds; calibrate with the real camera and vision LED.
-    min_saturation: 80
+    min_saturation: 110
     min_value: 30
     red_hue_low_1: 0
-    red_hue_high_1: 15
-    red_hue_low_2: 140
+    red_hue_high_1: 12
+    red_hue_low_2: 170
     red_hue_high_2: 179
-    blue_hue_low: 70
-    blue_hue_high: 138
+    blue_hue_low: 90
+    blue_hue_high: 115
     morphology_kernel_px: 5
     # Stabilizes edge classification against mask jitter between frames.
     container_border_margin_px: 6

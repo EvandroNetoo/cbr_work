@@ -77,7 +77,7 @@ Executar o controle de distância à parede por até 20 segundos.
 ```bash
 ros2 action send_goal /vl53/follow_wall interfaces/action/FollowWall \
   "{wall_distance_mm: 40, travel_distance_mm: 0, wall_tolerance_mm: 5, \
-  travel_tolerance_mm: 5, max_alignment_error_mm: 100, \
+  travel_tolerance_mm: 5, max_alignment_error_mm: 0, \
   alignment_error_ignore_duration: {sec: 0, nanosec: 0}, \
   alignment_recovery_distance_mm: 0, minimum_lateral_clearance_mm: 100, \
   timeout: {sec: 20, nanosec: 0}}" --feedback
@@ -146,7 +146,7 @@ ros2 action send_goal /manipulation/place_on_table interfaces/action/PlaceOnTabl
 Colocar no container; container_color aceita 1 vermelho ou 2 azul.
 ```bash
 ros2 action send_goal /manipulation/place_in_container interfaces/action/PlaceInContainer \
-  "{ws_height_cm: 10.0, container_color: 1}" --feedback
+  "{ws_height_cm: 8.0, container_color: 2}" --feedback
 ```
 
 Empilhar sobre o objeto identificado pela AprilTag 5.
@@ -265,3 +265,37 @@ Raspberry — reiniciar somente a bridge.
 ```bash
 systemctl --user restart cbr-zenoh.service
 ```
+
+## Recuperar MoveIt quando Plan ou Plan and Execute travar
+
+Este procedimento recupera o funcionamento após a queda do `move_group`; não é
+uma correção definitiva da causa. Não precisa desligar o robô nem reiniciar a Banana.
+
+1. Feche todos os RViz, inclusive em outro computador ou no WSL.
+
+2. Notebook — encerre a bridge antiga com Ctrl+C no terminal que executa
+   `bridge-notebook`. Se não encontrar esse terminal, use:
+
+   ```bash
+   pkill -INT -f '(^|/)zenoh-bridge-ros2dds([[:space:]]|$)'
+   ```
+
+3. Raspberry — reinicie o processamento e aguarde cerca de 45 segundos:
+
+   ```bash
+   systemctl --user restart cbr-rasp.service
+   ```
+
+4. Notebook — inicie uma nova bridge e deixe este terminal aberto:
+
+   ```bash
+   bash ~/ros2_ws/src/cbr_work/bringup/scripts/robot_session.bash bridge-notebook
+   ```
+
+5. Notebook — em outro terminal, abra somente um RViz com a configuração do MoveIt:
+
+   ```bash
+   bash ~/ros2_ws/src/cbr_work/bringup/scripts/robot_session.bash rviz
+   ```
+
+6. Teste primeiro **Plan**. Depois teste **Plan and Execute**, com o espaço do braço livre.

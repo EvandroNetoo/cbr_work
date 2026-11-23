@@ -82,10 +82,11 @@ def parse_commander(raw, arena: Arena) -> CommanderTask:
 
     references = set()
 
-    def reference(tag, context):
+    def reference(tag, context, seen):
         # The task supplies the IDs. Do not impose the generator's default IDs.
-        if type(tag) is not int or tag < 0 or 1 <= tag <= 30 or tag in references:
+        if type(tag) is not int or tag < 0 or 1 <= tag <= 30 or tag in seen:
             raise ConfigurationError(f'{context}: referência inválida, repetida ou na faixa dos objetos.')
+        seen.add(tag)
         references.add(tag)
         return tag
 
@@ -103,11 +104,14 @@ def parse_commander(raw, arena: Arena) -> CommanderTask:
         slots = entry['slot_tags']
         if not isinstance(slots, list) or not 1 <= len(slots) <= 7:
             raise ConfigurationError(f'precision_tables.{area}.slot_tags deve listar de 1 a 7 referências.')
+        # Slots are addressed by (area, tag): different precision tables use
+        # the same physical tag numbers, but each table must have unique slots.
+        local_references = set()
         for tag in slots:
-            reference(tag, f'precision_tables.{area}.slot_tags')
+            reference(tag, f'precision_tables.{area}.slot_tags', local_references)
     for area, entry in stacking.items():
         _keys(entry, {'reference_tag'}, set(), f'stacking_areas.{area}')
-        reference(entry['reference_tag'], f'stacking_areas.{area}.reference_tag')
+        reference(entry['reference_tag'], f'stacking_areas.{area}.reference_tag', references)
 
     states = []
     for name in ('start_state', 'finish_state'):

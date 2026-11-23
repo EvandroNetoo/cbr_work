@@ -697,7 +697,7 @@ somente a geração de missões. Mantenha-os compatíveis com o robô ao recalib
 essas dimensões.
 
 Gere a missão a partir do arquivo `*_equipe.yaml` exportado
-pelo `src/atwork_commander` na branch `feat/contrato-yaml-2026` (contrato de equipe v3):
+pelo `src/atwork_commander` (contrato de equipe v3):
 
 ```bash
 ros2 run mission_manager generate_plan \
@@ -705,6 +705,15 @@ ros2 run mission_manager generate_plan \
   --objective visits_then_distance \
   --output src/cbr_work/mission_manager/config/plans/att2_otimizado.yaml
 ```
+
+Todas as áreas de `active_service_areas` são visitas obrigatórias, mesmo sem
+coleta ou entrega. A busca escolhe sua posição junto com os transportes, usando
+as distâncias direcionadas do Nav2; elas podem entrar antes, entre ou depois das
+manipulações. Uma área sem trabalho aparece no YAML apenas como `- target: WS_3`,
+sem `tasks`. Use `--objective distance` para minimizar a distância total; os
+objetivos `visits` e `visits_then_distance` priorizam o número de visitas e usam
+a distância como desempate. Se uma área obrigatória for inacessível ou a busca
+atingir o limite, nenhum plano parcial é gravado.
 
 `--arena` usa o `config/arena.yaml` instalado do `mission_manager`. `--map`
 usa o `maps/arena.yaml` instalado do `bringup`. O launch automático usa a máscara
@@ -844,15 +853,16 @@ coordenada horizontal por cubo. Como nas provas do gerador, coleta em prateleira
 reorganização PP numa missão mista são rejeitadas quando necessárias; não são
 operações geradas pelas sete provas atuais.
 
-A metaarena local agora está versionada em `config/metaarena.json`, no schema 6
-do Commander. Foi migrada de `~/.config/atwork_commander/metaarena.json`,
-preservando as sete áreas físicas, alturas nominais do rulebook, lado marcado,
-inventário de 14 cubos e dois contêineres de cada cor. As poses e alturas
-calibradas do robô continuam em `config/arena.yaml`. A antiga ST (temporariamente WS_6) era fisicamente a mesma mesa da **WS_4**
-e foi removida. A WS_4 mantém sua calibração e recebe `empilhamento: true`,
-`max_pilha: 3` e `tag_referencia: 200` na metaarena.
+A metaarena usada pela ferramenta está versionada em `config/metaarena.json`, no
+schema 6 do Commander. Suas 16 áreas (WS_1..WS_10, SH_1..SH_4 e PP_1..PP_2),
+tipos e alturas de WS correspondem a `config/arena.yaml`. SH e PP usam
+`altura_cm: null`, pois o Commander considera sua geometria fixa; as alturas
+calibradas e as poses de todas as áreas continuam em `config/arena.yaml`.
+O inventário mantém 14 cubos e dois contêineres de cada cor. A WS_4 mantém a
+zona de empilhamento com `empilhamento: true`, `max_pilha: 3` e
+`tag_referencia: 200`.
 O arquivo de equipe pode indicar outra WS para a pilha em cada prova. O arquivo antigo não tinha
-referências: foram acrescentados os padrões do Commander, **PP 101..107 e referência de empilhamento
+referências: foram acrescentados os padrões do Commander, **PP_1/PP_2 101..107 e referência de empilhamento
 200**. Ajuste esses campos aos IDs físicos antes de gerar missões; o Commander
 atual valida referências >= 100. O importador de planos usa os IDs declarados
 na task, inclusive uma referência 41 fornecida por outro exportador.

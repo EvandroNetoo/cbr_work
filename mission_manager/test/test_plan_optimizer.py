@@ -26,8 +26,8 @@ def team(sources, destinations, task_id='BTT1', containers=()):
     active = list(dict.fromkeys([*sources.values(), *destinations.values()]))
     raw = {'task_id': task_id, 'active_service_areas': active,
            'objects': [{'id': tag, 'color': 'BLUE' if tag % 2 else 'RED'} for tag in sources], 'containers': list(containers)}
-    if 'PP' in active:
-        raw['precision_tables'] = {'PP': {'slot_tags': list(range(101, 108))}}
+    if 'PP_1' in active:
+        raw['precision_tables'] = {'PP_1': {'slot_tags': list(range(101, 108))}}
     if 'WS_4' in active:
         raw['stacking_areas'] = {'WS_4': {'reference_tag': 200}}
     for name, locations in [('start_state', sources), ('finish_state', destinations)]:
@@ -36,7 +36,7 @@ def team(sources, destinations, task_id='BTT1', containers=()):
             tags = [t for t, a in locations.items() if a == area]
             entry = {'obj_ids': sorted(tags)}
             colors = [c['color'] for c in containers if c['at'] == area]
-            if area == 'PP':
+            if area == 'PP_1':
                 entry['slots'] = (None if task_id == 'AMT' and name == 'start_state'
                                   else {slot: tags[i] if i < len(tags) else None
                                         for i, slot in enumerate(range(101, 108))})
@@ -70,7 +70,7 @@ def generate(tmp_path, arena, mission, **kwargs):
 
 
 def test_shipped_area_ids_and_plan_targets_use_commander_spelling(arena):
-    assert {'SH_1', 'WS_1', 'WS_2', 'WS_3', 'WS_4', 'WS_5', 'PP'} <= arena.service_areas.keys()
+    assert {'SH_1', 'WS_1', 'WS_2', 'WS_3', 'WS_4', 'WS_5', 'PP_1'} <= arena.service_areas.keys()
     for path in (PACKAGE / 'config/plans').glob('*.yaml'):
         plan = load_plan(path)
         assert all(v.target == v.target.upper() for v in plan.visits)
@@ -96,13 +96,16 @@ def test_same_shelf_is_transport_but_bmt_stationary_cube_is_ignored(tmp_path, ar
     mission = import_commander(raw, arena)
     assert [t.tag for t in mission.transports] == [1]
     _, plan = generate(tmp_path, arena, mission)
-    assert len(plan.visits) == 1
-    assert plan.visits[0].tasks[1].action == 'place_on_shelf'
+    assert len(plan.visits) == 2
+    assert {v.target for v in plan.visits} == {'SH_1', 'WS_1'}
+    shelf = next(v for v in plan.visits if v.target == 'SH_1')
+    assert shelf.tasks[1].action == 'place_on_shelf'
+    assert not next(v for v in plan.visits if v.target == 'WS_1').tasks
 
 
 def test_pp_requires_store_and_retrieve_using_explicit_slot_references(tmp_path, arena):
-    raw = team({3: 'WS_1', 4: 'WS_1'}, {3: 'PP', 4: 'PP'}, task_id='ATT2')
-    raw['finish_state']['PP']['slots'] = {slot: {103: 4, 106: 3}.get(slot)
+    raw = team({3: 'WS_1', 4: 'WS_1'}, {3: 'PP_1', 4: 'PP_1'}, task_id='ATT2')
+    raw['finish_state']['PP_1']['slots'] = {slot: {103: 4, 106: 3}.get(slot)
                                           for slot in range(101, 108)}
     mission = import_commander(raw, arena)
     _, plan = generate(tmp_path, arena, mission)
@@ -168,7 +171,7 @@ def test_two_containers_same_destination_use_explicit_assignments(tmp_path, aren
 
 
 def test_amt_discovers_occupancy_instead_of_inventing_missing_cavities(tmp_path, arena):
-    raw = team({2: 'PP', 1: 'PP'}, {1: 'PP', 2: 'PP'}, task_id='AMT')
+    raw = team({2: 'PP_1', 1: 'PP_1'}, {1: 'PP_1', 2: 'PP_1'}, task_id='AMT')
     _, plan = generate(tmp_path, arena, import_commander(raw, arena))
     assert plan.visits[0].pp_start_state is None
     assert dict(plan.visits[0].pp_final_state) == {

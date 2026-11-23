@@ -20,7 +20,7 @@ mission_manager:
     deposit_lateral_retreat.distance_mm: 100
     vision_action: /vision/analyze_scene
     # Uma tag é válida até a distância atual da mesa mais esta margem.
-    apriltag_table_distance_margin_cm: 27.0
+    apriltag_table_distance_margin_cm: 1000.0
     prepare_action: /manipulation/prepare
     pick_action: /manipulation/pick
     store_action: /manipulation/store

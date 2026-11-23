@@ -1,21 +1,12 @@
 {
   "schema_version": 6,
-  "nome": "arena_exemplo",
+  "nome": "arena",
   "areas": [
-    {
-      "id": "SH_1",
-      "tipo": "SHELF",
-      "altura_cm": null,
-      "lado_marcado": false,
-      "niveis": 2,
-      "cavidades": 0,
-      "max_pilha": 0
-    },
     {
       "id": "WS_1",
       "tipo": "WORKSTATION",
-      "altura_cm": 10,
-      "lado_marcado": false,
+      "altura_cm": 5,
+      "lado_marcado": true,
       "niveis": 2,
       "cavidades": 0,
       "max_pilha": 0
@@ -23,8 +14,8 @@
     {
       "id": "WS_2",
       "tipo": "WORKSTATION",
-      "altura_cm": 5,
-      "lado_marcado": false,
+      "altura_cm": 10,
+      "lado_marcado": true,
       "niveis": 2,
       "cavidades": 0,
       "max_pilha": 0
@@ -32,8 +23,8 @@
     {
       "id": "WS_3",
       "tipo": "WORKSTATION",
-      "altura_cm": 5,
-      "lado_marcado": false,
+      "altura_cm": 15,
+      "lado_marcado": true,
       "niveis": 2,
       "cavidades": 0,
       "max_pilha": 0
@@ -42,7 +33,7 @@
       "id": "WS_4",
       "tipo": "WORKSTATION",
       "altura_cm": 15,
-      "lado_marcado": false,
+      "lado_marcado": true,
       "niveis": 2,
       "cavidades": 0,
       "max_pilha": 3,
@@ -52,6 +43,42 @@
     {
       "id": "WS_5",
       "tipo": "WORKSTATION",
+      "altura_cm": 10,
+      "lado_marcado": true,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "WS_6",
+      "tipo": "WORKSTATION",
+      "altura_cm": 10,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "WS_7",
+      "tipo": "WORKSTATION",
+      "altura_cm": 5,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "WS_8",
+      "tipo": "WORKSTATION",
+      "altura_cm": 10,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "WS_9",
+      "tipo": "WORKSTATION",
       "altura_cm": 15,
       "lado_marcado": false,
       "niveis": 2,
@@ -59,7 +86,70 @@
       "max_pilha": 0
     },
     {
-      "id": "PP",
+      "id": "WS_10",
+      "tipo": "WORKSTATION",
+      "altura_cm": 15,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "SH_1",
+      "tipo": "SHELF",
+      "altura_cm": null,
+      "lado_marcado": true,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "SH_2",
+      "tipo": "SHELF",
+      "altura_cm": null,
+      "lado_marcado": true,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "SH_3",
+      "tipo": "SHELF",
+      "altura_cm": null,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "SH_4",
+      "tipo": "SHELF",
+      "altura_cm": null,
+      "lado_marcado": false,
+      "niveis": 2,
+      "cavidades": 0,
+      "max_pilha": 0
+    },
+    {
+      "id": "PP_1",
+      "tipo": "PRECISION",
+      "altura_cm": null,
+      "lado_marcado": true,
+      "niveis": 2,
+      "cavidades": 7,
+      "max_pilha": 0,
+      "slot_tags": [
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107
+      ]
+    },
+    {
+      "id": "PP_2",
       "tipo": "PRECISION",
       "altura_cm": null,
       "lado_marcado": false,
