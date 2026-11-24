@@ -6,7 +6,7 @@ import time
 
 from PIL import Image, ImageChops, ImageDraw
 
-from .face_navigation import DestinoNavegacao
+from .face_navigation import DestinoNavegacao, _texto
 
 
 # Traços assimétricos reproduzem as sobrancelhas da referência.
@@ -179,6 +179,7 @@ class ExpressoesFaciais:
         self.tela = tela
         self.fps = fps
         self._navegacao = DestinoNavegacao()
+        self._pick_id = '--'
         self._inicio = time.monotonic()
         self._ultimo_quadro = None
         self._expressao = 'navigate'
@@ -391,6 +392,19 @@ class ExpressoesFaciais:
         """None remove a legenda; texto vazio indica destino ainda não recebido."""
         self._navegacao.definir(destino, time.monotonic())
 
+    def definir_id_coleta(self, tag_id):
+        """Atualiza o alvo sem reiniciar a animação da garra."""
+        texto = str(tag_id) if tag_id is not None else ''
+        self._pick_id = texto if texto.isascii() and texto.isdecimal() else '--'
+
+    def _desenha_id_coleta(self, draw):
+        largura = len(self._pick_id) * 6 - 1
+        escala = max(1, min(7, 84 // largura))
+        texto = Image.new('1', (largura, 7))
+        _texto(ImageDraw.Draw(texto), (0, 0), self._pick_id)
+        texto = texto.resize((largura * escala, 7 * escala), Image.Resampling.NEAREST)
+        draw.bitmap(((88 - texto.width) // 2, (64 - texto.height) // 2), texto, fill='white')
+
     def desenha(self, expressao='neutro'):
         """Seleciona e atualiza um quadro; chame atualizar() para movimento contínuo."""
         return self.atualizar(expressao)
@@ -496,6 +510,11 @@ class ExpressoesFaciais:
         self._traco(draw, [(x + 3, y), (x + 4, y + 3)], 1, 'black')
 
     def _desenha(self, draw, rosto, tempo):
+        if rosto.cena == 'pick':
+            self._desenha_id_coleta(draw)
+            self._desenha_entrega(draw, rosto)
+            self._desenha_garra(draw, rosto)
+            return
         # Balanço pequeno e contínuo; não desloca lateralmente o olhar em repouso.
         balanco = 0.85 * math.sin(tempo * 2.4)
         respirar = 0.55 * math.sin(tempo * 1.6)

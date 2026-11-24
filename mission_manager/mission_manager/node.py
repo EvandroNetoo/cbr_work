@@ -270,6 +270,9 @@ class MissionManager(PrecisionRuntime, Node):
             Bool, str(self.get_parameter('mission_active_topic').value), state_qos)
         self._navigation_target_publisher = self.create_publisher(
             String, str(self.get_parameter('navigation_target_topic').value), state_qos)
+        self._pick_target_publisher = self.create_publisher(
+            String, '/mission/pick_target', state_qos)
+        self._publish_pick_target('')
         self._publish_navigation_target('')
         self._publish_mission_active(False)
 
@@ -362,6 +365,14 @@ class MissionManager(PrecisionRuntime, Node):
                 publisher.publish(String(data=target))
             except Exception as error:
                 self.get_logger().warning(f'Falha ao publicar destino no OLED: {error}')
+
+    def _publish_pick_target(self, target: str) -> None:
+        publisher = getattr(self, '_pick_target_publisher', None)
+        if publisher is not None:
+            try:
+                publisher.publish(String(data=target))
+            except Exception as error:
+                self.get_logger().warning(f'Falha ao publicar ID de coleta no OLED: {error}')
 
     def _publish_mission_active(self, active: bool) -> None:
         publisher = getattr(self, '_mission_active_publisher', None)
@@ -489,6 +500,8 @@ class MissionManager(PrecisionRuntime, Node):
         on_goal_accepted=None, on_goal_dispatched=None, feedback_callback=None,
     ):
         operation = self._operation_for_goal(goal)
+        if operation == 'pick':
+            self._publish_pick_target(str(goal.tag_id))
         tracker = self._live_operation_tracker()
         token = tracker.pending(operation) if operation is not None else None
         has_manipulation_feedback = operation not in (None, 'navigate', 'finish', 'analyze_scene')

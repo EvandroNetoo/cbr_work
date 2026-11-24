@@ -664,3 +664,39 @@ def test_new_action_draws_immediately_even_between_regular_frames(face_environme
     now[0] += 0.001
     assert face.atualizar('retrieve')
     assert face._pose(now[0]) == face._alvo_animado(0)
+
+
+@pytest.mark.parametrize('tag_id', [0, 3, 12, 123])
+def test_pick_shows_static_large_id_with_animated_gripper(face_environment, tag_id):
+    face, _, _ = face_environment
+    face.definir_id_coleta(tag_id)
+    face._seleciona('pick', 0)
+    left, right = set(), set()
+    for frame in range(100):
+        image = Image.new('1', (128, 64))
+        instant = frame / 20
+        face._desenha(ImageDraw.Draw(image), face._alvo_animado(instant), instant)
+        left.add(image.crop((0, 0, 88, 64)).tobytes())
+        right.add(image.crop((88, 0, 128, 64)).tobytes())
+    assert len(left) == 1
+    assert len(right) > 5
+    bounds = image.crop((0, 0, 88, 60)).getbbox()
+    assert bounds[3] - bounds[1] >= 28
+    assert bounds[0] >= 0 and bounds[2] <= 86
+
+
+def test_pick_id_changes_without_restarting_gripper_and_missing_id_is_explicit(face_environment):
+    face, display, now = face_environment
+    face.definir_id_coleta(3)
+    face.atualizar('pick')
+    now[0] = 1.5
+    face.atualizar()
+    previous = display.image.copy()
+    start = face._inicio_expressao
+    face.definir_id_coleta(12)
+    face._renderiza(now[0])
+    assert face._inicio_expressao == start
+    assert previous.crop((0, 0, 88, 64)) != display.image.crop((0, 0, 88, 64))
+    assert previous.crop((88, 0, 128, 64)) == display.image.crop((88, 0, 128, 64))
+    face.definir_id_coleta(None)
+    assert face._pick_id == '--'

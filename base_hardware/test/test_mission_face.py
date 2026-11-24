@@ -21,12 +21,16 @@ class FakeFace:
     def __init__(self):
         self.frames = []
         self.targets = []
+        self.pick_ids = []
         self.cleaned = False
         self.fail = False
         self.tela = SimpleNamespace(display=SimpleNamespace(cleanup=self.cleanup))
 
     def definir_destino_navegacao(self, target):
         self.targets.append(target)
+
+    def definir_id_coleta(self, tag_id):
+        self.pick_ids.append(tag_id)
 
     def atualizar(self, expression):
         if self.fail:
@@ -316,3 +320,21 @@ def test_late_navigation_target_updates_and_hides_outside_navigation(ros_context
         executor.shutdown()
         node.destroy_node()
         publisher_node.destroy_node()
+
+
+def test_pick_target_reaches_display_before_object_is_in_gripper(ros_context):
+    face = FakeFace()
+    node = MissionFaceNode(face_factory=lambda **kwargs: face, context=ros_context)
+    try:
+        node._on_pick_target(SimpleNamespace(data='12'))
+        message = state('pick')
+        message.gripper_object_id = -1
+        node._on_mission_state(message)
+        node._animate()
+        assert face.frames[-1] == 'pick'
+        assert face.pick_ids[-1] == '12'
+        node._on_pick_target(SimpleNamespace(data='3'))
+        node._animate()
+        assert face.pick_ids[-1] == '3'
+    finally:
+        node.destroy_node()

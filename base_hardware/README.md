@@ -84,6 +84,12 @@ retido. A placa aparece somente na operação `navigate` com estado conhecido;
 sem destino disponível, mantém apenas o rosto. Ao trocar de operação ou perder
 o publicador, o destino anterior deixa de ser exibido.
 
+Durante `pick`, o ID alvo ocupa o lugar do rosto em números grandes e fixos,
+com a garra e o cubo animados à direita. O gerenciador publica o ID real do
+`PickObject.Goal` em `/mission/pick_target` (`std_msgs/msg/String`,
+reliable/transient_local, profundidade 1), antes de enviar a coleta.
+Sem ID disponível, a tela mostra `--`. A prévia usa o ID 3 como exemplo.
+
 O campo `active_operation` de `/mission/state` mantém a última ação visual
 recebida. Navegação e análise selecionam o rosto ao serem despachadas;
 `place_on_shelf`, `retrieve` e `store`, que não fazem percepção interna,
@@ -167,7 +173,7 @@ Os movimentos específicos são:
 | Expressão/operação | Olhar e animação |
 | --- | --- |
 | `analyze_scene` | Para baixo, varrendo os lados continuamente a cada 1,8 s |
-| `pick` | Garra desce até o cubo na mesa e o leva pelo alto; pupilas seguem a garra, mantendo o rosto bravo e a língua original |
+| `pick` | ID do cubo em destaque à esquerda; garra desce até o cubo na mesa e o leva pelo alto |
 | `place_on_table` | Garra traz o cubo de fora da tela até a mesa; pupilas seguem a garra até ela sair e depois o rosto comemora |
 | `retrieve` | Cubo sobe pela direita, entrando por baixo e saindo pelo alto; pupilas acompanham |
 | `store` | Mesmo rosto de `retrieve`, com cubo descendo pela direita, entrando por cima e saindo por baixo |
@@ -193,7 +199,7 @@ garra entrando e saindo sempre por cima. `stack` e `place_in_container` já
 começam com a garra fechada segurando o cubo, ambos inteiramente acima da tela.
 No recipiente, as pontas da garra nunca passam da abertura: o cubo é solto
 acima dela e a queda acontece separadamente do recuo da garra.
-Em `pick`, `stack` e `place_on_table`, as pupilas acompanham a garra durante
+Em `stack` e `place_on_table`, as pupilas acompanham a garra durante
 a aproximação, o transporte e a subida vazia. Em `place_in_container`,
 as pupilas acompanham o cubo, inclusive na queda livre após a soltura. Na mesa, os olhos ficam abertos até a garra
 sair e então retomam a expressão feliz de comemoração.

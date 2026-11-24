@@ -40,6 +40,7 @@ def tile(sheet, face, pose, time, column, row, label, destination=None):
 def export(output=OUTPUT):
     output.mkdir(parents=True, exist_ok=True)
     face = ExpressoesFaciais(SimpleNamespace())
+    face.definir_id_coleta(3)
     frames = []
     for frame in range(140):
         time = frame / 10
