@@ -157,7 +157,7 @@
   </group_state>
 
   <group_state name="pre_grip" group="gripper">
-    <joint name="right_clamp" value="0.024"/>
+    <joint name="right_clamp" value="0.023"/>
   </group_state>
 
   <group_state name="closed" group="gripper">
