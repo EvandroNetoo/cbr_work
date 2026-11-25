@@ -6,12 +6,15 @@ import math
 from .errors import MotionFailed
 
 
-def run_base_linear(distance_m, *, max_speed_m_s=0.05, pose, publish, clock, wait, check_active):
-    """Positive distance is forward along the base's initial X axis."""
+def run_base_linear(distance_m, *, max_speed_m_s=0.05, slowdown_time_s=0.1,
+                    pose, publish, clock, wait, check_active):
+    """Positive distance is forward; slowdown_time_s sets the final approach gain."""
     if distance_m == 0.0:
         return
     if not math.isfinite(max_speed_m_s) or max_speed_m_s <= 0.0:
         raise ValueError('max_speed_m_s deve ser positivo e finito.')
+    if not math.isfinite(slowdown_time_s) or slowdown_time_s <= 0.0:
+        raise ValueError('slowdown_time_s deve ser positivo e finito.')
     try:
         check_active()
         x0, y0, yaw0 = pose()
@@ -31,7 +34,11 @@ def run_base_linear(distance_m, *, max_speed_m_s=0.05, pose, publish, clock, wai
                 break
             if clock() - started >= timeout:
                 raise MotionFailed('Tempo excedido no movimento reto da SH.')
-            speed = math.copysign(min(max_speed_m_s, max(0.01, remaining)), distance_m)
+            # Convert remaining distance to speed using an explicit time scale.
+            # The default 0.1 s scale lets short movements reach their speed
+            # cap and slows the base near the target, including shelf travel.
+            speed = math.copysign(
+                min(max_speed_m_s, max(0.01, remaining / slowdown_time_s)), distance_m)
             publish(speed, 0.0, 0.0)
             wait(1.0 / 30.0)
     finally:

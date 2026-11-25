@@ -6,13 +6,13 @@ plan_id: 4_advanced_transportation_test
 initial_location: start
 finish: true
 visits:
-  - target: PP
+  - target: PP_1
     tasks:
       - final_state:
-          101: 1
-          102: 2
-          103: 3
+          101: 12
+          102: 6
+          103: 23
           104: 4
-          105: 5
-          106: 6
+          105: 2
+          106: 11
           107: null

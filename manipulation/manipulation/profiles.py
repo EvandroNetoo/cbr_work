@@ -147,8 +147,8 @@ def _base_wiggle(raw_value: Any, context: str) -> BaseWiggleProfile:
     cycles = raw.get('cycles', defaults.cycles)
     if not isinstance(enabled, bool):
         raise ConfigurationError(f'{context}.enabled deve ser booleano.')
-    if isinstance(cycles, bool) or not isinstance(cycles, int) or cycles <= 0:
-        raise ConfigurationError(f'{context}.cycles deve ser inteiro positivo.')
+    if isinstance(cycles, bool) or not isinstance(cycles, int) or cycles < 0:
+        raise ConfigurationError(f'{context}.cycles deve ser inteiro maior ou igual a zero.')
     values = {'enabled': enabled, 'cycles': cycles}
     for field in defaults.__dataclass_fields__:
         if field not in values and field != 'sequence':

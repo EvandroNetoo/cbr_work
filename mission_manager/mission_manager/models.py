@@ -38,6 +38,8 @@ class DepartureConfig:
     minimum_lateral_clearance_mm: int | None = None
     lateral_retreat_threshold_mm: int = 0
     lateral_retreat_distance_mm: int = 0
+    backward_distance_mm: int = 0
+    backward_max_speed_m_s: float = 0.370
 
 
 @dataclass(frozen=True)

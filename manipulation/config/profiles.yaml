@@ -128,7 +128,8 @@ placements:
     # Metros: X acompanha o yaw da tag; Z ignorado.
     # Y positivo: perpendicular ao X da tag, no sentido do robô; negativo: oposto.
     calibrated_reference: true
-    reference_offset_xyz: [0.0, 0.062, 0.0]
+    reference_offset_xyz: [0.0, 0.0525, 0.0]
+    # reference_offset_xyz: [0.0, 0.045, 0.0]
     # Z do TCP no braço = Z do chão via TF + (ws_height_cm + offset) / 100.
     tcp_release_offset_cm: 0.0
     # Somado ao yaw da tag antes de escolher o equivalente mais próximo de zero.

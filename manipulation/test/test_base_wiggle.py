@@ -37,6 +37,44 @@ class TimedCommands:
                         wait=self.wait, check_active=check_active)
 
 
+@pytest.mark.parametrize('sequence', [None, [{'radius_m': .008}, {'radius_m': .013}]])
+def test_zero_cycles_loads_and_skips_motion_and_pause(tmp_path, sequence):
+    from manipulation.base_wiggle import run_base_wiggle_sequence
+    raw = yaml.safe_load((PACKAGE / 'config/profiles.yaml').read_text())
+    wiggle = {'enabled': True, 'cycles': 0, 'settle_s': 10.0}
+    if sequence is not None:
+        wiggle['sequence'] = sequence
+    raw['placements']['precision_table']['base_wiggle'] = wiggle
+    path = tmp_path / 'profiles.yaml'
+    path.write_text(yaml.safe_dump(raw))
+    profile = load_profiles(path, PACKAGE / 'config/cargo_slots.yaml').placements['precision_table'].base_wiggle
+    base = TimedCommands()
+    stages = []
+    base.run(profile)
+    run_base_wiggle_sequence(profile, publish=base.publish, clock=lambda: base.time,
+                            wait=base.wait, check_active=lambda: None,
+                            on_stage=lambda *args: stages.append(args))
+    assert base.time == 0.0
+    assert base.commands == []
+    assert stages == []
+
+
+def test_zero_cycle_stages_are_skipped_between_active_stages():
+    from manipulation.base_wiggle import run_base_wiggle_sequence
+    active = BaseWiggleProfile(cycles=1, period_s=.5, settle_s=.1)
+    skipped = BaseWiggleProfile(cycles=0, settle_s=10.0)
+    profile = BaseWiggleProfile(cycles=0, sequence=(skipped, active, skipped, active, skipped))
+    base = TimedCommands()
+    stages = []
+    run_base_wiggle_sequence(profile, publish=base.publish, clock=lambda: base.time,
+                            wait=base.wait, check_active=lambda: None,
+                            on_stage=lambda index, total, stage: stages.append((index, total)))
+    assert base.time == pytest.approx(1.2)
+    assert stages == [(1, 2), (2, 2)]
+    assert any(vx or vy for vx, vy, _ in base.commands)
+    assert base.commands[-1] == (0.0, 0.0, 0.0)
+
+
 @pytest.mark.parametrize('speed', [0.02, 0.001])
 def test_timed_circle_runs_without_odometry_and_preserves_closed_commands_when_capped(speed):
     base = TimedCommands()
@@ -78,7 +116,7 @@ def test_radius_envelope_starts_and_ends_at_zero():
     assert circular_target(profile.cycles * profile.period_s, profile) == (0.0, 0.0, 0.0, 0.0)
 
 
-@pytest.mark.parametrize('key,value', [('enabled', 'true'), ('cycles', True), ('cycles', 0),
+@pytest.mark.parametrize('key,value', [('enabled', 'true'), ('cycles', True), ('cycles', -1),
     ('cycles', 1.5), ('period_s', 0), ('radius_m', float('nan')), ('max_speed_m_s', -1),
     ('rate_hz', 0), ('settle_s', -1)])
 def test_invalid_parameter_types_and_nonpositive_timings_are_rejected(tmp_path, key, value):
@@ -171,7 +209,7 @@ def test_sequence_inherits_common_values_and_accepts_per_stage_overrides(tmp_pat
     assert (c.radius_m, c.cycles, c.settle_s, c.max_speed_m_s, c.rate_hz) == (.01, 2, .5, .05, 50.)
 
 
-@pytest.mark.parametrize('sequence', [[], {}, None, [1], [{'cycles': 0}],
+@pytest.mark.parametrize('sequence', [[], {}, None, [1], [{'cycles': -1}],
     [{'period_s': 0}], [{'radius_m': -1}], [{'radius_m': float('nan')}],
     [{'rate_hz': 0}], [{'sequence': [{'radius_m': .001}]}], [{'enabled': True}]])
 def test_invalid_sequences_are_rejected_before_motion(tmp_path, sequence):

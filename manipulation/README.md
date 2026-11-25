@@ -133,6 +133,10 @@ para em caso de cancelamento, odometria inválida/desatualizada, tempo excedido
 ou desvio lateral/angular. Se a preparação falhar com a base recuada, a ação
 é abortada sem repetir automaticamente uma pegada com a detecção anterior.
 
+O movimento reto da base (`run_base_linear`), tanto na SH quanto na saída das
+áreas, usa escala de desaceleração de 0,1 s: busca a velocidade configurada
+e reduz o comando perto do destino, conforme a distância restante.
+
 Se o MoveIt falhar com código `99999` antes de fechar a garra, a coleta
 frontal retorna a `home` antes de solicitar a recuperação da base. Só depois
 desse retorno a missão pode preparar `detect_apriltags` e repetir a detecção.
@@ -447,7 +451,9 @@ A amplitude cresce suavemente e diminui até zero. São publicados comandos
 `TwistStamped` em `base_motion.cmd_vel_topic: /cmd_vel`, usando
 `base_motion.command_frame: base_footprint`. A duração é `cycles * period_s`,
 por etapa, seguida de velocidade zero e uma pausa de `settle_s`.
-A duração total é a soma de `cycles * period_s + settle_s` de todas as etapas.
+A duração total é a soma de `cycles * period_s + settle_s` das etapas com ciclos
+positivos. `cycles: 0` pula a etapa sem movimentar a base nem aguardar `settle_s`.
+No bloco comum, zero é herdado pelas etapas que não sobrescrevem `cycles`.
 Se a velocidade nominal exceder `max_speed_m_s`, toda a trajetória é escalada
 uniformemente; nesse caso, o raio comandado também diminui.
 

@@ -73,10 +73,16 @@ source ~/ros2_ws/src/cbr_work/bringup/scripts/dds_environment.bash notebook
 
 ## Testes individuais
 
+Limpar os costmaps local e global com a navegação em execução.
+```bash
+ros2 service call /local_costmap/clear_entirely_local_costmap nav2_msgs/srv/ClearEntireCostmap "{}"
+ros2 service call /global_costmap/clear_entirely_global_costmap nav2_msgs/srv/ClearEntireCostmap "{}"
+```
+
 Executar o controle de distância à parede por até 20 segundos.
 ```bash
 ros2 action send_goal /vl53/follow_wall interfaces/action/FollowWall \
-  "{wall_distance_mm: 40, travel_distance_mm: 0, wall_tolerance_mm: 5, \
+  "{wall_distance_mm: 10, travel_distance_mm: 0, wall_tolerance_mm: 5, \
   travel_tolerance_mm: 5, max_alignment_error_mm: 0, \
   alignment_error_ignore_duration: {sec: 0, nanosec: 0}, \
   alignment_recovery_distance_mm: 0, minimum_lateral_clearance_mm: 100, \

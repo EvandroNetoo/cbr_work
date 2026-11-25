@@ -6,6 +6,8 @@ mission_manager:
     # Espera fixa após publicar start_pose, antes de iniciar a missão.
     start_pose_wait_s: 3.0
     odometry_topic: /odom
+    base_motion.cmd_vel_topic: /cmd_vel
+    base_motion.command_frame: base_footprint
     state_topic: /mission/state
     navigation_target_topic: /mission/navigation_target
     state_frame_id: arm_base_link

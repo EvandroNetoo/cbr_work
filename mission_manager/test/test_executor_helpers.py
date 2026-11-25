@@ -3999,3 +3999,96 @@ def test_pick_odometry_snapshot_requires_fresh_valid_pose(monkeypatch):
     message.pose.pose.position.x = math.nan
     manager._on_odometry(message)
     assert manager._base_odometry_snapshot() is None
+
+
+@pytest.mark.parametrize('slot_overlap', [False, True])
+@pytest.mark.parametrize('ending', ['success', 'short', 'invalid', 'failure'])
+def test_departure_backward_waits_for_follow_wall(slot_overlap, ending):
+    manager = MissionManager.__new__(MissionManager)
+    manager._arena = _arena()
+    area = manager._arena.service_areas['WS_1']
+    manager._arena.service_areas['WS_1'] = replace(
+        area, departure=replace(area.departure, distance_mm=100,
+                               backward_distance_mm=100))
+    manager._current_location = 'WS_1'
+    manager._current_lateral_position_mm = 150.0
+    manager._current_wall_distance_mm = 40.0
+    manager._service_area_vision_active = False
+    events = []
+
+    def control(distance, *_args, **kwargs):
+        events.append('wall')
+        assert distance == 100
+        assert kwargs['travel_distance_mm'] == -150
+        assert kwargs['accept_safety_abort'] is False
+        return FollowWall.Result(
+            has_valid_reading=ending != 'invalid',
+            final_average_distance_mm=50.0 if ending == 'short' else 100.0,
+            traveled_distance_mm=-150.0)
+
+    def backward(departure):
+        events.append('backward')
+        assert manager._current_wall_distance_mm == 100
+        assert manager._current_lateral_position_mm == 0
+        assert departure.backward_distance_mm == 100
+        if ending == 'failure':
+            raise StepFailed('recuo falhou')
+
+    manager._control_wall = control
+    manager._backward_departure = backward
+    if ending == 'success':
+        manager._depart_service_area(slot_overlap=slot_overlap)
+    else:
+        with pytest.raises(StepFailed):
+            manager._depart_service_area(slot_overlap=slot_overlap)
+    assert events == (['wall'] if ending in ('short', 'invalid') else ['wall', 'backward'])
+    assert getattr(manager, '_departure_completed_for', None) == (
+        'WS_1' if slot_overlap and ending == 'success' else None)
+
+
+@pytest.mark.parametrize('ending', ['success', 'odometry', 'cancel', 'drift'])
+def test_backward_departure_uses_shelf_function_and_stops(monkeypatch, ending):
+    import mission_manager.node as node_module
+
+    manager = MissionManager.__new__(MissionManager)
+    manager._cancel_event = threading.Event()
+    manager._current_location = 'WS_1'
+    manager._current_wall_distance_mm = 100.0
+    manager.get_logger = lambda: SimpleNamespace(info=lambda _text: None)
+    state = {'time': 0.0, 'x': 0.0, 'vx': 0.0}
+    commands = []
+    monkeypatch.setattr(node_module.time, 'monotonic', lambda: state['time'])
+    monkeypatch.setattr(node_module.rclpy, 'ok', lambda: True)
+
+    def pose():
+        if state['time'] > 0 and ending == 'odometry':
+            return None
+        return state['x'], 0.02 if state['time'] > 0 and ending == 'drift' else 0.0, 0.0
+
+    def publish(vx, vy, wz):
+        commands.append((vx, vy, wz))
+        state['vx'] = vx
+
+    def wait(dt):
+        state['time'] += dt
+        state['x'] += state['vx'] * dt
+        if ending == 'cancel':
+            manager._cancel_event.set()
+
+    manager._base_odometry_snapshot = pose
+    manager._publish_departure_velocity = publish
+    manager._cancel_event.wait = wait
+    manager._cancel_active_child = lambda: None
+    departure = replace(_arena().departure_defaults, backward_distance_mm=100,
+                        backward_max_speed_m_s=0.08)
+    if ending == 'success':
+        manager._backward_departure(departure)
+        assert state['x'] == pytest.approx(-0.1, abs=0.001)
+        assert manager._current_wall_distance_mm == pytest.approx(200, abs=1)
+    else:
+        with pytest.raises(MissionCanceled if ending == 'cancel' else StepFailed):
+            manager._backward_departure(departure)
+    assert commands[-1] == (0.0, 0.0, 0.0)
+    assert all(-0.08 <= vx <= 0 and vy == wz == 0 for vx, vy, wz in commands)
+    if ending == 'odometry':
+        assert manager._current_wall_distance_mm is None

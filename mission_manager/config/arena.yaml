@@ -30,6 +30,10 @@ shelf_place_alignment_defaults:
 # Distância segura da superfície antes de entregar novamente o movimento ao
 # Nav2. Cada área pode sobrescrever estes campos em um bloco `departure`.
 departure_defaults:
+  # Recuo reto extra por odometria, após o FollowWall e a correção lateral.
+  # 0 desativa; velocidade limite em m/s (máximo configurado da base).
+  backward_distance_mm: 0
+  backward_max_speed_m_s: 0.200
   distance_mm: 250
   tolerance_mm: 25
   timeout_s: 10.0
@@ -71,7 +75,7 @@ pickup_recovery:
   stack_preferred_tag_y_m: -0.22
   # Alvo da tag de referência PP no referencial do braço; calibrar com o offset.
   precision_preferred_tag_x_m: 0.0
-  precision_preferred_tag_y_m: -0.267
+  precision_preferred_tag_y_m: -0.100
   wall_tolerance_mm: 5
   travel_tolerance_mm: 5
   timeout_s: 15.0
@@ -93,7 +97,7 @@ precision_perception:
   reference_z_tolerance_m: 0.015
   # Centro XY da cavidade em relação à tag; manter igual ao offset de precision_table.
   slot_offset_x_m: 0.0
-  slot_offset_y_m: 0.0675
+  slot_offset_y_m: 0.0525
   occupancy_radius_m: 0.04
 
 # Posições fixas de busca de espaço livre para place_on_table, em milímetros.
@@ -127,6 +131,9 @@ service_areas:
     yaw_rad: 0.000000
     height_cm: 5
     type: WS
+    departure:
+      distance_mm: 100
+      backward_distance_mm: 150
     async_motion:
       table_mode: always
 
@@ -183,6 +190,9 @@ service_areas:
     yaw_rad: 0.000000
     height_cm: 5
     type: WS
+    departure:
+      distance_mm: 100
+      backward_distance_mm: 150
     async_motion:
       table_mode: always
 
@@ -219,6 +229,9 @@ service_areas:
     yaw_rad: 3.141593
     height_cm: 5
     type: SH
+    departure:
+      distance_mm: 100
+      backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
       distance_mm: 80
@@ -234,6 +247,9 @@ service_areas:
     yaw_rad: 2.356194
     height_cm: 5
     type: SH
+    departure:
+      distance_mm: 100
+      backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
       distance_mm: 80
@@ -249,6 +265,9 @@ service_areas:
     yaw_rad: 3.141593
     height_cm: 5
     type: SH
+    departure:
+      distance_mm: 100
+      backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
       distance_mm: 80
@@ -264,6 +283,9 @@ service_areas:
     yaw_rad: -2.356194
     height_cm: 5
     type: SH
+    departure:
+      distance_mm: 100
+      backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
       distance_mm: 80
@@ -277,10 +299,13 @@ service_areas:
     x_m: 0.900
     y_m: 5.725
     yaw_rad: 3.141593
-    height_cm: 10
+    height_cm: 9.8
     type: PP
     alignment:
-      distance_mm: 80
+      distance_mm: 10
+    pickup_recovery:
+      minimum_wall_distance_mm: 10
+      safety_search_distance_mm: 10
     async_motion:
       table_mode: always
 
@@ -289,10 +314,13 @@ service_areas:
     x_m: 0.900
     y_m: 3.950
     yaw_rad: 3.141593
-    height_cm: 10
+    height_cm: 9.8
     type: PP
     alignment:
-      distance_mm: 80
+      distance_mm: 10
+    pickup_recovery:
+      minimum_wall_distance_mm: 10
+      safety_search_distance_mm: 10
     async_motion:
       table_mode: always
 

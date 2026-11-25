@@ -401,6 +401,19 @@ O plano `example_shelf` demonstra coleta e depósito na `SH_1`. Os valores de
 substituídos pela calibração antes de executar no robô. O perfil `shelf` de
 `manipulation/config/profiles.yaml` já aponta para essa pose e está habilitado.
 
+O bloco `departure` também aceita `backward_distance_mm` (padrão global: `0`,
+desativado) e `backward_max_speed_m_s` (padrão: `0.370` m/s, velocidade máxima
+configurada da base). Após confirmar a distância e a posição lateral do
+FollowWall e concluir a eventual correção de folga lateral, o robô recua essa
+distância adicional usando `run_base_linear`, a mesma função de movimento
+reto da SH, com odometria recente e parada ao cancelar ou falhar. A velocidade
+é um limite máximo; a função reduz a velocidade perto do destino.
+Cada mesa pode sobrescrever os dois campos em `service_areas.<id>.departure`.
+Em `arena.yaml`, todas as áreas de `height_cm: 5` usam `distance_mm: 100`
+e `backward_distance_mm: 100`; as demais herdam o recuo extra desativado.
+O tópico e o frame dos comandos são configurados por `base_motion.cmd_vel_topic`
+e `base_motion.command_frame` em `mission_manager.yaml`.
+
 ## Folga lateral na saída da área
 
 Após o recuo para `departure.lateral_position_mm` (centro: `0`), o resultado

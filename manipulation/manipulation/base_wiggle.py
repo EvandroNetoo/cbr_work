@@ -42,6 +42,8 @@ def run_base_wiggle(
     check_active: Callable[[], None],
 ) -> None:
     """Execute timed circular velocity commands without odometry checks."""
+    if profile.cycles == 0:
+        return
     duration = profile.cycles * profile.period_s
     start = clock()
     # Uniform scaling preserves the closed commanded trajectory when capped.
@@ -72,7 +74,9 @@ def run_base_wiggle_sequence(
     on_stage: Callable[[int, int, BaseWiggleProfile], None] | None = None,
 ) -> None:
     """Run each configured circle and its pause before allowing gripper release."""
-    stages = profile.sequence or (profile,)
+    stages = tuple(stage for stage in (profile.sequence or (profile,)) if stage.cycles > 0)
+    if not stages:
+        return
     try:
         for index, stage in enumerate(stages, start=1):
             check_active()

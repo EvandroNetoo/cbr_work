@@ -17,7 +17,7 @@ from typing import Any, Callable
 
 from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_share_directory
-from geometry_msgs.msg import PoseWithCovarianceStamped
+from geometry_msgs.msg import PoseWithCovarianceStamped, TwistStamped
 from interfaces.action import (
     AnalyzeScene,
     ExecuteMission,
@@ -36,6 +36,8 @@ from interfaces.msg import (
     CargoSlotState, ManipulationFeedback, ManipulationResult, ManipulationState,
     SceneObservation,
 )
+from manipulation.base_linear import run_base_linear
+from manipulation.errors import MotionFailed
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import Odometry
 import rclpy
@@ -116,6 +118,8 @@ class MissionManager(PrecisionRuntime, Node):
             'initial_pose_topic': '/initialpose',
             'start_pose_wait_s': 3.0,
             'odometry_topic': '/odom',
+            'base_motion.cmd_vel_topic': '/cmd_vel',
+            'base_motion.command_frame': 'base_footprint',
             'state_topic': '/mission/state',
             'state_frame_id': 'arm_base_link',
             'cargo_slot_ids': ['left', 'right'],
@@ -260,6 +264,9 @@ class MissionManager(PrecisionRuntime, Node):
         self._initial_pose_publisher = self.create_publisher(
             PoseWithCovarianceStamped,
             str(self.get_parameter('initial_pose_topic').value), 1)
+        self._base_command_frame = str(self.get_parameter('base_motion.command_frame').value)
+        self._base_velocity_publisher = self.create_publisher(
+            TwistStamped, str(self.get_parameter('base_motion.cmd_vel_topic').value), 1)
         self._odometry_subscription = self.create_subscription(
             Odometry,
             str(self.get_parameter('odometry_topic').value),
@@ -2083,9 +2090,9 @@ class MissionManager(PrecisionRuntime, Node):
             alignment_recovery_distance_mm=(
                 0 if slot_overlap else departure.alignment_recovery_distance_mm),
             minimum_lateral_clearance_mm=departure.minimum_lateral_clearance_mm,
-            accept_safety_abort=not lateral_retreat_enabled,
+            accept_safety_abort=not (lateral_retreat_enabled or departure.backward_distance_mm > 0),
         )
-        if slot_overlap or lateral_retreat_enabled:
+        if slot_overlap or lateral_retreat_enabled or departure.backward_distance_mm > 0:
             self._update_table_position(result)
             reached = (
                 abs(self._current_wall_distance_mm - departure.distance_mm)
@@ -2093,12 +2100,55 @@ class MissionManager(PrecisionRuntime, Node):
                 and abs(self._current_lateral_position_mm - departure.lateral_position_mm)
                 <= departure.tolerance_mm
             )
+            if departure.backward_distance_mm > 0 and (not result.has_valid_reading or not reached):
+                raise StepFailed('Posição de saída não confirmada antes do recuo reto.')
             if lateral_retreat_enabled:
                 self._correct_departure_lateral_clearance(departure, result)
+            if departure.backward_distance_mm > 0:
+                self._backward_departure(departure)
             if slot_overlap:
                 # The lateral correction deliberately leaves the center. Keep
                 # the completed departure so navigation does not undo it.
                 self._departure_completed_for = self._current_location if reached else None
+
+    def _publish_departure_velocity(self, vx: float, vy: float, wz: float) -> None:
+        message = TwistStamped()
+        message.header.stamp = self.get_clock().now().to_msg()
+        message.header.frame_id = self._base_command_frame
+        message.twist.linear.x = float(vx)
+        message.twist.linear.y = float(vy)
+        message.twist.angular.z = float(wz)
+        self._base_velocity_publisher.publish(message)
+
+    def _backward_departure(self, departure: DepartureConfig) -> None:
+        def pose():
+            sample = self._base_odometry_snapshot()
+            if sample is None:
+                raise StepFailed('Odometria indisponível ou desatualizada para recuo de saída.')
+            return sample
+
+        def check_active():
+            self._check_canceled()
+            if not rclpy.ok():
+                raise StepFailed('ROS encerrado durante recuo de saída.')
+
+        initial_pose = self._base_odometry_snapshot()
+        self.get_logger().info(
+            f'Recuo reto na saída de {self._current_location}: '
+            f'{departure.backward_distance_mm} mm, limite '
+            f'{departure.backward_max_speed_m_s:.3f} m/s.')
+        try:
+            run_base_linear(
+                -departure.backward_distance_mm / 1000.0,
+                max_speed_m_s=departure.backward_max_speed_m_s,
+                pose=pose, publish=self._publish_departure_velocity,
+                clock=time.monotonic, wait=self._cancel_event.wait,
+                check_active=check_active,
+            )
+        except MotionFailed as error:
+            raise StepFailed(f'Falha no recuo de saída: {error}') from error
+        finally:
+            self._update_wall_distance_after_pick(initial_pose)
 
     def _correct_departure_lateral_clearance(
         self, departure: DepartureConfig, result: FollowWall.Result

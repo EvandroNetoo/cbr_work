@@ -5,8 +5,8 @@ plan_id: visitar_todas_ws
 initial_location: start
 finish: true
 visits:
-  - target: SH_1
   - target: SH_2
+  - target: SH_1
   - target: PP_2
   - target: WS_1
   - target: WS_7

@@ -678,3 +678,43 @@ def test_departure_lateral_retreat_rejects_invalid_config(tmp_path, field, value
 def test_retired_st_area_type_is_rejected(tmp_path):
     with pytest.raises(ConfigurationError, match='type deve ser WS, SH ou PP'):
         load_arena(_write(tmp_path, 'arena.yaml', VALID_ARENA.replace('type: WS', 'type: ST')))
+
+
+def test_departure_backward_inherits_and_overrides_per_area(tmp_path):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    legacy = load_arena(_write(tmp_path, 'legacy.yaml', VALID_ARENA))
+    assert legacy.departure_defaults.backward_distance_mm == 0
+    assert legacy.departure_defaults.backward_max_speed_m_s == pytest.approx(0.370)
+    raw['departure_defaults'].update(backward_distance_mm=50, backward_max_speed_m_s=0.2)
+    raw['service_areas']['WS_1']['departure'] = {'backward_distance_mm': 100}
+    raw['service_areas']['WS_3']['departure']['backward_max_speed_m_s'] = 0.1
+    arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+    assert arena.service_areas['WS_1'].departure.backward_distance_mm == 100
+    assert arena.service_areas['WS_1'].departure.backward_max_speed_m_s == pytest.approx(0.2)
+    assert arena.service_areas['WS_3'].departure.backward_distance_mm == 50
+    assert arena.service_areas['WS_3'].departure.backward_max_speed_m_s == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize('field,value', [
+    ('backward_distance_mm', -1), ('backward_distance_mm', 1.5),
+    ('backward_distance_mm', True), ('backward_distance_mm', None),
+    ('backward_max_speed_m_s', 0), ('backward_max_speed_m_s', -0.1),
+    ('backward_max_speed_m_s', float('inf')), ('backward_max_speed_m_s', float('nan')),
+    ('backward_max_speed_m_s', True), ('backward_max_speed_m_s', None),
+])
+def test_departure_backward_rejects_invalid_values(tmp_path, field, value):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['departure_defaults'][field] = value
+    with pytest.raises(ConfigurationError, match=field):
+        load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+
+def test_shipped_arena_backward_departure_for_low_tables():
+    arena = load_arena(PACKAGE / 'config/arena.yaml')
+    assert arena.departure_defaults.backward_distance_mm == 0
+    for area in arena.service_areas.values():
+        assert area.departure.backward_max_speed_m_s == pytest.approx(0.370)
+        assert area.departure.backward_distance_mm == (100 if area.height_cm == 5 else 0)
+        assert area.departure.distance_mm == (100 if area.height_cm == 5 else 250)
