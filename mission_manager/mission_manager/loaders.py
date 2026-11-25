@@ -487,6 +487,7 @@ def load_arena(path: str | Path) -> Arena:
                 'x_m', 'y_m', 'yaw_rad', 'height_cm', 'type',
                 'alignment', 'departure',
                 'shelf_place_alignment', 'alignment_error_ignore_sec',
+                'minimum_lateral_clearance_mm',
                 'async_motion', 'pickup_recovery', 'table_place_search_positions_mm',
                 'apriltag_observation_state',
             },
@@ -507,6 +508,12 @@ def load_arena(path: str | Path) -> Arena:
             f'arena.service_areas.{area_name}',
         )
         ignore_sec = None
+        minimum_lateral_clearance = None
+        if 'minimum_lateral_clearance_mm' in raw:
+            minimum_lateral_clearance = _integer(
+                raw['minimum_lateral_clearance_mm'],
+                f'arena.service_areas.{area_name}.minimum_lateral_clearance_mm',
+                nonnegative=True)
         if 'alignment_error_ignore_sec' in raw:
             context = f'arena.service_areas.{area_name}.alignment_error_ignore_sec'
             ignore_sec = _number(raw['alignment_error_ignore_sec'], context)
@@ -540,6 +547,7 @@ def load_arena(path: str | Path) -> Arena:
             async_motion=_async_motion(raw.get('async_motion', {}),
                                        f'arena.service_areas.{area_name}.async_motion', async_defaults),
             alignment_error_ignore_sec=ignore_sec,
+            minimum_lateral_clearance_mm=minimum_lateral_clearance,
             shelf_place_alignment=(
                 _alignment(
                     raw.get('shelf_place_alignment', {}),

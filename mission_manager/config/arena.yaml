@@ -298,6 +298,7 @@ service_areas:
     yaw_rad: 3.141593
     height_cm: 9.8
     type: PP
+    minimum_lateral_clearance_mm: 0
     alignment:
       distance_mm: 10
     pickup_recovery:
@@ -313,6 +314,7 @@ service_areas:
     yaw_rad: 3.141593
     height_cm: 9.8
     type: PP
+    minimum_lateral_clearance_mm: 0
     alignment:
       distance_mm: 10
     pickup_recovery:
@@ -343,6 +345,8 @@ service_areas:
   #     max_reposition_attempts: 2
   #   table_place_search_positions_mm: [0, -160, 160]
   #   alignment_error_ignore_sec: 1.0  # Janela após primeira leitura VL53 válida (>= 0).
+  #   minimum_lateral_clearance_mm: 0  # Sobrescreve follow_wall.minimum_lateral_clearance_mm; 0 desativa.
+  #   # Na saída, departure.minimum_lateral_clearance_mm (inclusive defaults) tem prioridade.
   #   shelf_place_alignment:    # Somente SH; herda shelf_place_alignment_defaults.
   #     distance_mm: 40         # Distância frontal obrigatória antes do depósito.
   #   # Na SH, place_on_shelf usa a pose fixa do perfil shelf, não height_cm.

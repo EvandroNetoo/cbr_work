@@ -1011,6 +1011,8 @@ class MissionManager(PrecisionRuntime, Node):
             ignore_alignment_sec)
         goal.alignment_recovery_distance_mm = (
             configured_recovery_distance if has_lateral_travel else 0)
+        if minimum_lateral_clearance_mm is None and area is not None:
+            minimum_lateral_clearance_mm = area.minimum_lateral_clearance_mm
         goal.minimum_lateral_clearance_mm = (
             self._wall_minimum_lateral_clearance_mm
             if minimum_lateral_clearance_mm is None

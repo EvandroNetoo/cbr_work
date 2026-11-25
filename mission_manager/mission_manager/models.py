@@ -137,6 +137,7 @@ class ServiceArea:
     pickup_recovery: PickupRecoveryConfig | None = None
     table_place_search_positions_mm: tuple[int, ...] | None = None
     apriltag_observation_state: str = 'detect_apriltags'
+    minimum_lateral_clearance_mm: int | None = None
 
 
 @dataclass(frozen=True)

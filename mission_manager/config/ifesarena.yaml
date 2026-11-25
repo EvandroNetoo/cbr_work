@@ -223,3 +223,4 @@ service_areas:
   #     alignment_recovery_distance_mm: 100  # Percurso de recuperação; 0 desativa.
   #     # Recuperação > 0 exige max_alignment_error_mm > 0.
   #     minimum_lateral_clearance_mm: 10     # Folga lateral mínima; 0 desativa.
+  #   minimum_lateral_clearance_mm: 0  # Sobrescreve o global nos demais FollowWall desta mesa.

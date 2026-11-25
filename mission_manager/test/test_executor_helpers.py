@@ -348,8 +348,26 @@ def test_wall_control_uses_configured_recovery_for_lateral_travel(
     assert goals[0].minimum_lateral_clearance_mm == 10
 
 
-def test_wall_control_accepts_recovery_override_for_departure():
+@pytest.mark.parametrize(
+    'location, area_clearance, explicit_clearance, expected',
+    [
+        ('WS_1', None, None, 10),
+        ('WS_1', 0, None, 0),
+        ('WS_1', 75, None, 75),
+        ('WS_1', 0, 25, 25),
+        ('WS_1', 75, 0, 0),
+        ('start', 75, None, 10),
+    ],
+)
+def test_wall_control_accepts_recovery_override_for_departure(
+    location, area_clearance, explicit_clearance, expected,
+):
     manager = MissionManager.__new__(MissionManager)
+    manager._arena = _arena()
+    manager._arena.service_areas['WS_1'] = replace(
+        manager._arena.service_areas['WS_1'],
+        minimum_lateral_clearance_mm=area_clearance)
+    manager._current_location = location
     manager.get_logger = lambda: SimpleNamespace(info=lambda _text: None)
     manager._wall_control_client = object()
     manager._wall_max_alignment_error_mm = 100
@@ -369,13 +387,13 @@ def test_wall_control_accepts_recovery_override_for_departure():
         travel_distance_mm=-250,
         max_alignment_error_mm=75,
         alignment_recovery_distance_mm=50,
-        minimum_lateral_clearance_mm=25,
+        minimum_lateral_clearance_mm=explicit_clearance,
     )
 
     assert goals[0].max_alignment_error_mm == 75
     assert goals[0].alignment_error_ignore_duration == 2.0
     assert goals[0].alignment_recovery_distance_mm == 50
-    assert goals[0].minimum_lateral_clearance_mm == 25
+    assert goals[0].minimum_lateral_clearance_mm == expected
 
 
 @pytest.mark.parametrize(

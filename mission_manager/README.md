@@ -355,7 +355,13 @@ enquanto se afasta da superfície no mesmo goal `FollowWall`.
 alinhamento desse retorno lateral. `departure.minimum_lateral_clearance_mm`
 define a folga mínima para obstáculos no lado do movimento. Os três campos
 podem ser sobrescritos em cada área; quando omitidos, são usados os parâmetros
-globais `follow_wall.*`.
+globais `follow_wall.*` (considerando também os respectivos `departure_defaults`).
+Para a folga lateral, `service_areas.<mesa>.minimum_lateral_clearance_mm`
+sobrescreve `follow_wall.minimum_lateral_clearance_mm` nos movimentos dessa
+mesa. Use um inteiro não negativo em milímetros; `0` desativa a proteção.
+Se omitido, mantém o global. Na saída, `departure.minimum_lateral_clearance_mm`
+(inclusive herdado de `departure_defaults`) tem prioridade sobre o valor da mesa.
+Para desativar também na saída, configure `departure.minimum_lateral_clearance_mm: 0`.
 Se o recuo não precisar de deslocamento lateral, ambos são enviados como `0`,
 pois a recuperação é uma manobra ao longo da parede.
 

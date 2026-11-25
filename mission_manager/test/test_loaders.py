@@ -29,6 +29,27 @@ def test_apriltag_observation_state_rejects_invalid_values(tmp_path, value):
         load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
 
 
+def test_lateral_clearance_is_individual_per_area(tmp_path):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['service_areas']['WS_1']['minimum_lateral_clearance_mm'] = 0
+    raw['service_areas']['WS_3']['minimum_lateral_clearance_mm'] = 75
+    arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+    assert arena.service_areas['WS_1'].minimum_lateral_clearance_mm == 0
+    assert arena.service_areas['WS_3'].minimum_lateral_clearance_mm == 75
+    legacy = load_arena(_write(tmp_path, 'legacy.yaml', VALID_ARENA))
+    assert legacy.service_areas['WS_1'].minimum_lateral_clearance_mm is None
+
+
+@pytest.mark.parametrize('value', [-1, 1.5, True, '40', None])
+def test_lateral_clearance_rejects_invalid_area_values(tmp_path, value):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['service_areas']['WS_1']['minimum_lateral_clearance_mm'] = value
+    with pytest.raises(ConfigurationError, match='minimum_lateral_clearance_mm'):
+        load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+
 def test_alignment_ignore_duration_is_individual_per_area(tmp_path):
     import yaml
     raw = yaml.safe_load(VALID_ARENA)

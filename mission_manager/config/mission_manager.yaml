@@ -20,6 +20,8 @@ mission_manager:
     follow_wall.max_alignment_error_mm: 35
     follow_wall.alignment_error_ignore_sec: 1.0
     follow_wall.alignment_recovery_distance_mm: 100
+    # Padrão global; cada mesa pode sobrescrever minimum_lateral_clearance_mm na arena.
+    # 0 desativa a proteção lateral do FollowWall.
     follow_wall.minimum_lateral_clearance_mm: 40
     deposit_lateral_retreat.threshold_mm: 100
     deposit_lateral_retreat.distance_mm: 100
