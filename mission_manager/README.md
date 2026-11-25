@@ -1117,35 +1117,29 @@ finish: false
 visits:
 - target: PP
   tasks:
-  - final_state: {1: 1, 2: 2, 3: 3, 5: 4, 6: 5, 4: 6}
+  - final_state: {101: 1, 102: 2, 103: 3, 105: 4, 106: 5, 104: 6}
 ```
 
 Cada chave identifica a AprilTag fixa de uma cavidade; o valor identifica a
-AprilTag do objeto destinado a ela. Referências e objetos podem usar o mesmo ID.
+AprilTag do objeto destinado a ela. Referências e objetos devem usar IDs diferentes.
 `null` exige a cavidade vazia. Cavidades omitidas não têm ocupação final prescrita
 e podem receber objetos excedentes. Objetos já confirmados no destino ficam no
 lugar. IDs de objetos devem ser únicos dentro de `final_state`.
 
-Somente em PP, a visão preserva duas detecções do mesmo ID, uma por função.
-O gerenciador mantém memórias separadas para objetos e referências. O pick recebe
-somente objetos; o place recebe somente referências. A função é determinada
-pelo Z detectado em **arm_base_link**:
+Em PP, as referências são identificadas pelos IDs declarados na missão:
+chaves de `final_state`/estado inicial e `reference_tag_id` das tarefas.
+O gerenciador reúne essas referências por área, considerando todas as visitas,
+e separa as detecções por ID. Tags com outros IDs são objetos,
+independentemente da altura Z. Não é necessário configurar IDs na arena.
+O pick busca o `tag_id` do objeto; o place busca o `reference_tag_id` da referência.
 
 ```yaml
-# config/arena.yaml — valores de exemplo, calibrar no robô real
+# config/arena.yaml — geometria da cavidade
 precision_perception:
-  reference_z_m: 0.02
-  reference_z_tolerance_m: 0.015
   slot_offset_x_m: 0.0
   slot_offset_y_m: 0.0675
   occupancy_radius_m: 0.025
 ```
-
-Uma tag na faixa `[reference_z_m - reference_z_tolerance_m,
-reference_z_m + reference_z_tolerance_m]` é referência, incluindo os limites;
-fora dela é objeto. Meça a altura das referências reais neste referencial e
-ajuste a tolerância para separar os cubos. Essas alturas não são a altura da mesa
-em relação ao chão. WS e SH mantêm sua classificação anterior.
 
 Os offsets XY indicam o centro da cavidade em relação à referência e devem
 coincidir com XY de `placements.precision_table.reference_offset_xyz` em

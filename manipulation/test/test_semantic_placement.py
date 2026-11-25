@@ -1392,7 +1392,7 @@ def test_precision_missing_reference_never_releases():
     (0.0, (.1, -.16)), (90.0, (.04, -.22)),
     (-90.0, (.04, -.22)), (180.0, (.1, -.16)),
 ])
-def test_pp_same_id_reference_and_object_never_confuse_release_target(blocked, tag_yaw, target_xy):
+def test_pp_distinct_ids_never_confuse_release_target(blocked, tag_yaw, target_xy):
     from interfaces.action import PlaceOnPrecisionTable
     server = _operation_only_server()
     phases = []
@@ -1410,21 +1410,21 @@ def test_pp_same_id_reference_and_object_never_confuse_release_target(blocked, t
     ref.pose.position.y = -.22
     ref.pose.position.z = .02
     obj = AprilTagStampedDetection()
-    obj.id = 1
+    obj.id = 3
     obj.header.frame_id = 'arm_base_link'
     obj.pose.position.x = target_xy[0] if blocked else .2
     obj.pose.position.y = target_xy[1] if blocked else .2
-    obj.pose.position.z = .07
+    obj.pose.position.z = .02
     server._analyze_for_operation = lambda *args, **kwargs: ([obj, ref], [], None)
     def pose(tags, tag, duration):
-        assert tags == [ref]
-        p = tags[0].pose.position
+        assert tags == [obj, ref]
+        assert tag == ref.id
+        p = next(item for item in tags if item.id == tag).pose.position
         return p.x, p.y, p.z, tag_yaw
     server._motion = SimpleNamespace(pose_da_april_tag=pose)
     releases = []
     server._release_at_pose = lambda *args: releases.append(args[2])
-    goal = PlaceOnPrecisionTable.Goal(reference_tag_id=1, classify_pp_tags=True,
-              pp_reference_z_m=.02, pp_reference_z_tolerance_m=.015,
+    goal = PlaceOnPrecisionTable.Goal(reference_tag_id=1,
               require_empty_slot=True, occupancy_radius_m=.025, held_tag_id=2)
     if blocked:
         with pytest.raises(NoFreeSpace, match='ocupada'):

@@ -610,15 +610,15 @@ def test_pp_organization_executes_only_in_slots_and_retrieves_cargo(full_table):
 
 @pytest.mark.parametrize('extra', [False, True])
 @pytest.mark.parametrize('missing_after_place', [False, True])
-def test_final_only_pp_through_child_action_messages_with_overlapping_ids(extra, missing_after_place):
+def test_final_only_pp_through_child_action_messages_with_distinct_ids(extra, missing_after_place):
     from interfaces.action import PlaceOnPrecisionTable
-    final = {i: i for i in range(1, 8)}
+    final = {i + 100: i for i in range(1, 8)}
     if extra:
-        final[7] = None
-    visit = Visit('pp', 'PP', (), None, tuple(final.items()))
+        final[107] = None
+    visit = Visit('pp', 'PP_1', (), None, tuple(final.items()))
     plan = Plan('pp', (visit, Visit('exit', 'WS_1', ())))
     manager, navs, _, _ = simulated_manager(plan)
-    board = {i: i % 7 + 1 for i in range(1, 8)}
+    board = {i + 100: i % 7 + 1 for i in range(1, 8)}
     operations = []
     moves = []
     missed_reference = False
@@ -629,14 +629,14 @@ def test_final_only_pp_through_child_action_messages_with_overlapping_ids(extra,
     manager._move_to_table_position = move
     def scene(goal):
         nonlocal missed_reference
-        assert goal.classify_pp_tags and goal.requested_detectors == AnalyzeScene.Goal.APRILTAGS
+        assert goal.requested_detectors == AnalyzeScene.Goal.APRILTAGS
         result = AnalyzeScene.Result(frames_processed=10, frames_with_base_transform=10)
         tags = []
         for slot, cube in board.items():
             ref = detection(slot)
-            ref.pose.position.x = slot * .05 + manager._current_lateral_position_mm / 1000
+            ref.pose.position.x = (slot - 100) * .05 + manager._current_lateral_position_mm / 1000
             ref.pose.position.y = -.02 - manager._current_wall_distance_mm / 1000
-            ref.pose.position.z = goal.pp_reference_z_m
+            ref.pose.position.z = .02
             tags.append(ref)
             if cube is not None:
                 obj = detection(cube)
@@ -646,15 +646,14 @@ def test_final_only_pp_through_child_action_messages_with_overlapping_ids(extra,
                 tags.append(obj)
         if missing_after_place and not missed_reference and operations and operations[-1] == ('place', 2):
             # The next cached reference disappears only in the arrival snapshot.
-            tags = [tag for tag in tags if not (tag.id == 3 and tag.pose.position.z == goal.pp_reference_z_m)]
+            tags = [tag for tag in tags if not (tag.id == 103)]
             missed_reference = True
         result.best_apriltags_base = tags
         return result
     manager._vision_client = SimulatedActionClient(scene)
     def pick(goal):
-        assert goal.classify_pp_tags
         if goal.use_observed_detection:
-            assert goal.observed_detection.pose.position.z > goal.pp_reference_z_m + goal.pp_reference_z_tolerance_m
+            assert goal.observed_detection.id not in final
         source = next(slot for slot, cube in board.items() if cube == goal.tag_id)
         board[source] = None
         operations.append(('pick', goal.tag_id))
@@ -663,7 +662,7 @@ def test_final_only_pp_through_child_action_messages_with_overlapping_ids(extra,
         return result
     manager._pick_client = SimulatedActionClient(pick)
     def place(goal):
-        assert goal.classify_pp_tags and goal.require_empty_slot
+        assert goal.require_empty_slot
         assert board[goal.reference_tag_id] is None
         cube = manager._world_state.snapshot()[1]
         assert goal.held_tag_id == cube
@@ -675,13 +674,13 @@ def test_final_only_pp_through_child_action_messages_with_overlapping_ids(extra,
     manager._place_precision_client = SimulatedActionClient(place)
     manager._run_plan(SimpleNamespace(publish_feedback=lambda _f: None), plan)
     assert board == final
-    assert navs == ['PP', 'WS_1']
+    assert navs == ['PP_1', 'WS_1']
     assert len(manager._store_client.goals) == 7
     assert len(manager._retrieve_client.goals) == len(manager._delivery_outcomes) == (6 if extra else 7)
     known, held, cargo = manager._world_state.snapshot()
     assert known and held == EMPTY
     assert sorted(cargo.values()) == ([EMPTY, 7] if extra else [EMPTY, EMPTY])
-    assert ('PP', 1) in manager._pp_reference_observations
+    assert ('PP_1', 101) in manager._pp_reference_observations
     assert all(goal.use_observed_detection for goal in manager._pick_client.goals)
     if missing_after_place:
         assert missed_reference

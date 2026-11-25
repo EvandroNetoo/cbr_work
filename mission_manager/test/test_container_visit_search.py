@@ -52,7 +52,6 @@ def test_second_container_delivery_uses_hsv_and_its_own_search(area_type, visibl
             return original_analyze(goal)
         scans.append(goal.requested_detectors)
         assert goal.requested_detectors & AnalyzeScene.Goal.CONTAINERS_HSV
-        assert goal.classify_pp_tags == (area_type == 'PP')
         result = AnalyzeScene.Result(frames_processed=10, frames_with_base_transform=10)
         if visible_blue:
             result.best_containers_base = [container(PlaceInContainer.Goal.BLUE)]

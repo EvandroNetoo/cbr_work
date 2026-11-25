@@ -8,11 +8,6 @@ string observation_state
 float64 apriltag_max_depth_m
 # Detect first and request base alignment before releasing (Mission Manager).
 bool require_alignment
-# PP only: distinguish fixed references from object tags in arm_base_link.
-# Reference iff abs(z - pp_reference_z_m) <= pp_reference_z_tolerance_m.
-bool classify_pp_tags
-float64 pp_reference_z_m
-float64 pp_reference_z_tolerance_m
 # Refuse release if another object is detected near the calibrated cavity center.
 bool require_empty_slot
 int32 held_tag_id

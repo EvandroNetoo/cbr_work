@@ -86,11 +86,8 @@ pickup_recovery:
   safety_search_led_on_enabled: true
   safety_search_led_off_enabled: false
 
-# Usado SOMENTE em PP. Alturas no referencial arm_base_link (não no mapa/chão).
-# Calibre reference_z_m medindo as tags fixas reais; objetos ficam fora da faixa.
+# Usado SOMENTE em PP. Referências identificadas pelos IDs declarados na missão.
 precision_perception:
-  reference_z_m: 0.02
-  reference_z_tolerance_m: 0.015
   # Centro XY da cavidade em relação à tag; manter igual ao offset de precision_table.
   slot_offset_x_m: 0.0
   slot_offset_y_m: 0.0675

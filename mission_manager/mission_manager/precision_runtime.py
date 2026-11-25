@@ -82,12 +82,8 @@ class PrecisionRuntime(MissionResilience):
         area = arena.service_areas.get(getattr(self, '_current_location', '')) if arena else None
         return area is not None and area.area_type == 'PP'
 
-    def _configure_pp_goal(self, goal):
-        if self._is_precision_area():
-            config = self._arena.precision_perception
-            goal.classify_pp_tags = True
-            goal.pp_reference_z_m = config.reference_z_m
-            goal.pp_reference_z_tolerance_m = config.reference_z_tolerance_m
+    def _pp_reference_ids(self):
+        return getattr(self, '_pp_reference_ids_by_area', {}).get(self._current_location, frozenset())
 
     def _pp_scene(self):
         scene = getattr(self, '_last_pp_scene', None)

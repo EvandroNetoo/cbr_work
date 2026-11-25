@@ -141,9 +141,6 @@ class ServiceArea:
 
 @dataclass(frozen=True)
 class PrecisionPerceptionConfig:
-    # Z in arm_base_link; calibrate with the real table and arm origin.
-    reference_z_m: float = 0.02
-    reference_z_tolerance_m: float = 0.015
     slot_offset_x_m: float = 0.0
     slot_offset_y_m: float = 0.0675
     occupancy_radius_m: float = 0.025

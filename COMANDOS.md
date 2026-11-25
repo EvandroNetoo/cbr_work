@@ -164,7 +164,7 @@ ros2 action send_goal /manipulation/stack interfaces/action/StackObject \
 Depositar na mesa de precisão com a tag 4 e os offsets previamente calibrados.
 ```bash
 ros2 action send_goal /manipulation/place_on_precision_table interfaces/action/PlaceOnPrecisionTable \
-  "{reference_tag_id: 4, ws_height_cm: 10.0, require_alignment: false, classify_pp_tags: true, pp_reference_z_m: 0.02, pp_reference_z_tolerance_m: 0.015}" --feedback
+  "{reference_tag_id: 4, ws_height_cm: 10.0, require_alignment: false}" --feedback
 ```
 
 Colocar na prateleira fixa; a pose fictícia place_on_shelf_high no SRDF precisa ser calibrada antes do uso.

@@ -1,4 +1,4 @@
-"""Exercise unknown initial occupancy and overlapping IDs without moving hardware."""
+"""Exercise unknown initial occupancy and mission reference IDs without moving hardware."""
 from pathlib import Path
 from types import SimpleNamespace as NS
 import pytest
@@ -16,38 +16,51 @@ def tag(identifier, x, z, y=0.0):
               pose=NS(position=NS(x=x, y=y, z=z)))
 
 
-def test_overlapping_ids_are_independent_and_boundary_is_reference():
+def test_reference_ids_ignore_height():
     config = PrecisionPerceptionConfig(slot_offset_y_m=0)
-    refs, objects = split_detections([tag(1, 0, .035), tag(1, 0, .065)], config)
-    assert refs[1].pose.position.z == .035
-    assert objects[1].pose.position.z == .065
-    assert slot_occupant(1, refs, objects, config) == 1
-    assert slot_occupant(1, refs, {}, config) is None
+    refs, objects = split_detections([tag(101, 0, .065), tag(1, 0, .035)], {101})
+    assert refs[101].pose.position.z == .065
+    assert objects[1].pose.position.z == .035
+    assert slot_occupant(101, refs, objects, config) == 1
+    assert slot_occupant(101, refs, {}, config) is None
     with pytest.raises(StepFailed, match='ausente'):
         slot_occupant(2, refs, {}, config)
 
 
+
+def test_reference_ids_come_from_all_mission_visits_per_area():
+    from mission_manager.models import Step
+    from mission_manager.precision_perception import reference_ids_by_area
+    plan = Plan('test', (
+        Visit('first', 'PP_1', (), None, ((101, 1), (102, None))),
+        Visit('next', 'PP_1', (Step('place', 'place_on_precision_table',
+                                   tag_id=2, reference_tag_id=103),)),
+        Visit('other', 'PP_2', (), ((201, 3),), ((202, 3),)),
+    ))
+    assert reference_ids_by_area(plan) == {'PP_1': {101, 102, 103}, 'PP_2': {201, 202}}
+
+
 def test_ambiguous_occupancy_and_invalid_frame_stop():
     config = PrecisionPerceptionConfig(slot_offset_y_m=0)
-    refs, objects = split_detections([tag(1, 0, .02), tag(2, 0, .065), tag(3, .01, .065)], config)
+    refs, objects = split_detections([tag(1, 0, .02), tag(2, 0, .065), tag(3, .01, .065)], {1})
     with pytest.raises(StepFailed, match='ambígua'):
         slot_occupant(1, refs, objects, config)
     wrong_frame = tag(1, 0, .02)
     wrong_frame.header.frame_id = 'camera'
     with pytest.raises(StepFailed, match='arm_base_link'):
-        split_detections([wrong_frame], config)
+        split_detections([wrong_frame], {1})
 
 
 def test_final_only_loader_and_pp_validation(tmp_path):
     path = tmp_path / 'plan.yaml'
-    path.write_text('schema_version: 2\nplan_id: test\nvisits:\n- target: PP\n  tasks:\n  - final_state: {1: 1, 2: 2, 3: 3, 5: 4, 6: 5, 4: 6}\n')
+    path.write_text('schema_version: 2\nplan_id: test\nvisits:\n- target: PP_1\n  tasks:\n  - final_state: {1: 1, 2: 2, 3: 3, 5: 4, 6: 5, 4: 6}\n')
     plan = load_plan(path)
     assert plan.visits[0].pp_start_state is None
     assert dict(plan.visits[0].pp_final_state)[1] == 1
     validate_plan(plan, load_arena(Path(__file__).parents[1] / 'config/arena.yaml'))
     with pytest.raises(ConfigurationError, match='dois compartimentos'):
         load_plan(path, cargo_capacity=1)
-    path.write_text(path.read_text().replace('PP', 'WS_1'))
+    path.write_text(path.read_text().replace('PP_1', 'WS_1'))
     with pytest.raises(ConfigurationError, match='exige área PP'):
         validate_plan(load_plan(path), load_arena(Path(__file__).parents[1] / 'config/arena.yaml'))
 

@@ -1,4 +1,4 @@
-"""PP roles and fresh cavity occupancy, independent of AprilTag IDs."""
+"""PP roles by mission reference IDs and fresh cavity occupancy."""
 import math
 
 from .errors import ConfigurationError, StepFailed
@@ -17,19 +17,32 @@ def validate_final_state(state):
         raise ConfigurationError('final_state: IDs de objetos duplicados.')
 
 
-def is_reference(detection, config):
+def reference_ids_by_area(plan):
+    """Collect reference IDs from all visits, including empty final slots."""
+    result = {}
+    for visit in plan.visits:
+        ids = result.setdefault(visit.target, set())
+        for state in (visit.pp_start_state, visit.pp_final_state):
+            if state is not None:
+                ids.update(slot for slot, _cube in state)
+        ids.update(task.reference_tag_id for task in visit.tasks
+                   if task.reference_tag_id is not None)
+    return {area: frozenset(ids) for area, ids in result.items()}
+
+
+def is_reference(detection, reference_ids):
     p = detection.pose.position
     if not all(math.isfinite(float(v)) for v in (p.x, p.y, p.z)):
         raise StepFailed('PP: detecção com posição não finita.')
     if detection.header.frame_id != 'arm_base_link':
         raise StepFailed('PP: classificação exige detecção em arm_base_link.')
-    return abs(float(p.z) - config.reference_z_m) <= config.reference_z_tolerance_m + 1e-9
+    return int(detection.id) in reference_ids
 
 
-def split_detections(detections, config):
+def split_detections(detections, reference_ids):
     references, objects = {}, {}
     for tag in detections:
-        role = references if is_reference(tag, config) else objects
+        role = references if is_reference(tag, reference_ids) else objects
         if int(tag.id) in role:
             raise StepFailed(f'PP: mais de uma tag {tag.id} com a mesma função na cena.')
         role[int(tag.id)] = tag

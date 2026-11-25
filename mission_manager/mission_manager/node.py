@@ -79,8 +79,6 @@ class MissionManager(PrecisionRuntime, Node):
             not hasattr(PickObject.Result(), 'observed_detections')
             or not hasattr(PickObject.Result(), 'scene_observation')
             or not hasattr(PickObject.Goal(), 'alignment_completed')
-            or not hasattr(PickObject.Goal(), 'classify_pp_tags')
-            or not hasattr(AnalyzeScene.Goal(), 'classify_pp_tags')
             or not hasattr(PlaceOnPrecisionTable.Goal(), 'require_empty_slot')
             or not hasattr(PickObject.Goal(), 'use_observed_detection')
             or not hasattr(PickObject.Result(), 'used_observed_detection')
@@ -1325,7 +1323,7 @@ class MissionManager(PrecisionRuntime, Node):
         references = {}
         if self._is_precision_area():
             from .precision_perception import split_detections
-            references, objects = split_detections(detections, arena.precision_perception)
+            references, objects = split_detections(detections, self._pp_reference_ids())
             if apriltag_observation_completed:
                 self._last_pp_scene = (self._current_location, self._current_wall_distance_mm,
                                        self._current_lateral_position_mm, references, objects)
@@ -1429,11 +1427,11 @@ class MissionManager(PrecisionRuntime, Node):
             )
             from .precision_perception import is_reference
             memory = (self._pp_reference_observations if self._is_precision_area()
-                      and is_reference(detection, arena.precision_perception) else self._tag_observations)
+                      and is_reference(detection, self._pp_reference_ids()) else self._tag_observations)
             memory[(self._current_location, int(detection.id))] = observation
 
         if sum(area == self._current_location for area, _tag in self._pp_reference_observations) > 7:
-            raise StepFailed('PP: mais de sete referências detectadas; confira a faixa Z e as tags da mesa.')
+            raise StepFailed('PP: mais de sete referências detectadas; confira os IDs declarados na missão.')
 
         container_memory = getattr(self, '_container_observations', None)
         if container_memory is None:
@@ -2560,7 +2558,6 @@ class MissionManager(PrecisionRuntime, Node):
             goal.profile = 'shelf_front' if shelf_pick else ''
             self._configure_observation_goal(goal)
             self._configure_apriltag_depth(goal)
-            self._configure_pp_goal(goal)
             if direct_detection is not None:
                 goal.use_observed_detection = True
                 goal.observed_detection = direct_detection
@@ -3394,7 +3391,6 @@ class MissionManager(PrecisionRuntime, Node):
                     self._configure_observation_goal(goal)
                     self._configure_apriltag_depth(goal)
                     goal.reference_tag_id = int(step.reference_tag_id)
-                    self._configure_pp_goal(goal)
                     goal.require_empty_slot = getattr(self, '_pp_organizing', False)
                     goal.held_tag_id = int(tag_id)
                     goal.occupancy_radius_m = self._arena.precision_perception.occupancy_radius_m
@@ -3493,7 +3489,6 @@ class MissionManager(PrecisionRuntime, Node):
         goal = AnalyzeScene.Goal()
         self._configure_apriltag_depth(goal)
         goal.requested_detectors = AnalyzeScene.Goal.APRILTAGS | AnalyzeScene.Goal.CONTAINERS_HSV
-        self._configure_pp_goal(goal)
         if requested_detectors is not None:
             goal.requested_detectors = requested_detectors
         elif self._is_precision_area():
@@ -3513,7 +3508,7 @@ class MissionManager(PrecisionRuntime, Node):
         visible_object_ids = {int(tag.id) for tag in scene.apriltags}
         if self._is_precision_area():
             from .precision_perception import split_detections
-            _refs, _objects = split_detections(scene.apriltags, self._arena.precision_perception)
+            _refs, _objects = split_detections(scene.apriltags, self._pp_reference_ids())
             visible_object_ids = set(_objects)
         for key, memory in list(self._tag_observations.items()):
             if (goal.requested_detectors & AnalyzeScene.Goal.APRILTAGS
@@ -3566,6 +3561,8 @@ class MissionManager(PrecisionRuntime, Node):
                        replace(step, step_id=task_id), description)
 
     def _run_plan(self, goal_handle, plan: Plan) -> None:
+        from .precision_perception import reference_ids_by_area
+        self._pp_reference_ids_by_area = reference_ids_by_area(plan)
         self._mission_failures = []
         self._task_attempts = {}
         scheduler = Scheduler(plan, tuple(self._world_state.snapshot()[2]), self._check_canceled)

@@ -981,10 +981,9 @@ def test_vision_only_releases_resources_it_enabled(initially_on, hold_led_off):
         ]
 
 
-def _apriltag_frame_fixture(pp=False):
+def _apriltag_frame_fixture():
     from sensor_msgs.msg import CameraInfo
-    goal = AnalyzeScene.Goal(requested_detectors=AnalyzeScene.Goal.APRILTAGS,
-               classify_pp_tags=pp, pp_reference_z_m=.02, pp_reference_z_tolerance_m=.015)
+    goal = AnalyzeScene.Goal(requested_detectors=AnalyzeScene.Goal.APRILTAGS)
     session = Session(goal_handle=SimpleNamespace(request=goal, is_cancel_requested=False),
                       duration=1, requested_detectors=goal.requested_detectors, work_surface_height_m=0)
     analyzer = object.__new__(SceneAnalyzer)
@@ -1026,18 +1025,23 @@ def _apriltag_frame_fixture(pp=False):
     return analyzer, session, message, detections, transform, transforms
 
 
-@pytest.mark.parametrize('pp,expected_count', [(True, 2), (False, 1)])
-def test_frame_preserves_equal_tag_ids_by_pp_height_only(pp, expected_count):
-    analyzer, session, message, _, _, transforms = _apriltag_frame_fixture(pp)
+def test_frame_merges_equal_ids_regardless_of_height():
+    analyzer, session, message, _, _, _ = _apriltag_frame_fixture()
     analyzer._process_image(message)
     assert session.frames_with_base_transform == 1
-    assert len(session.best_base) == len(session.best_camera) == expected_count
-    if pp:
-        assert {item.pose.position.z for item in session.best_base.values()} == {.02, .07}
-        assert {item.child_frame_id for item in transforms} == {'tag_tag36h11_1_reference', 'tag_tag36h11_1_object'}
+    assert len(session.best_base) == len(session.best_camera) == 1
 
 
-@pytest.mark.parametrize('pp', [False, True])
+def test_frame_preserves_distinct_ids_at_the_same_height():
+    analyzer, session, message, detections, _, transforms = _apriltag_frame_fixture()
+    detections[1].tag_id = 2
+    detections[1].pose_t = detections[0].pose_t.copy()
+    analyzer._process_image(message)
+    assert set(session.best_base) == {1, 2}
+    assert {item.child_frame_id for item in transforms} == {
+        'tag_tag36h11_1', 'tag_tag36h11_2'}
+
+
 @pytest.mark.parametrize('local_y,limit,expected', [
     (-0.30, -0.35, 1),
     (-0.35, -0.35, 1),
@@ -1045,9 +1049,9 @@ def test_frame_preserves_equal_tag_ids_by_pp_height_only(pp, expected_count):
     (-0.40, -0.45, 1),
 ])
 def test_apriltag_workspace_filters_duplicate_before_ranking_and_color_votes(
-        monkeypatch, pp, local_y, limit, expected):
+        monkeypatch, local_y, limit, expected):
     analyzer, session, message, detections, transform, transforms = (
-        _apriltag_frame_fixture(pp))
+        _apriltag_frame_fixture())
     session.apriltag_min_y_m = limit
     # Camera coordinates alone would accept both; apply the base translation.
     transform.transform.translation.y = -0.20
@@ -1079,8 +1083,6 @@ def test_apriltag_workspace_filters_duplicate_before_ranking_and_color_votes(
         assert selected.pose.position.y == pytest.approx(local_y)
         assert selected.pose_error == 0.02
         assert session.cube_color_votes == {1: [(RED, 0.9)]}
-        if pp:
-            assert transforms[0].child_frame_id.endswith('_reference')
     else:
         assert session.cube_color_votes == {}
 
