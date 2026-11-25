@@ -39,6 +39,7 @@ from interfaces.msg import (
 from manipulation.base_linear import run_base_linear
 from manipulation.errors import MotionFailed
 from nav2_msgs.action import NavigateToPose
+from nav2_msgs.srv import ClearEntireCostmap
 from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
@@ -122,6 +123,8 @@ class MissionManager(PrecisionRuntime, Node):
             'state_frame_id': 'arm_base_link',
             'cargo_slot_ids': ['left', 'right'],
             'navigate_action': '/navigate_to_pose',
+            'clear_local_costmap_service': '/local_costmap/clear_entirely_local_costmap',
+            'clear_global_costmap_service': '/global_costmap/clear_entirely_global_costmap',
             'wall_control_action': '/vl53/follow_wall',
             'follow_wall.max_alignment_error_mm': 100,
             'follow_wall.alignment_error_ignore_sec': 2.0,
@@ -299,6 +302,12 @@ class MissionManager(PrecisionRuntime, Node):
             SetBool, str(self.get_parameter('vision_led_service').value),
             callback_group=self._callback_group)
         self._navigate_client = client(NavigateToPose, 'navigate_action')
+        self._clear_costmap_clients = [
+            self.create_client(
+                ClearEntireCostmap, str(self.get_parameter(parameter).value),
+                callback_group=self._callback_group)
+            for parameter in ('clear_local_costmap_service', 'clear_global_costmap_service')
+        ]
         self._wall_control_client = client(FollowWall, 'wall_control_action')
         self._vision_client = client(AnalyzeScene, 'vision_action')
         self._prepare_client = client(PrepareManipulator, 'prepare_action')
@@ -3939,6 +3948,36 @@ class MissionManager(PrecisionRuntime, Node):
         self._initial_pose_publisher.publish(message)
         self.get_logger().info(f'Pose inicial enviada: {target}.')
 
+    def _clear_navigation_costmaps(self) -> None:
+        """Try both costmaps before each mission; failures only produce logs."""
+        timeout = self._server_timeout()
+        for client in self._clear_costmap_clients:
+            future = None
+            try:
+                deadline = time.monotonic() + timeout
+                while True:
+                    self._check_canceled()
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0.0:
+                        raise TimeoutError('serviço indisponível')
+                    if client.wait_for_service(timeout_sec=min(0.1, remaining)):
+                        break
+                self._check_canceled()
+                future = client.call_async(ClearEntireCostmap.Request())
+                if self._wait_future(future, timeout) is None:
+                    raise RuntimeError('sem resposta')
+                self.get_logger().info(f'Costmap limpo: {client.srv_name}.')
+            except MissionCanceled:
+                raise
+            except Exception as error:
+                self.get_logger().warning(
+                    f'Falha ao limpar {client.srv_name}: {error}. '
+                    'A missão seguirá normalmente.')
+            finally:
+                if future is not None and not future.done():
+                    future.cancel()
+        self._check_canceled()
+
     def _execute_callback(self, goal_handle: Any) -> ExecuteMission.Result:
         plan_id = str(goal_handle.request.plan_id)
         with self._lock:
@@ -3979,6 +4018,7 @@ class MissionManager(PrecisionRuntime, Node):
                     self.get_logger().info(
                         f'Aguardando {wait_s:g} s para estabilizar a localização.')
                 self._wait_for_localization(wait_s)
+            self._clear_navigation_costmaps()
             result = self._execute_validated_mission(goal_handle, arena, plan)
             elapsed_s = time.monotonic() - started_at
             result.message += f' Tempo total de execução: {elapsed_s:.2f} s.'

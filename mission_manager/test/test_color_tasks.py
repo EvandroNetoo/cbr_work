@@ -221,6 +221,7 @@ def test_busy_goal_returns_explanation_without_changing_active_mission():
 def test_valid_goal_reserves_executor_and_runs_validated_files():
     from interfaces.action import ExecuteMission
     manager = color_manager()
+    manager._clear_navigation_costmaps = lambda: None
     manager._lock = threading.RLock()
     manager._busy = False
     manager._cancel_event = threading.Event()

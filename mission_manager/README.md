@@ -926,6 +926,11 @@ A espera é fixa, permite cancelar a missão e não depende de confirmação de
 `ros2 param set /mission_manager start_pose_wait_s 3.0` para as próximas missões.
 O valor deve ser finito e não negativo; `0.0` desativa a espera. Sem `start_pose`,
 essa espera não é aplicada.
+Antes de executar cada missão, depois dessa espera quando aplicável, tenta limpar
+os costmaps local e global pelos serviços `clear_local_costmap_service` e
+`clear_global_costmap_service`. Aguarda cada serviço e sua resposta usando
+`server_timeout_s`. Falhas geram apenas um aviso no log; a limpeza do outro
+costmap e o fluxo da missão continuam normalmente.
 Local desconhecido retorna `CONFIGURATION_ERROR` sem publicar.
 O tópico de envio é configurável por `initial_pose_topic`.
 O local informado também passa a ser a localização lógica inicial da missão.

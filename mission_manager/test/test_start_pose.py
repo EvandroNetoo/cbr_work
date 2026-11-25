@@ -83,10 +83,12 @@ def test_action_localizes_before_executing_and_rejects_unknown_target(arena, tar
     events = []
     manager._initialize_localization = lambda _arena, name: events.append(('localize', name))
     manager._wait_for_localization = lambda seconds: events.append(('wait', seconds))
+    manager._clear_navigation_costmaps = lambda: events.append(('clear_costmaps',))
     def execute(_handle, _arena, actual_plan):
         expected = [('localize', target)]
         if target:
             expected.append(('wait', wait_s))
+        expected.append(('clear_costmaps',))
         assert events == expected
         assert actual_plan.initial_location == (target or plan.initial_location)
         events.append(('execute', actual_plan.initial_location))
@@ -100,7 +102,7 @@ def test_action_localizes_before_executing_and_rejects_unknown_target(arena, tar
         assert events == []
     else:
         assert result.code == ExecuteMission.Result.SUCCESS
-        assert len(events) == (3 if target else 2)
+        assert len(events) == (4 if target else 3)
     assert not manager._busy
 
 

@@ -2976,6 +2976,7 @@ def test_second_stack_uses_first_stacks_placement_viewpoint():
 @pytest.mark.parametrize('ending', ['success', 'failure', 'cancel'])
 def test_initial_service_area_enables_vision_and_cleans_up(area_type, ending):
     manager = MissionManager.__new__(MissionManager)
+    manager._clear_navigation_costmaps = lambda: None
     arena = _arena()
     arena.service_areas['WS_1'] = replace(
         arena.service_areas['WS_1'], area_type=area_type)

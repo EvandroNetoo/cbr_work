@@ -13,6 +13,9 @@ mission_manager:
     state_frame_id: arm_base_link
     cargo_slot_ids: [left, right]
     navigate_action: /navigate_to_pose
+    # Tenta limpar os dois costmaps antes de cada missão; falhas geram apenas log.
+    clear_local_costmap_service: /local_costmap/clear_entirely_local_costmap
+    clear_global_costmap_service: /global_costmap/clear_entirely_global_costmap
     wall_control_action: /vl53/follow_wall
     follow_wall.max_alignment_error_mm: 35
     follow_wall.alignment_error_ignore_sec: 1.0
