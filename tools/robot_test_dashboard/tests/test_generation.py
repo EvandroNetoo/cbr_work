@@ -325,3 +325,60 @@ def test_unknown_generation_title_is_never_used_as_a_path(tmp_path, monkeypatch)
     app.run()
     assert app.session_state['generation:selected'] is None
     assert not app.exception and not app.error
+
+
+def test_imported_scenario_skips_commander_and_publishes_plan(tmp_path):
+    from domain import import_scenario
+    from generation import save_plan
+    settings = fake_settings(tmp_path)
+    # Importing requires only the planner environment, not a Commander install.
+    settings.update(commander='/missing/commander', python='/missing/python',
+                    metaarena='/missing/metaarena', mission='BMT')
+    scenario = import_scenario(FIXTURE.read_text(), FIXTURE.name)
+    directory = start_generation(tmp_path / 'jobs', settings, scenario=scenario)
+    status = wait_job(directory)
+    assert status['state'] == 'done', status
+    assert (directory / status['team']).read_text() == FIXTURE.read_text()
+    assert not (directory / 'commander.log').exists()
+    plan_id, paths = save_plan(directory, tmp_path / 'plans')
+    assert plan_id == '7_final_test'
+    assert paths[0].read_text() == 'plan_id: 7_final_test\n'
+
+
+@pytest.mark.parametrize('register', [False, True])
+def test_import_ui_generates_and_saves_uploaded_scenario(tmp_path, monkeypatch, register):
+    from types import SimpleNamespace
+    monkeypatch.setenv('ROBOT_TEST_DB', str(tmp_path / 'tests.sqlite3'))
+    settings = fake_settings(tmp_path)
+    store = Store()
+    destination = tmp_path / 'plans'
+    for key, value in {**settings, 'plans_directory': str(destination)}.items():
+        store.save_generation_setting(key, value)
+    upload = SimpleNamespace(name=FIXTURE.name, getvalue=lambda: FIXTURE.read_bytes())
+    monkeypatch.setattr('streamlit.file_uploader',
+                        lambda label, **kwargs: upload if kwargs.get('key') == 'scenario_upload' else None)
+    monkeypatch.setattr('generation_ui.ensure_service', lambda *a, **kw: {'state': 'ready'})
+    def start_import(root, selected_settings, *, planner, scenario):
+        assert scenario['file']['text'] == FIXTURE.read_text()
+        assert selected_settings['mission'] == 'FINAL'
+        assert selected_settings['seed'] == '19'
+        directory = start_generation(root, selected_settings, scenario=scenario)
+        assert wait_job(directory)['state'] == 'done'
+        return directory
+    monkeypatch.setattr('generation_ui.start_generation', start_import)
+    app = AppTest.from_file(str(APP)).run()
+    next(e for e in app.radio if e.label == 'Origem do cenário').set_value('Importar cenário').run()
+    next(e for e in app.text_input if e.label == 'Confirme a seed testada').input('19').run()
+    next(e for e in app.button if e.label == 'Gerar plano do cenário importado').click().run()
+    assert not app.exception and not app.error
+    action = 'Salvar plano e registrar teste' if register else 'Salvar apenas o plano'
+    next(e for e in app.button if e.label == action).click().run()
+    assert not app.exception and not app.error
+    assert (destination / '7_final_test.yaml').read_text() == 'plan_id: 7_final_test\n'
+    rows = store.list_latest()
+    assert len(rows) == int(register)
+    if register:
+        assert rows[0]['payload']['seed'] == '19'
+        assert rows[0]['payload']['scenario']['file']['text'] == FIXTURE.read_text()
+        assert rows[0]['payload']['plan']['name'] == '7_final_test.yaml'
+        assert app.radio(key='navigation').value == 'Registrar resultado'

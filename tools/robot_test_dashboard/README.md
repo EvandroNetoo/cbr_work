@@ -75,9 +75,15 @@ resultado antigo como se tivesse sido gerado com os campos atuais. Falhas
 preservam arquivos e logs; consulte o diagnóstico, ajuste a configuração e tente
 novamente. Fechar a aba não interrompe uma geração em andamento.
 
-Em **Importar cenário**, envie `*_equipe.yaml`, confira a seed e anexe
-opcionalmente o plano usado. **Registrar teste com estes arquivos** abre a ficha
-sem publicar esse plano no executor.
+Em **Importar cenário**, envie `*_equipe.yaml`, confira a seed e clique em
+**Gerar plano do cenário importado**. O planejamento usa o YAML enviado, sem
+regenerar o cenário no Commander. Ao terminar, as mesmas opções **Salvar plano e
+registrar teste** e **Salvar apenas o plano** publicam o arquivo da prova na
+pasta configurada (e no pacote instalado, quando aplicável).
+
+Para registrar uma execução anterior, abra **Registrar teste já executado, sem
+gerar plano**, anexe opcionalmente o plano usado e clique em **Registrar teste
+com estes arquivos**. Essa opção abre a ficha sem publicar o plano no executor.
 
 ### 2. Registrar resultado
 

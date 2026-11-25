@@ -9,7 +9,7 @@ finish: true
 visits:
   - target: WS_3
     tasks:
-      - {action: pick, tag_ids: [12, 6, 23]}
+      - {action: pick, tag_ids: [13, 22, 23]}
   - target: WS_4
     tasks:
-      - {action: place_on_table, tag_ids: [12, 6, 23]}
+      - {action: place_on_table, tag_ids: [13, 22, 23]}

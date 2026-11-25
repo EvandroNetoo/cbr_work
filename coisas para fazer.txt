@@ -3,3 +3,7 @@ testar pick
 container em massa - OK
 obstaculo na arena
 PP
+
+
+ajustar a tag com base na orientação
+para de forçar o braço para baixo mandando ele ir para onde ja esta

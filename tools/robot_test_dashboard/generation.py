@@ -114,7 +114,7 @@ def read_status(directory):
     return status
 
 
-def validate_settings(settings):
+def validate_settings(settings, *, imported=False):
     if settings['mission'] not in MISSIONS:
         raise ValueError('Prova inválida.')
     try:
@@ -130,17 +130,21 @@ def validate_settings(settings):
         raise ValueError('Informe seed inteira, decoys não negativos, limite de busca entre 0 e 3600 segundos e máximo de estados positivo.') from exc
     if not settings['cargo_slots'].split():
         raise ValueError('Informe os compartimentos de carga.')
-    for key in ('python', 'setup', 'arena', 'map', 'planner_params'):
+    for key in (('setup', 'arena', 'map', 'planner_params') if imported else
+                ('python', 'setup', 'arena', 'map', 'planner_params')):
         if not Path(settings[key]).expanduser().is_file():
             raise ValueError(f'Arquivo não encontrado ({key}): {settings[key]}')
-    if not (Path(settings['commander']).expanduser() / 'main.py').is_file():
+    if not imported and not (Path(settings['commander']).expanduser() / 'main.py').is_file():
         raise ValueError('A pasta do Commander precisa conter main.py.')
-    if settings['metaarena'].strip() and not Path(settings['metaarena']).expanduser().is_file():
+    if not imported and settings['metaarena'].strip() and not Path(settings['metaarena']).expanduser().is_file():
         raise ValueError('Arquivo de metaarena não encontrado.')
 
 
-def start_generation(root, settings, *, planner=None):
-    validate_settings(settings)
+def start_generation(root, settings, *, planner=None, scenario=None):
+    if scenario is not None:
+        scenario = import_scenario(scenario['file']['text'], scenario['file']['name'])
+        settings = {**settings, 'mission': scenario['mission']}
+    validate_settings(settings, imported=scenario is not None)
     if planner is not None:
         from planner_service import fingerprint, service_status
         if service_status(Path(planner['directory']))['state'] != 'ready' or fingerprint(settings) != planner['key']:
@@ -148,6 +152,10 @@ def start_generation(root, settings, *, planner=None):
         settings = {**settings, '_planner': planner}
     directory = Path(root).resolve() / (datetime.now(TZ).strftime('%Y%m%d-%H%M%S') + '_' + uuid4().hex[:8])
     directory.mkdir(parents=True)
+    if scenario is not None:
+        team = directory / ('imported_' + scenario['file']['name'])
+        team.write_text(scenario['file']['text'], encoding='utf-8')
+        settings = {**settings, '_imported_team': team.name}
     write_json(directory / 'request.json', dict(settings))
     write_json(directory / 'status.json', {'state': 'running', 'message': 'Iniciando geração…'})
     try:
@@ -185,18 +193,24 @@ def generate(directory):
     directory = Path(directory)
     settings = json.loads((directory / 'request.json').read_text())
     try:
-        validate_settings(settings)
-        commander = Path(settings['commander']).expanduser().resolve()
-        command = [str(Path(settings['python']).expanduser()), str(commander / 'main.py')]
-        if settings['metaarena'].strip():
-            command += ['--metaarena', str(Path(settings['metaarena']).expanduser().resolve())]
-        command += ['gerar', settings['mission'], '--seed', str(int(settings['seed'])), '--saida', str(directory)]
-        if settings['decoys'].strip():
-            command += ['--decoys', str(int(settings['decoys']))]
-        write_json(directory / 'status.json', {'state': 'running', 'message': 'Gerando cenário no Commander…'})
-        run_command(command, commander, directory / 'commander.log', 120)
-        team = directory / f"{settings['mission']}_seed{int(settings['seed'])}_equipe.yaml"
-        import_scenario(team.read_text(encoding='utf-8'), team.name)
+        imported = settings.get('_imported_team')
+        validate_settings(settings, imported=bool(imported))
+        if imported:
+            team = directory / imported
+        else:
+            commander = Path(settings['commander']).expanduser().resolve()
+            command = [str(Path(settings['python']).expanduser()), str(commander / 'main.py')]
+            if settings['metaarena'].strip():
+                command += ['--metaarena', str(Path(settings['metaarena']).expanduser().resolve())]
+            command += ['gerar', settings['mission'], '--seed', str(int(settings['seed'])), '--saida', str(directory)]
+            if settings['decoys'].strip():
+                command += ['--decoys', str(int(settings['decoys']))]
+            write_json(directory / 'status.json', {'state': 'running', 'message': 'Gerando cenário no Commander…'})
+            run_command(command, commander, directory / 'commander.log', 120)
+            team = directory / f"{settings['mission']}_seed{int(settings['seed'])}_equipe.yaml"
+        scenario = import_scenario(team.read_text(encoding='utf-8'), team.name)
+        if scenario['mission'] != settings['mission']:
+            raise ValueError('O cenário importado não corresponde à prova selecionada.')
         plan = directory / 'plano.yaml'
         planner = settings.get('_planner')
         cache = directory / 'nav2_distances.json'

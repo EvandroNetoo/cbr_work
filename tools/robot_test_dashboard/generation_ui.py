@@ -100,6 +100,18 @@ def generation_form(store, activate):
                                  'Vazio usa o padrão do Commander.')
         st.caption('Workspace, caminhos e limites ficam na tela Configurações.')
     settings = {**DEFAULTS, **store.generation_settings(), 'mission': mission, 'seed': seed, 'decoys': decoys}
+    generation_jobs(store, activate, settings)
+
+
+def imported_generation_form(store, activate, scenario, seed):
+    st.subheader('Gerar plano do cenário importado')
+    st.caption('O planejamento usa os objetos e destinos do YAML enviado.')
+    settings = {**DEFAULTS, **store.generation_settings(),
+                'mission': scenario['mission'], 'seed': seed, 'decoys': ''}
+    generation_jobs(store, activate, settings, scenario=scenario)
+
+
+def generation_jobs(store, activate, settings, *, scenario=None):
     root = store.path.resolve().parent / 'generations'
     jobs = sorted((p.parent for p in root.glob('*/status.json') if p.parent.name != 'planner'), reverse=True)
     running = any(read_status(path)['state'] == 'running' for path in jobs)
@@ -122,7 +134,7 @@ def generation_form(store, activate):
         selected = matches[0] if len(matches) == 1 else None
         st.session_state['generation:selected'] = selected
     has_result = bool(selected and read_status(selected)['state'] == 'done')
-    planner_controls(root, settings, has_result=has_result)
+    planner_controls(root, settings, has_result=has_result, scenario=scenario)
     if jobs:
         st.divider()
         # This key belongs exclusively to the selectbox. Starting a generation
@@ -236,7 +248,7 @@ def generation_result(store, activate, directory):
 
 
 @st.fragment(run_every=2)
-def planner_controls(root, settings, *, has_result=False):
+def planner_controls(root, settings, *, has_result=False, scenario=None):
     running = any(read_status(path.parent)['state'] == 'running'
                   for path in root.glob('*/status.json') if path.parent.name != 'planner')
     try:
@@ -250,13 +262,14 @@ def planner_controls(root, settings, *, has_result=False):
             st.error(planner['message'] + ' Confira Configurações ou tente novamente.')
         else:
             st.caption('Preparando o planejamento… A geração será liberada quando estiver pronto.')
-        action = 'Tentar gerar novamente' if error else 'Gerar cenário e plano'
+        action = ('Tentar gerar novamente' if error else
+                  'Gerar plano do cenário importado' if scenario is not None else 'Gerar cenário e plano')
         if st.button(action, type='secondary' if has_result else 'primary',
                      disabled=running or planner['state'] not in {'ready', 'error'}):
             if error:
                 ensure_service(root, settings, busy=False, retry=True)
             else:
-                directory = start_generation(root, settings, planner=planner)
+                directory = start_generation(root, settings, planner=planner, scenario=scenario)
                 st.session_state['generation:selected'] = str(directory)
             st.rerun()
         if error:

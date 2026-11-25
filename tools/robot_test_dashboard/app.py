@@ -10,7 +10,7 @@ from analytics import accumulated_errors, eligible_rows, groups, summarize, summ
 from domain import (INCIDENTS, TZ, add_incident, canonical, import_scenario,
                     new_record, restart, score, upgrade_rules, enable_perfect_selection, perfect_run)
 from storage import Store
-from generation_ui import generation_form, settings_form
+from generation_ui import generation_form, imported_generation_form, settings_form
 from ui import apply_theme, workflow_step
 from statistics_chart import score_history_chart
 from worksheet_rules import SCORING_POLICY
@@ -87,7 +87,7 @@ def import_form(store):
         generation_form(store, activate)
         return
     workflow_step(1)
-    st.caption('Use o arquivo de equipe para abrir um teste com um cenário existente.')
+    st.caption('Use o arquivo de equipe para gerar e salvar o plano ou registrar um teste já executado.')
     upload = st.file_uploader('Cenário do Commander (*_equipe.yaml)', type=['yaml', 'yml'], key='scenario_upload')
     if upload is None:
         return
@@ -98,18 +98,20 @@ def import_form(store):
         return
     st.caption(f"{scenario['mission']} · {len(scenario['objects'])} objetos · {len(scenario['areas'])} áreas · {scenario['duration_s']/60:g} minutos")
     seed = st.text_input('Confirme a seed testada', value=scenario['seed'], key=f"seed:{scenario['hash']}")
-    plan = st.file_uploader('Plano otimizado usado (opcional)', type=['yaml', 'yml'], key='plan_upload')
-    current = st.session_state.get('work')
-    if current:
-        st.info('A ficha atual permanece salva. Criar outro teste fecha a edição atual.')
-    if st.button('Registrar teste com estes arquivos', type='primary'):
-        try:
-            attachment = {'name': plan.name, 'text': plan.getvalue().decode('utf-8-sig')} if plan else None
-            payload = new_record(scenario, seed, attachment)
-            activate(store.save(payload))
-            st.rerun()
-        except (ValueError, UnicodeError) as exc:
-            st.error(str(exc))
+    imported_generation_form(store, activate, scenario, seed)
+    with st.expander('Registrar teste já executado, sem gerar plano'):
+        plan = st.file_uploader('Plano otimizado usado (opcional)', type=['yaml', 'yml'], key='plan_upload')
+        current = st.session_state.get('work')
+        if current:
+            st.info('A ficha atual permanece salva. Criar outro teste fecha a edição atual.')
+        if st.button('Registrar teste com estes arquivos', type='primary'):
+            try:
+                attachment = {'name': plan.name, 'text': plan.getvalue().decode('utf-8-sig')} if plan else None
+                payload = new_record(scenario, seed, attachment)
+                activate(store.save(payload))
+                st.rerun()
+            except (ValueError, UnicodeError) as exc:
+                st.error(str(exc))
 
 
 def incident_editor(store, payload, attempt, prefix):
