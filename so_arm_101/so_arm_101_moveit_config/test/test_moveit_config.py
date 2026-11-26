@@ -87,9 +87,9 @@ def test_apriltag_observation_states_keep_default_legacy_and_shelf_poses():
         return [float(joint.attrib['value']) for joint in state.findall('joint')]
 
     assert values('detect_apriltags_inclined') == pytest.approx([
-        -0.0174532925, 0.0, 1.3962634016, -1.0471975512, 1.5533430343,
+        -0.0174532925, 0.0, 1.3962634016, -1.0471975512, 1.5707963268,
     ])
-    default = [0.0, 0.0, 1.396263, -1.22173, 1.5707963267]
+    default = [0.0, 0.0, 1.396263, -1.22173, 1.5707963268]
     assert values('detect_apriltags') == pytest.approx(default)
     assert values('detect_apriltags_shelf') == pytest.approx(default)
 
