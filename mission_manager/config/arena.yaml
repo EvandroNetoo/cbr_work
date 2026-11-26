@@ -86,12 +86,12 @@ pickup_recovery:
   timeout_s: 15.0
   max_reposition_attempts: 1
   # Coordenadas laterais absolutas relativas ao alinhamento inicial da área.
-  # A próxima posição ainda não observada é escolhida pela menor distância.
+  # As posições ainda não observadas são percorridas na ordem da lista.
   search_positions_mm: [0, -325, 325]
   # Após a busca padrão: pontos abaixo a 6 cm com LED ligado; depois os
   # mesmos pontos com LED apagado durante toda a varredura.
   safety_search_distance_mm: 60
-  safety_search_positions_mm: [-550, -450, -375, -250, -125, 0, 125, 250, 375, 450, 550]
+  safety_search_positions_mm: [0, -125, -250, -375, -450, 125, 250, 375, 450]
   safety_search_led_on_enabled: true
   safety_search_led_off_enabled: false
 
@@ -158,9 +158,9 @@ service_areas:
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
     pickup_recovery:
-      search_positions_mm: [-325, 0, 255]
-      safety_search_distance_mm: 200
-    table_place_search_positions_mm: [-325, -160, 0, 160, 255]
+      search_positions_mm: [0, -325, 255]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -325, 160, 255]
 
   # Marcador no PGM: coluna 59.5, linha 97.5; yaw voltado para a superfície.
   WS_4:
@@ -171,9 +171,9 @@ service_areas:
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
     pickup_recovery:
-      search_positions_mm: [-255, 0, 325]
-      safety_search_distance_mm: 200
-    table_place_search_positions_mm: [-255, -160, 0, 160, 325]
+      search_positions_mm: [0, -255, 325]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -255, 160, 325]
 
   # Marcador no PGM: coluna 80.0, linha 129.5; yaw voltado para a superfície.
   WS_5:
@@ -184,11 +184,9 @@ service_areas:
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
     pickup_recovery:
-      search_positions_mm: [-255, 0, 255]
-      safety_search_distance_mm: 200
-    table_place_search_positions_mm: [-255, -160, 0, 160, 255]
-    async_motion:
-      table_mode: always
+      search_positions_mm: [0, -255, 255]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -255, 160, 255]
 
   # Marcador no PGM: coluna 80.0, linha 152.5; yaw voltado para a superfície.
   WS_6:
@@ -199,11 +197,9 @@ service_areas:
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
     pickup_recovery:
-      search_positions_mm: [-255, 0, 255]
-      safety_search_distance_mm: 200
-    table_place_search_positions_mm: [-255, -160, 0, 160, 255]
-    async_motion:
-      table_mode: always
+      search_positions_mm: [0, -255, 255]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -255, 160, 255]
 
   # Marcador no PGM: coluna 127.5, linha 190.0; yaw voltado para a superfície.
   WS_7:
@@ -237,9 +233,9 @@ service_areas:
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
     pickup_recovery:
-      search_positions_mm: [-325, 0, 255]
-      safety_search_distance_mm: 200
-    table_place_search_positions_mm: [-325, -160, 0, 160, 255]
+      search_positions_mm: [0, -325, 255]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -325, 160, 255]
 
   # Marcador no PGM: coluna 81.5, linha 183.5; yaw voltado para a superfície.
   WS_10:
@@ -250,9 +246,9 @@ service_areas:
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
     pickup_recovery:
-      search_positions_mm: [-255, 0, 325]
-      safety_search_distance_mm: 200
-    table_place_search_positions_mm: [-255, -160, 0, 160, 325]
+      search_positions_mm: [0, -255, 325]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -255, 160, 325]
 
   # Marcador no PGM: coluna 72.5, linha 58.0; yaw voltado para a superfície.
   SH_1:

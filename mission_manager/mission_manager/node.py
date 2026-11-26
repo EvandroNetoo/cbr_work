@@ -1876,10 +1876,18 @@ class MissionManager(PrecisionRuntime, Node):
             if not hasattr(self, '_safety_search_attempts'):
                 self._safety_search_attempts = {}
             attempted = self._safety_search_attempts.setdefault((phase, detector), set())
-            candidates = [p for p in config.safety_search_positions_mm if p not in visited and p not in attempted
-                          and not self._search_position_blocked(config.safety_search_distance_mm, p)]
+            candidates = []
+            for position in config.safety_search_positions_mm:
+                if position in visited or position in attempted:
+                    continue
+                if self._search_position_blocked(config.safety_search_distance_mm, position):
+                    # A protected point is exhausted for this view, even after
+                    # moving away from the stop or searching for another tag.
+                    visited.add(position)
+                    continue
+                candidates.append(position)
             if candidates:
-                destination = min(candidates, key=lambda p: (abs(p - self._current_lateral_position_mm), config.safety_search_positions_mm.index(p)))
+                destination = candidates[0]
                 self._move_to_table_position(config.safety_search_distance_mm, destination,
                                              f'busca de segurança de {detector}')
                 attempted.add(destination)
@@ -1908,13 +1916,7 @@ class MissionManager(PrecisionRuntime, Node):
         ]
         if not candidates:
             return self._move_to_next_safety_position('apriltags')
-        destination = min(
-            candidates,
-            key=lambda position: (
-                abs(position - self._current_lateral_position_mm),
-                config.search_positions_mm.index(position),
-            ),
-        )
+        destination = candidates[0]
         area = self._arena.service_areas[self._current_location]
         self.get_logger().info(
             f'AprilTag {tag_id} ainda não localizada; buscando em '
@@ -1992,7 +1994,7 @@ class MissionManager(PrecisionRuntime, Node):
     def _move_to_next_place_search_position(
         self, step: Step, visited: set[int], positions: tuple[int, ...]
     ) -> bool:
-        """Move to the nearest untried table-search point for this step."""
+        """Move to the first untried table-search point in configured order."""
         assert self._arena is not None
         detector = ('containers' if step.action == 'place_in_container' else
                     'apriltags' if step.action in {'stack', 'place_on_precision_table'} else 'table')
@@ -2011,13 +2013,7 @@ class MissionManager(PrecisionRuntime, Node):
         ]
         if not candidates:
             return self._move_to_next_safety_position(detector)
-        destination = min(
-            candidates,
-            key=lambda position: (
-                abs(position - self._current_lateral_position_mm),
-                positions.index(position),
-            ),
-        )
+        destination = candidates[0]
         area = self._arena.service_areas[self._current_location]
         self.get_logger().info(
             f"Destino do passo '{step.step_id}' ainda não disponível; "
@@ -3218,9 +3214,7 @@ class MissionManager(PrecisionRuntime, Node):
                               self._arena.service_areas[self._current_location].alignment.distance_mm, p)]
             if not candidates:
                 return None
-            lateral = min(candidates, key=lambda p: (
-                abs(p - self._current_lateral_position_mm),
-                config.search_positions_mm.index(p)))
+            lateral = candidates[0]
             return SlotMovement(
                 self._arena.service_areas[self._current_location].alignment.distance_mm,
                 lateral)

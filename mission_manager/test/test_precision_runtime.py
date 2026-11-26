@@ -620,3 +620,15 @@ def test_selection_revisits_old_scan_only_after_unseen_viewpoints_fail():
     assert robot._pp_select_work({1: 1}, {1: 1}, robot._pp_verified) is None
     assert scenes == [-325, 0]
     assert robot._pp_verified == {1}
+
+
+@pytest.mark.parametrize('current_lateral', [-325, 0, 325])
+def test_pp_search_preserves_normal_and_safety_list_order(current_lateral):
+    robot = Robot({})
+    robot._current_lateral_position_mm = current_lateral
+    robot._arena.pickup_recovery.search_positions_mm = (0, 325, -325)
+    robot._arena.pickup_recovery.safety_search_positions_mm = (-125, 125, 0)
+    assert robot._pp_search_points() == [
+        (200, 0), (200, 325), (200, -325),
+        (100, -125), (100, 125), (100, 0),
+    ]

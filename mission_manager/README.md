@@ -612,6 +612,12 @@ seguindo para a varredura apagada se necessário. Todas as tags e contêineres
 observados nessas fases continuam atualizando suas posições na memória.
 Tentativas de movimento sem observação não contam como análise para outro passo.
 
+Todas as buscas seguem a ordem das listas configuradas, sem reordenar pela
+distância à posição atual: `search_positions_mm`, `safety_search_positions_mm`
+e `table_place_search_positions_mm`. Isso também vale para PP e para a
+antecipação do movimento durante o uso da carga. Pontos já examinados ou
+bloqueados continuam sendo ignorados.
+
 Todas as posições de busca precisam estar dentro dos limites laterais.
 Cada destino é marcado como tentado depois que o movimento termina, inclusive
 quando `FollowWall` é interrompida por uma proteção tolerada. Se a proteção
@@ -629,9 +635,10 @@ ou uma busca em outra distância frontal permite avaliar novamente esse lado.
 Em cada posição, todas as outras tags encontradas também atualizam a memória.
 Uma tag coletada é removida, sem apagar as demais observações. Se a próxima tag
 não apareceu na última análise e a base continua na mesma posição, essa análise
-não é repetida: o robô segue diretamente para o ponto de busca não examinado
-mais próximo. Um ponto fixo só é marcado como examinado quando a distância da
-parede também corresponde à distância de observação da área.
+não é repetida: o robô segue diretamente para o primeiro ponto de busca ainda
+não examinado na ordem da lista configurada. Um ponto fixo só é marcado como
+examinado quando a distância da parede também corresponde à distância de
+observação da área.
 
 Os mesmos snapshots guardam containers por área e cor, assumindo nesta primeira
 versão no máximo um container de cada cor por área. A memória preserva a
@@ -652,7 +659,7 @@ de `pickup_recovery.search_positions_mm`. `place_in_container` continua usando
 `pickup_recovery.search_positions_mm`. Se a visão não encontrar espaço livre
 ou o contêiner solicitado, ou se a manipulação falhar antes de abrir a
 garra, o mission manager mantém o objeto na garra, move a base para a posição
-ainda não examinada mais próxima e repete a action semântica.
+ainda não examinada na ordem da lista e repete a action semântica.
 `place_in_container` reutiliza também as posições em que uma análise anterior
 da missão já procurou containers e exclui destinos bloqueados durante a busca
 de AprilTag. Se a cor solicitada não apareceu na última observação da posição

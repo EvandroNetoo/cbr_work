@@ -1,24 +1,23 @@
 # Objetos por área — estados declarados no arquivo de equipe do Commander.
-# WS_5: inicial=[9]; final=[12]; table: inicial=[9]; final=[12]
-# WS_7: inicial=[12]; final=[14]; table: inicial=[12]; final=[14]
-# WS_8: inicial=[14]; final=[9]; table: inicial=[14]; final=[9]
+# WS_1: inicial=[11]; final=[5]; table: inicial=[11]; final=[5]
+# WS_2: inicial=[5]; final=[11, 17]; table: inicial=[5]; final=[17, 11]
+# WS_6: inicial=[17]; final=[]; table: inicial=[17]; final=[]
 
 schema_version: 2
 plan_id: 2_basic_transportation_test_i
 initial_location: start
 finish: true
 visits:
-  - target: WS_5
+  - target: WS_6
     tasks:
-      - {action: pick, tag_ids: [9]}
-  - target: WS_8
+      - {action: pick, tag_ids: [17]}
+  - target: WS_1
     tasks:
-      - {action: place_on_table, tag_ids: [9]}
-      - {action: pick, tag_ids: [14]}
-  - target: WS_7
+      - {action: pick, tag_ids: [11]}
+  - target: WS_2
     tasks:
-      - {action: place_on_table, tag_ids: [14]}
-      - {action: pick, tag_ids: [12]}
-  - target: WS_5
+      - {action: place_on_table, tag_ids: [11, 17]}
+      - {action: pick, tag_ids: [5]}
+  - target: WS_1
     tasks:
-      - {action: place_on_table, tag_ids: [12]}
+      - {action: place_on_table, tag_ids: [5]}

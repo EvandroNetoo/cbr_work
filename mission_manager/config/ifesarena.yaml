@@ -82,7 +82,7 @@ pickup_recovery:
   timeout_s: 15.0
   max_reposition_attempts: 1
   # Coordenadas laterais absolutas relativas ao alinhamento inicial da área.
-  # A próxima posição ainda não observada é escolhida pela menor distância.
+  # As posições ainda não observadas são percorridas na ordem da lista.
   search_positions_mm: [0, -325, 325]
   # Após a busca padrão: pontos abaixo a 6 cm com LED ligado; depois os
   # mesmos pontos com LED apagado durante toda a varredura.

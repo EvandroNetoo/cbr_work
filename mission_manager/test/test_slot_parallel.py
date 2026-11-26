@@ -258,6 +258,7 @@ def test_store_lookahead_uses_next_cube_memory_without_committing_inventory():
 
 def test_lookahead_can_advance_existing_search_but_never_skips_observation():
     manager = planning_manager()
+    manager._current_lateral_position_mm = -240.0
     plan = Plan('test', (Visit('v1', 'WS_1', (
         Step('pick1', 'pick', tag_id=7), Step('pick2', 'pick', tag_id=8))),
         Visit('v2', 'WS_1', (Step('place1', 'place_on_table', tag_id=7),

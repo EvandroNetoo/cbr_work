@@ -297,8 +297,8 @@ def test_container_lost_after_centering_continues_search_before_fallback():
         ManipulationResult.SUCCESS])
     execute()
     assert events == [('analyze_and_place', 200., 0.), ('move', 200, -80.),
-                      ('analyze_and_place', 200., -80.), ('move', 200, -250),
-                      ('analyze_and_place', 200., -250.)]
+                      ('analyze_and_place', 200., -80.), ('move', 200, 250),
+                      ('analyze_and_place', 200., 250.)]
 
 
 @pytest.mark.parametrize('limit', [1, 2, 3])
@@ -309,7 +309,7 @@ def test_container_centering_retry_budget_does_not_restart_search(limit):
     attempts = [event for event in events if event[0] == 'analyze_and_place']
     assert len(attempts) == limit + 1
     # Exhausted deposit attempts advance to an unvisited normal search point.
-    assert attempts[-1][1:] == (200., 250. if limit == 1 else -250.)
+    assert attempts[-1][1:] == (200., 250.)
     assert not any(event[0] == 'fallback' for event in events)
 
 

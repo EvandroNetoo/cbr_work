@@ -1308,11 +1308,11 @@ def test_container_search_skips_vision_when_base_did_not_move():
     assert action_positions == [-250.0]
 
 
-def test_search_selects_nearest_unvisited_absolute_position():
+def test_search_selects_first_unvisited_position_in_configured_order():
     manager = MissionManager.__new__(MissionManager)
     manager._arena = _arena()
     manager._current_location = 'WS_1'
-    manager._current_lateral_position_mm = 100.0
+    manager._current_lateral_position_mm = -240.0
     manager._visited_search_positions = {'WS_1': {0}}
     manager.get_logger = lambda: SimpleNamespace(info=lambda *_args: None)
     moves = []
@@ -3192,7 +3192,7 @@ def test_navigation_arrival_reopens_regular_and_safety_positions(failure_stage):
         manager._search_phase = 0
         assert manager._move_to_next_safety_position('apriltags')
         assert manager._current_wall_distance_mm == 60.0
-        assert manager._current_lateral_position_mm == 0.0
+        assert manager._current_lateral_position_mm == -375.0
         assert manager._search_phase == 1
 
 
@@ -3221,9 +3221,9 @@ def test_safety_pick_scans_seven_lit_then_seven_dark_and_restores_led(finish):
         with pytest.raises(MissionCanceled if finish == 'cancel' else StepFailed):
             manager._execute_pick(Step('pick_9', 'pick', tag_id=9), 120.0)
     assert len(viewpoints) == 17
-    assert {p for wall, p, dark in viewpoints if wall == 60 and not dark} == set(
+    assert [p for wall, p, dark in viewpoints if wall == 60 and not dark] == list(
         manager._arena.pickup_recovery.safety_search_positions_mm)
-    assert {p for wall, p, dark in viewpoints if dark} == set(
+    assert [p for wall, p, dark in viewpoints if dark] == list(
         manager._arena.pickup_recovery.safety_search_positions_mm)
     assert commands == [('hold', True), ('led', False), ('led', True), ('hold', False)]
 
@@ -3255,6 +3255,34 @@ def test_safety_search_led_phases_are_independently_configurable(
     assert commands == (
         [('hold', True), ('led', False), ('led', True), ('hold', False)]
         if dark else [])
+
+
+@pytest.mark.parametrize('direction', [-1, 1])
+@pytest.mark.parametrize('detector', ['apriltags', 'containers', 'table'])
+def test_safety_protected_point_stays_exhausted_after_moving_and_new_search(direction, detector):
+    manager = _safety_manager()
+    manager._arena = replace(manager._arena, pickup_recovery=replace(
+        manager._arena.pickup_recovery,
+        safety_search_positions_mm=(direction * 450, -direction * 125, -direction * 250),
+        safety_search_led_off_enabled=False))
+    manager._current_wall_distance_mm = 60.0
+    manager._current_lateral_position_mm = direction * 361.0
+    manager._last_search_protection_limit = ('WS_1', 60, direction * 361.0, direction)
+
+    with manager._search_session():
+        assert manager._move_to_next_safety_position(detector)
+        assert manager._current_lateral_position_mm == -direction * 125
+        assert direction * 450 in manager._safety_visited(detector)
+        # Leaving the stop makes the geometric protection inapplicable.
+        assert not manager._search_position_blocked(60, direction * 450)
+        assert manager._move_to_next_safety_position(detector)
+        assert manager._current_lateral_position_mm == -direction * 250
+
+    # A retry or a different tag must also retain the skipped point.
+    with manager._search_session():
+        assert manager._move_to_next_safety_position(detector)
+        assert manager._current_lateral_position_mm == -direction * 125
+        assert direction * 450 in manager._safety_visited(detector)
 
 
 def test_second_tag_reuses_lit_safety_observations_and_saves_other_tags():
@@ -4175,3 +4203,19 @@ def test_table_goal_receives_only_valid_aligned_wall_distances(fresh, left_valid
     manager._configure_table_wall_distances(goal)
     assert goal.left_wall_distance_m == pytest.approx(0.23 if fresh and left_valid else 0.0)
     assert goal.right_wall_distance_m == pytest.approx(0.41 if fresh and right_valid else 0.0)
+
+
+@pytest.mark.parametrize('action', ['place_on_table', 'place_in_container', 'stack', 'place_on_precision_table'])
+def test_destination_search_follows_list_even_when_later_point_is_closer(action):
+    manager = _safety_manager()
+    manager._current_lateral_position_mm = -240.0
+    visited = {0}
+    positions = (0, 250, -250)
+    step = Step('destination', action)
+    moves = []
+    manager._move_to_table_position = lambda wall, lateral, *_: moves.append(lateral)
+    while manager._move_to_next_place_search_position(step, visited, positions):
+        if len(moves) == 2:
+            break
+    assert moves == [250, -250]
+    assert visited == {0, 250, -250}

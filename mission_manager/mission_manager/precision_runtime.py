@@ -146,7 +146,7 @@ class PrecisionRuntime(MissionResilience):
         points = []
         for wall, positions in ((area.alignment.distance_mm, config.search_positions_mm),
                                 (config.safety_search_distance_mm, config.safety_search_positions_mm)):
-            for lateral in sorted(positions, key=lambda p: abs(p - self._current_lateral_position_mm)):
+            for lateral in positions:
                 if (wall, lateral) not in points:
                     points.append((wall, lateral))
         return points
