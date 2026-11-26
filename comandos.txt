@@ -93,6 +93,13 @@ ros2 action send_goal /manipulation/place_at_pose interfaces/action/PlaceAtPose 
 ros2 action send_goal /manipulation/place_on_table interfaces/action/PlaceOnTable \
   "{ws_height_cm: 15.0}" --feedback
 
+# Teste com paredes laterais: distancias em metros a partir do centro do robo.
+# Substitua 0.25 e 0.40 pelas distancias reais; 0/omitido = desconhecida.
+# Margem: placements.table.lateral_wall_margin_m em manipulation/config/profiles.yaml.
+# Nas missoes, o mission_manager preenche as distancias pelo ultimo FollowWall.
+ros2 action send_goal /manipulation/place_on_table interfaces/action/PlaceOnTable \
+  "{ws_height_cm: 15.0, left_wall_distance_m: 0.25, right_wall_distance_m: 0.40}" --feedback
+
 # Colocar em container (container_color: 1 vermelho, 2 azul)
 ros2 action send_goal /manipulation/place_in_container interfaces/action/PlaceInContainer \
   "{ws_height_cm: 15.0, container_color: 1}" --feedback

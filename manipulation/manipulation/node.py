@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 import math
 from pathlib import Path
 import random
@@ -1699,6 +1700,41 @@ class ManipulationServer(Node):
         pose.pose.orientation.w = 1.0
         return pose
 
+    @staticmethod
+    def _table_profile_with_wall_limits(
+        profile: PlacementProfile, request: Any,
+    ) -> PlacementProfile:
+        """Intersect the configured search with known lateral wall limits.
+
+        The current mount maps base +Y (left) to arm +X, with no lateral
+        translation. The margin includes the held object/gripper extent.
+        """
+        margin = profile.lateral_wall_margin_m
+        if margin == 0.0:
+            return profile
+        bounds = {}
+        for side, field, sign in (
+            ('left', 'search_x_max_m', 1.0),
+            ('right', 'search_x_min_m', -1.0),
+        ):
+            distance = float(getattr(request, f'{side}_wall_distance_m', 0.0))
+            if not math.isfinite(distance) or distance < 0.0:
+                raise ConfigurationError(f'Distância lateral {side} inválida.')
+            if distance == 0.0:
+                continue
+            configured = getattr(profile, field)
+            if configured is None:
+                raise ConfigurationError(f'Configure {field} no perfil table.')
+            limit = sign * (distance - margin)
+            bounds[field] = (
+                min(configured, limit) if sign > 0 else max(configured, limit))
+        restricted = replace(profile, **bounds)
+        if (restricted.search_x_min_m is not None
+                and restricted.search_x_max_m is not None
+                and restricted.search_x_min_m > restricted.search_x_max_m):
+            raise NoFreeSpace('As margens das paredes laterais eliminam a região de busca.')
+        return restricted
+
     def _execute_place_on_table(self, goal_handle: Any) -> PlaceOnTable.Result:
         scene_observation = self._new_scene_observation('place_on_table')
         block_apriltags = bool(
@@ -1708,6 +1744,7 @@ class ManipulationServer(Node):
         def operation() -> tuple[str, int, Any]:
             height_cm = float(goal_handle.request.ws_height_cm)
             profile = self._placement_profile('table', 'Depósito na mesa')
+            profile = self._table_profile_with_wall_limits(profile, goal_handle.request)
             calibration = (
                 profile.tcp_release_offset_cm,
                 profile.free_space_preferred_yaw_deg,
@@ -1726,6 +1763,11 @@ class ManipulationServer(Node):
                 float(alternate_yaw_deg),
             )
             if bool(goal_handle.request.use_fallback_pose):
+                if profile.lateral_wall_margin_m > 0.0 and (
+                    (profile.search_x_min_m is not None and profile.search_x_min_m > 0.0)
+                    or (profile.search_x_max_m is not None and profile.search_x_max_m < 0.0)
+                ):
+                    raise NoFreeSpace('A posição de fallback viola a margem de parede lateral.')
                 release_pose = criar_pose(
                     0.0,
                     -0.20,

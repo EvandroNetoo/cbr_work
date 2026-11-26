@@ -100,6 +100,8 @@ class MissionManager(PrecisionRuntime, Node):
             or not hasattr(StackObject.Goal(), 'observation_state')
             or not hasattr(PlaceOnPrecisionTable.Goal(), 'observation_state')
             or not hasattr(PlaceOnTable.Goal(), 'use_fallback_pose')
+            or not hasattr(PlaceOnTable.Goal(), 'left_wall_distance_m')
+            or not hasattr(FollowWall.Result(), 'final_left_wall_distance_m')
             or not hasattr(FollowWall.Goal(), 'alignment_error_ignore_duration')
             or not hasattr(ExecuteMission.Goal(), 'start_pose')
         ):
@@ -2025,12 +2027,22 @@ class MissionManager(PrecisionRuntime, Node):
         visited.add(destination)
         return True
 
+    def _configure_table_wall_distances(self, goal: PlaceOnTable.Goal) -> None:
+        result = getattr(self, '_last_follow_wall_result', None)
+        if result is None or not result.has_fresh_lateral_scan:
+            return
+        for side in ('left', 'right'):
+            if getattr(result, f'has_valid_{side}_lateral_clearance'):
+                setattr(goal, f'{side}_wall_distance_m',
+                        getattr(result, f'final_{side}_wall_distance_m'))
+
     def _default_place_goal(self, height_cm: float) -> PlaceOnTable.Goal:
         """Build the final deterministic table-placement request."""
         goal = PlaceOnTable.Goal()
         self._configure_apriltag_depth(goal)
         self._configure_observation_goal(goal)
         goal.ws_height_cm = float(height_cm)
+        self._configure_table_wall_distances(goal)
         goal.use_fallback_pose = True
         return goal
 
@@ -3374,6 +3386,7 @@ class MissionManager(PrecisionRuntime, Node):
                 transition = 'place'
                 if step.action == 'place_on_table':
                     goal = PlaceOnTable.Goal()
+                    self._configure_table_wall_distances(goal)
                     self._configure_observation_goal(goal)
                     self._configure_apriltag_depth(goal)
                     goal.ws_height_cm = float(area.height_cm)

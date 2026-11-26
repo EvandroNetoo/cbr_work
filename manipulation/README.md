@@ -287,6 +287,20 @@ O campo `use_fallback_pose` é reservado ao `mission_manager`: após esgotar as
 posições de observação, ele mantém a action `PlaceOnTable`, ignora uma nova
 análise da cena e usa a posição padrão com o perfil normal de depósito na mesa.
 
+`placements.table.lateral_wall_margin_m` limita a busca pelas paredes laterais
+(0 desativa; configurado inicialmente em 0,10 m, a calibrar para a garra/objeto).
+O `mission_manager` envia `left_wall_distance_m` e `right_wall_distance_m` usando
+o LiDAR do último alinhamento `FollowWall`, convertido da borda para o centro
+do robô. Zero indica distância desconhecida: mantém-se o limite configurado
+desse lado. Com a montagem atual do braço, esquerda corresponde a +X:
+`x_max = min(search_x_max_m, left_wall_distance_m - margem)` e
+`x_min = max(search_x_min_m, margem - right_wall_distance_m)`.
+Os limites são locais à action; o perfil original não é alterado. Uma região
+vazia ou um fallback em x=0 fora dos limites impede o depósito. Esta proteção
+usa a última leitura do alinhamento e pressupõe ausência de deslocamento
+lateral posterior. A margem deve incluir a extensão da garra/objeto até a
+parede, pois os limites se aplicam ao centro do depósito.
+
 Interface para depósito em contêiner:
 
 ```bash

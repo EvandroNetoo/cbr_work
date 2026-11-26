@@ -352,3 +352,17 @@ def test_precision_tilt_tolerance_is_optional(tmp_path):
     path.write_text(yaml.safe_dump(raw))
     profiles = load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')
     assert profiles.placements['precision_table'].tilt_tolerance_deg is None
+
+
+@pytest.mark.parametrize('margin', [0.0, 0.10, -0.01, True, '0.1', float('nan'), float('inf')])
+def test_table_lateral_wall_margin(tmp_path, margin):
+    raw = yaml.safe_load((PACKAGE / 'config/profiles.yaml').read_text())
+    raw['placements']['table']['lateral_wall_margin_m'] = margin
+    path = tmp_path / 'profiles.yaml'
+    path.write_text(yaml.safe_dump(raw))
+    if type(margin) is float and 0 <= margin < float('inf'):
+        profile = load_profiles(path, PACKAGE / 'config/cargo_slots.yaml').placements['table']
+        assert profile.lateral_wall_margin_m == margin
+    else:
+        with pytest.raises(ConfigurationError, match='lateral_wall_margin_m'):
+            load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')

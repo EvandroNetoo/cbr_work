@@ -756,12 +756,15 @@ def test_follow_wall_result_reports_fresh_lidar_clearances():
     assert result.has_fresh_lateral_scan
     assert result.has_valid_left_lateral_clearance
     assert result.final_left_lateral_clearance_mm == 75.0
+    assert result.final_left_wall_distance_m == pytest.approx(0.230)
+    assert result.final_right_wall_distance_m == 0.0
     assert not result.has_valid_right_lateral_clearance
 
     server._lateral_scan_updated -= 1.0
     stale = server._follow_wall_result(None, False, 0.0, 0.0, 'teste')
     assert not stale.has_fresh_lateral_scan
     assert not stale.has_valid_left_lateral_clearance
+    assert stale.final_left_wall_distance_m == 0.0
 
 
 @pytest.mark.parametrize('elapsed,expected', [

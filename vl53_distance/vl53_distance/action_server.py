@@ -1174,10 +1174,14 @@ class VL53DistanceAction(Node):
                 result.has_valid_left_lateral_clearance = True
                 result.final_left_lateral_clearance_mm = float(
                     clearances.left_mm)
+                result.final_left_wall_distance_m = (
+                    self._footprint_half_width_m + clearances.left_mm / 1000.0)
             if clearances.right_mm is not None:
                 result.has_valid_right_lateral_clearance = True
                 result.final_right_lateral_clearance_mm = float(
                     clearances.right_mm)
+                result.final_right_wall_distance_m = (
+                    self._footprint_half_width_m + clearances.right_mm / 1000.0)
         result.traveled_distance_mm = float(traveled_mm)
         result.elapsed = duration_message(elapsed)
         result.message = message

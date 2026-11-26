@@ -149,6 +149,14 @@ ros2 action send_goal /manipulation/place_on_table interfaces/action/PlaceOnTabl
   "{ws_height_cm: 10.0}" --feedback
 ```
 
+Para testar o recorte pelas paredes laterais, informe as distâncias em metros
+medidas a partir do centro do robô. Exemplo com parede esquerda a 0,25 m e
+direita a 0,40 m (substitua pelas distâncias reais):
+```bash
+ros2 action send_goal /manipulation/place_on_table interfaces/action/PlaceOnTable \
+  "{ws_height_cm: 10.0, left_wall_distance_m: 0.25, right_wall_distance_m: 0.40}" --feedback
+```
+
 Colocar no container; container_color aceita 1 vermelho ou 2 azul.
 ```bash
 ros2 action send_goal /manipulation/place_in_container interfaces/action/PlaceInContainer \

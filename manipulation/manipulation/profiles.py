@@ -91,6 +91,7 @@ class PlacementProfile:
     search_y_min_m: float | None = None
     search_y_max_m: float | None = None
     search_step_m: float = 0.01
+    lateral_wall_margin_m: float = 0.0
     link3_to_link4_max_deg: float = -10.0
     tilt_tolerance_deg: float | None = None
     base_wiggle: BaseWiggleProfile = BaseWiggleProfile()
@@ -354,6 +355,7 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
                 'reach_min_radius_m', 'reach_max_radius_m',
                 'search_x_min_m', 'search_x_max_m',
                 'search_y_min_m', 'search_y_max_m', 'search_step_m',
+                'lateral_wall_margin_m',
                 'link3_to_link4_max_deg',
                 'tilt_tolerance_deg', 'base_wiggle',
             },
@@ -486,6 +488,10 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
                 f'placements.{name}.search_step_m',
                 positive=True,
             ),
+            lateral_wall_margin_m=_number(
+                raw.get('lateral_wall_margin_m', 0.0),
+                f'placements.{name}.lateral_wall_margin_m',
+            ),
             link3_to_link4_max_deg=_number(
                 raw.get('link3_to_link4_max_deg', -10.0),
                 f'placements.{name}.link3_to_link4_max_deg',
@@ -500,7 +506,7 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
         )
         if profile.base_wiggle.enabled and name != 'precision_table':
             raise ConfigurationError('base_wiggle só pode ser habilitada em placements.precision_table.')
-        for field in ('approach_height_m', 'retreat_height_m'):
+        for field in ('approach_height_m', 'retreat_height_m', 'lateral_wall_margin_m'):
             if getattr(profile, field) < 0.0:
                 raise ConfigurationError(
                     f'placements.{name}.{field} deve ser maior ou igual a zero.'

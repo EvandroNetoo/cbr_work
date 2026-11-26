@@ -9,6 +9,10 @@ float64 apriltag_max_depth_m
 # Skip perception and use the deterministic fallback position. Intended only
 # after every configured observation position has been exhausted.
 bool use_fallback_pose
+# Lateral wall distances from the robot center. Zero means unknown.
+# With the current arm mount, left is +X and right is -X in arm_base_link.
+float32 left_wall_distance_m
+float32 right_wall_distance_m
 ---
 interfaces/ManipulationResult outcome
 geometry_msgs/PoseStamped placed_pose

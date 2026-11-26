@@ -1546,3 +1546,50 @@ def test_container_y_filter_includes_release_offset():
     server._release_in_container = lambda *args: pytest.fail('out-of-range target sent')
     with pytest.raises(NoFreeSpace):
         server._execute_place_in_container(_container_goal(PlaceInContainer.Goal.RED))
+
+
+@pytest.mark.parametrize('left,right,expected_min,expected_max', [
+    (0.0, 0.0, -0.28, 0.28),
+    (1.0, 1.0, -0.28, 0.28),
+    (0.20, 0.0, -0.28, 0.10),
+    (0.0, 0.25, -0.15, 0.28),
+    (0.20, 0.25, -0.15, 0.10),
+    (0.05, 1.0, -0.28, -0.05),
+])
+def test_table_wall_limits_only_shrink_search(left, right, expected_min, expected_max):
+    profile = _search_profile(
+        search_x_min_m=-0.28, search_x_max_m=0.28, lateral_wall_margin_m=0.10)
+    request = SimpleNamespace(left_wall_distance_m=left, right_wall_distance_m=right)
+    bounded = ManipulationServer._table_profile_with_wall_limits(profile, request)
+    assert bounded.search_x_min_m == pytest.approx(expected_min)
+    assert bounded.search_x_max_m == pytest.approx(expected_max)
+    assert profile.search_x_min_m == -0.28
+    assert profile.search_x_max_m == 0.28
+    candidates = ManipulationServer._table_search_candidates(bounded)
+    assert all(expected_min - 1e-9 <= x <= expected_max + 1e-9 for x, _y in candidates)
+
+
+def test_table_wall_limits_can_be_disabled():
+    profile = _search_profile(lateral_wall_margin_m=0.0)
+    request = SimpleNamespace(left_wall_distance_m=0.01, right_wall_distance_m=0.01)
+    assert ManipulationServer._table_profile_with_wall_limits(profile, request) is profile
+
+
+def test_table_wall_limits_reject_empty_region():
+    with pytest.raises(NoFreeSpace):
+        ManipulationServer._table_profile_with_wall_limits(
+            _search_profile(lateral_wall_margin_m=0.10),
+            SimpleNamespace(left_wall_distance_m=0.05, right_wall_distance_m=0.05))
+
+
+def test_table_fallback_cannot_bypass_wall_margin():
+    server = _operation_only_server()
+    server._profiles = SimpleNamespace(placements={
+        'table': _search_profile(lateral_wall_margin_m=0.10)})
+    server._release_at_pose = lambda *_args: pytest.fail('unsafe release')
+    goal = PlaceOnTable.Goal()
+    goal.ws_height_cm = 12.5
+    goal.use_fallback_pose = True
+    goal.left_wall_distance_m = 0.05
+    with pytest.raises(NoFreeSpace, match='fallback'):
+        server._execute_place_on_table(SimpleNamespace(request=goal))

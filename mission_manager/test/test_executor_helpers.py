@@ -4111,3 +4111,21 @@ def test_backward_departure_uses_shelf_function_and_stops(monkeypatch, ending):
     assert all(-0.08 <= vx <= 0 and vy == wz == 0 for vx, vy, wz in commands)
     if ending == 'odometry':
         assert manager._current_wall_distance_mm is None
+
+
+@pytest.mark.parametrize('fresh,left_valid,right_valid', [
+    (True, True, True), (True, False, True), (False, True, True),
+])
+def test_table_goal_receives_only_valid_aligned_wall_distances(fresh, left_valid, right_valid):
+    manager = MissionManager.__new__(MissionManager)
+    result = FollowWall.Result()
+    result.has_fresh_lateral_scan = fresh
+    result.has_valid_left_lateral_clearance = left_valid
+    result.has_valid_right_lateral_clearance = right_valid
+    result.final_left_wall_distance_m = 0.23
+    result.final_right_wall_distance_m = 0.41
+    manager._last_follow_wall_result = result
+    goal = PlaceOnTable.Goal()
+    manager._configure_table_wall_distances(goal)
+    assert goal.left_wall_distance_m == pytest.approx(0.23 if fresh and left_valid else 0.0)
+    assert goal.right_wall_distance_m == pytest.approx(0.41 if fresh and right_valid else 0.0)
