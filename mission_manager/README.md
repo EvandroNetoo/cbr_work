@@ -84,6 +84,14 @@ Com `approach_departure_enabled: true`, na aproximação de uma área de serviç
 `apriltag_observation_state` na área, ou por
 `apriltag_observation_state_default` quando não houver sobrescrita
 (`PrepareManipulator.OBSERVATION`), ao mesmo tempo que o alinhamento `FollowWall`.
+Nas fases de busca safety, com LED ligado ou desligado, o estado é escolhido por
+`apriltag_safety_observation_state` na área, depois por
+`apriltag_safety_observation_state_default` na raiz de `arena.yaml`. Se ambos
+forem omitidos, usa o estado normal de observação da área. Os valores devem ser
+nomes de estados MoveIt existentes, como `detect_apriltags` ou
+`detect_apriltags_inclined`. Essa seleção vale tanto para a preparação do braço
+quanto para as ações de percepção e manipulação durante o safety.
+
 Na saída, vai para `home` (`PrepareManipulator.NAVIGATION`, conforme as poses de
 transporte em `manipulation/config/cargo_slots.yaml`) em paralelo ao recuo.
 O executor espera os dois resultados antes da próxima ação. A falha ou o timeout

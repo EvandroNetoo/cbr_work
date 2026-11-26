@@ -29,6 +29,34 @@ def test_apriltag_observation_state_rejects_invalid_values(tmp_path, value):
         load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
 
 
+
+def test_safety_observation_state_uses_global_and_area_override(tmp_path):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['apriltag_safety_observation_state_default'] = 'detect_apriltags_inclined'
+    raw['service_areas']['WS_1']['apriltag_safety_observation_state'] = 'detect_apriltags_shelf'
+    arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+    assert arena.apriltag_safety_observation_state_default == 'detect_apriltags_inclined'
+    assert arena.service_areas['WS_1'].apriltag_safety_observation_state == 'detect_apriltags_shelf'
+    assert arena.service_areas['WS_3'].apriltag_safety_observation_state == 'detect_apriltags_inclined'
+    legacy = load_arena(_write(tmp_path, 'legacy.yaml', VALID_ARENA))
+    assert legacy.apriltag_safety_observation_state_default is None
+    assert legacy.service_areas['WS_1'].apriltag_safety_observation_state is None
+
+
+@pytest.mark.parametrize('value', ['', '   ', None, 1, True])
+@pytest.mark.parametrize('scope', ['global', 'area'])
+def test_safety_observation_state_rejects_invalid_values(tmp_path, value, scope):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    if scope == 'global':
+        raw['apriltag_safety_observation_state_default'] = value
+    else:
+        raw['service_areas']['WS_1']['apriltag_safety_observation_state'] = value
+    with pytest.raises(ConfigurationError, match='apriltag_safety_observation_state'):
+        load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+
 def test_lateral_clearance_is_individual_per_area(tmp_path):
     import yaml
     raw = yaml.safe_load(VALID_ARENA)

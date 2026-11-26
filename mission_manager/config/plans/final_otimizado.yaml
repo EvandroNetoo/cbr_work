@@ -1,10 +1,10 @@
 # Estado inicial: resultado final de cubos_1_2_3.yaml, após execução completa.
-# Repete o ciclo WS_3 → WS_4 → WS_5 → WS_6 → WS_3.
+# Inverte o ciclo: WS_9 → WS_6 → WS_5 → WS_10 → WS_9.
 # Objetos movimentados por área (sem ordem física definida na mesa):
-# WS_3: inicial=[27, 13]; final=[3, 22]
-# WS_4: inicial=[26, 2]; final=[27, 13]
-# WS_5: inicial=[4, 5]; final=[26, 2]
-# WS_6: inicial=[3, 22]; final=[4, 5]
+# WS_9: inicial=[16, 28]; final=[21, 26]
+# WS_10: inicial=[26, 21]; final=[30, 28]
+# WS_5: inicial=[30, 28]; final=[3, 25]
+# WS_6: inicial=[3, 25]; final=[16, 28]
 
 schema_version: 2
 plan_id: final_otimizado
@@ -14,19 +14,19 @@ finish: true
 visits:
   - target: WS_9
     tasks:
-      - {action: pick, tag_ids: [27, 13]}
-  - target: WS_10
-    tasks:
-      - {action: pick, tag_ids: [26, 2]}
-      - {action: place_on_table, tag_ids: [27, 13]}
-  - target: WS_5
-    tasks:
-      - {action: pick, tag_ids: [4, 5]}
-      - {action: place_on_table, tag_ids: [26, 2]}
+      - {action: pick, tag_ids: [16, 28]}
   - target: WS_6
     tasks:
-      - {action: pick, tag_ids: [3, 22]}
-      - {action: place_on_table, tag_ids: [4, 5]}
+      - {action: pick, tag_ids: [3, 25]}
+      - {action: place_on_table, tag_ids: [16, 28]}
+  - target: WS_5
+    tasks:
+      - {action: pick, tag_ids: [30, 28]}
+      - {action: place_on_table, tag_ids: [3, 25]}
+  - target: WS_10
+    tasks:
+      - {action: pick, tag_ids: [26, 21]}
+      - {action: place_on_table, tag_ids: [30, 28]}
   - target: WS_9
     tasks:
-      - {action: place_on_table, tag_ids: [3, 22]}
+      - {action: place_on_table, tag_ids: [21, 26]}

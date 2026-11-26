@@ -5,6 +5,11 @@ frame_id: map
 # Alternativa com a garra mais inclinada: detect_apriltags_inclined.
 apriltag_observation_state_default: detect_apriltags
 
+# Estado MoveIt nas buscas safety (LED ligado e desligado).
+# Cada área pode sobrescrever com apriltag_safety_observation_state.
+# Se omitido, o safety usa o estado normal da área.
+apriltag_safety_observation_state_default: detect_apriltags
+
 # Padrão para WS, SH e PP. Cada área pode sobrescrever em async_motion.
 async_motion_defaults:
   # disabled: sequencial; opposite_sides: compartimento e movimento em lados opostos;
@@ -200,6 +205,7 @@ service_areas:
   #   height_cm: 10.0           # Altura da superfície usada na coleta, em cm.
   #   type: SH                  # Valores aceitos: WS, SH ou PP.
   #   apriltag_observation_state: detect_apriltags_inclined
+  #   apriltag_safety_observation_state: detect_apriltags
   #   pickup_recovery:
   #     always_align_before_pick_and_container_place: false
   #     search_positions_mm: [0, -160, 160]

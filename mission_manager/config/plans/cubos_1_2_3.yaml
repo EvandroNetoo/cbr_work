@@ -5,20 +5,20 @@ finish: true
 visits:
   - target: WS_9
     tasks:
-      - {action: pick, tag_ids: [26, 2]}
+      - {action: pick, tag_ids: [21, 26]}
   - target: WS_10
     tasks:
-      - {action: pick, tag_ids: [4, 5]}
-      - {action: place_on_table, tag_ids: [26, 2]}
+      - {action: pick, tag_ids: [30, 28]}
+      - {action: place_on_table, tag_ids: [26, 21]}
     
   - target: WS_5
     tasks:
-      - {action: pick, tag_ids: [3, 22]}
-      - {action: place_on_table, tag_ids: [4, 5]}
+      - {action: pick, tag_ids: [3, 25]}
+      - {action: place_on_table, tag_ids: [30, 28]}
   - target: WS_6
     tasks:
-      - {action: pick, tag_ids: [27, 13]}
-      - {action: place_on_table, tag_ids: [3, 22]}
+      - {action: pick, tag_ids: [16, 28]}
+      - {action: place_on_table, tag_ids: [3, 25]}
   - target: WS_9
     tasks:
-      - {action: place_on_table, tag_ids: [27, 13]}
+      - {action: place_on_table, tag_ids: [16, 28]}

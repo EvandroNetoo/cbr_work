@@ -1215,13 +1215,20 @@ class MissionManager(PrecisionRuntime, Node):
                 else arena.async_motion_defaults)
 
     def _apriltag_observation_state(self, area_id=None) -> str:
-        """Resolve the MoveIt observation state for the selected service area."""
+        """Resolve the MoveIt state for the area and current search phase."""
         arena = getattr(self, '_arena', None)
         if arena is None:
             return 'detect_apriltags'
         area = arena.service_areas.get(
             area_id or getattr(self, '_current_location', None)
         )
+        if getattr(self, '_search_phase', 0) in (1, 2):
+            safety_state = (
+                getattr(area, 'apriltag_safety_observation_state', None)
+                or getattr(arena, 'apriltag_safety_observation_state_default', None)
+            )
+            if safety_state is not None:
+                return safety_state
         return (
             getattr(area, 'apriltag_observation_state', 'detect_apriltags')
             if area is not None

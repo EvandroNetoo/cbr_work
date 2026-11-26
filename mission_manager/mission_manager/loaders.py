@@ -448,6 +448,7 @@ def load_arena(path: str | Path) -> Arena:
             'start', 'finish', 'service_areas',
             'shelf_place_alignment_defaults', 'precision_perception',
             'async_motion_defaults', 'apriltag_observation_state_default',
+            'apriltag_safety_observation_state_default',
         },
         'arena',
     )
@@ -455,6 +456,12 @@ def load_arena(path: str | Path) -> Arena:
     observation_state_default = _nonempty_string(
         root.get('apriltag_observation_state_default', 'detect_apriltags'),
         'arena.apriltag_observation_state_default',
+    )
+    safety_observation_state_default = (
+        _nonempty_string(
+            root['apriltag_safety_observation_state_default'],
+            'arena.apriltag_safety_observation_state_default',
+        ) if 'apriltag_safety_observation_state_default' in root else None
     )
     async_defaults = _async_motion(root.get('async_motion_defaults', {}), 'arena.async_motion_defaults')
     defaults = _alignment(
@@ -489,7 +496,7 @@ def load_arena(path: str | Path) -> Arena:
                 'shelf_place_alignment', 'alignment_error_ignore_sec',
                 'minimum_lateral_clearance_mm',
                 'async_motion', 'pickup_recovery', 'table_place_search_positions_mm',
-                'apriltag_observation_state',
+                'apriltag_observation_state', 'apriltag_safety_observation_state',
             },
             f'arena.service_areas.{area_name}',
         )
@@ -534,6 +541,13 @@ def load_arena(path: str | Path) -> Arena:
                 raw.get('apriltag_observation_state', observation_state_default),
                 f'arena.service_areas.{area_name}.apriltag_observation_state',
             ),
+            apriltag_safety_observation_state=(
+                _nonempty_string(
+                    raw['apriltag_safety_observation_state'],
+                    f'arena.service_areas.{area_name}.apriltag_safety_observation_state',
+                ) if 'apriltag_safety_observation_state' in raw
+                else safety_observation_state_default
+            ),
             pickup_recovery=area_recovery,
             table_place_search_positions_mm=(area_table_positions
                                             if raw.get('table_place_search_positions_mm') is not None
@@ -577,6 +591,7 @@ def load_arena(path: str | Path) -> Arena:
         precision_perception=pp_config,
         async_motion_defaults=async_defaults,
         apriltag_observation_state_default=observation_state_default,
+        apriltag_safety_observation_state_default=safety_observation_state_default,
         frame_id=frame_id,
         start=_pose(root.get('start'), 'arena.start'),
         finish=_pose(root.get('finish'), 'arena.finish'),

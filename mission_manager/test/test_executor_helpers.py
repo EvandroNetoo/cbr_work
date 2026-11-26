@@ -1969,6 +1969,52 @@ def test_perception_goals_receive_current_area_observation_state(goal_type):
     assert goal.observation_state == 'detect_apriltags_inclined'
 
 
+
+@pytest.mark.parametrize('phase', [0, 1, 2])
+@pytest.mark.parametrize('global_state, area_state, safety_expected', [
+    (None, None, 'detect_apriltags_shelf'),
+    ('detect_apriltags', None, 'detect_apriltags'),
+    ('detect_apriltags', 'detect_apriltags_inclined', 'detect_apriltags_inclined'),
+    (None, 'detect_apriltags_inclined', 'detect_apriltags_inclined'),
+])
+@pytest.mark.parametrize('goal_type', [
+    PrepareManipulator.Goal, PickObject.Goal, PlaceOnTable.Goal,
+    PlaceInContainer.Goal, StackObject.Goal, PlaceOnPrecisionTable.Goal,
+])
+def test_safety_goals_select_observation_state_by_phase(
+    phase, global_state, area_state, safety_expected, goal_type,
+):
+    manager = MissionManager.__new__(MissionManager)
+    manager._arena = SimpleNamespace(
+        apriltag_observation_state_default='detect_apriltags',
+        apriltag_safety_observation_state_default=global_state,
+        service_areas={'SH_1': SimpleNamespace(
+            area_type='SH',
+            apriltag_observation_state='detect_apriltags_shelf',
+            apriltag_safety_observation_state=area_state,
+        )},
+    )
+    manager._current_location = 'SH_1'
+    manager._search_phase = phase
+    goal = goal_type()
+    manager._configure_observation_goal(goal)
+    expected = safety_expected if phase else 'detect_apriltags_shelf'
+    assert goal.observation_state == expected
+
+    manager._prepare_client = object()
+    manager._manipulation_timeout = lambda: 120.0
+    goals = []
+    manager._call_action = lambda _client, goal, *_args: goals.append(goal)
+    manager._prepare_for_pick_observation()
+    assert goals[0].observation_state == expected
+    assert goals[0].profile == 'shelf_front'
+
+    # Ending the safety phase restores the area's regular state.
+    manager._search_phase = 0
+    manager._configure_observation_goal(goal)
+    assert goal.observation_state == 'detect_apriltags_shelf'
+
+
 def test_navigation_preparation_explicitly_reports_loaded_gripper():
     manager = MissionManager.__new__(MissionManager)
     _attach_world_state(manager)
