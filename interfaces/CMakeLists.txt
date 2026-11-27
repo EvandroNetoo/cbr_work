@@ -23,6 +23,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/TableSurfaceGrid.msg"
   "msg/WheelCommand.msg"
   "action/AnalyzeScene.action"
+  "action/CorrectPrecisionPlacement.action"
   "action/ExecuteMission.action"
   "action/FollowWall.action"
   "action/PickObject.action"

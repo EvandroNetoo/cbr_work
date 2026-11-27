@@ -13,6 +13,7 @@ manipulation/retrieve
 manipulation/place_on_table
 manipulation/place_in_container
 manipulation/stack
+manipulation/correct_precision_placement
 manipulation/place_on_shelf
 manipulation/place_at_pose
 manipulation/prepare
@@ -28,7 +29,8 @@ Situação atual dos depósitos:
   análise de obstáculos por AprilTags disponível após calibrar a região de busca;
 - `place_in_container`: habilitado para soltar no centro do contêiner detectado
   da cor solicitada;
-- mesa de precisão: deliberadamente fora do escopo atual.
+- `correct_precision_placement`: correção independente de um cubo inclinado
+  na mesa de precisão, sem integração com missão.
 
 Todas as actions que movem um objeto recebem seu ID explicitamente.
 `manipulation` não consulta, valida nem altera o estado da missão: executa o
@@ -39,6 +41,75 @@ No empilhamento, `support_tag_id` identifica apenas o cubo de apoio.
 As coordenadas X, Y e Z do apoio são obtidas da pose 3D dessa AprilTag; a
 altura da WS é enviada para permitir a detecção opcional de containers parciais
 na mesma sessão visual.
+
+## Correção do cubo na mesa de precisão
+
+`CorrectPrecisionPlacement` está disponível somente como action independente em
+`/manipulation/correct_precision_placement`. Não é chamada pelo depósito nem
+pelo `mission_manager`. Exemplo para o cubo 7:
+
+```bash
+ros2 action send_goal /manipulation/correct_precision_placement \
+  interfaces/action/CorrectPrecisionPlacement '{tag_id: 7}' --feedback
+```
+
+Sozinha, a action vai ao estado de observação `tabletop` (ou ao
+`observation_state` solicitado) e analisa AprilTags. Para reutilizar a análise
+imediatamente anterior, envie `use_observed_detection: true` e a mensagem
+`observed_detection`, como na `pick`. Essa análise deve ter ocorrido **depois do
+depósito**, no mesmo ponto da base. O resultado informa `used_observed_detection`;
+a detecção fornecida não é apresentada como uma nova captura em `scene_observation`.
+
+A tag deve estar centralizada na face superior. A normal pode apontar para cima
+ou para baixo, conforme a convenção dos eixos da tag; o cálculo escolhe o sentido
+voltado para cima no referencial `arm_base_link`. A mesa é
+considerada horizontal nesse referencial. A inclinação medida é o ângulo total
+entre a normal da tag e +Z; yaw sozinho não provoca correção. A projeção dessa
+normal no plano XY define o empurrão, partindo do lado elevado para o lado baixo,
+inclusive com roll, pitch e yaw combinados.
+
+O parâmetro ROS `precision_correction.tilt_threshold_deg` em
+`config/manipulation.yaml` define o limiar (padrão **3 graus**). Só há movimento
+se a inclinação for maior que o limiar. No caso nivelado, não fecha a garra nem
+envia poses de correção. Exemplo de ajuste em execução:
+
+```bash
+ros2 param set /manipulation_server precision_correction.tilt_threshold_deg 4.0
+```
+
+Quando necessário, fecha totalmente a garra (`closed`) e executa aproximação
+lateral, empurrão e recuo à mesma pose de aproximação, mantendo sua altura e
+orientação. Só depois retorna ao estado nomeado `detect_apriltags`, sem uma
+pose intermediária de subida. São
+objetivos separados do MoveIt, com as restrições de pegada; não usa trajetória
+cartesiana. O planejador determina o caminho entre alvos: estes não garantem
+um segmento reto durante o contato. Não há espera adicional, repetição do
+empurrão ou análise final automática.
+
+Os parâmetros `precision_correction.*` são lidos a cada goal:
+
+| Parâmetro | Padrão | Uso |
+| --- | --- | --- |
+| `tilt_threshold_deg` | 3.0 | Inclinação máxima aceita sem empurrar |
+| `cube_size_m` | 0.042 | Aresta do cubo |
+| `approach_clearance_m` | 0.015 | Folga antes do contato nominal |
+| `push_distance_m` | 0.006 | Curso após o contato nominal |
+| `pusher_radius_m` | 0.005 | Distância horizontal entre TCP e contato na garra fechada |
+| `tcp_z_offset_m` | 0.0 | Ajuste do TCP relativo à altura do centro do cubo |
+| `velocity_scale` | 0.1 | Escala de velocidade da aproximação, empurrão e recuo |
+| `acceleration_scale` | 0.1 | Escala de aceleração da aproximação, empurrão e recuo |
+
+O centro do cubo é calculado a partir da posição da tag, descontando meia aresta
+na direção da normal. O contato lateral usa a interseção horizontal com o cubo
+orientado. O raio do empurrador aproxima a superfície da garra fechada; calibre
+esse raio e o offset vertical no robô, assim como o curso. Esses valores iniciais
+não representam uma calibração física validada.
+
+`tilt_deg` e `push_direction` retornam a geometria observada. `push_executed`
+fica verdadeiro quando o alvo do empurrão termina, inclusive se o recuo ou o retorno a
+`detect_apriltags` falhar depois. Sucesso significa “já nivelado” ou “sequência executada”;
+não confirma o encaixe. Falha ou cancelamento interrompem a sequência e mantêm
+o braço onde parou, conforme o comportamento das demais actions.
 
 As análises retornam um `SceneObservation` comum com todas as AprilTags e
 containers observados. A seleção é configurada por operação em

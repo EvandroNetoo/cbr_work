@@ -17,6 +17,7 @@ manipulation_server:
     place_in_container_action: manipulation/place_in_container
     stack_action: manipulation/stack
     place_on_precision_table_action: manipulation/place_on_precision_table
+    correct_precision_placement_action: manipulation/correct_precision_placement
     place_on_shelf_action: manipulation/place_on_shelf
     place_at_pose_action: manipulation/place_at_pose
     prepare_action: manipulation/prepare
@@ -37,3 +38,17 @@ manipulation_server:
     vision_detectors.place_in_container: [apriltags, containers_hsv]
     vision_detectors.stack: [apriltags, containers_hsv]
     vision_detectors.place_on_precision_table: [apriltags]
+    vision_detectors.correct_precision_placement: [apriltags]
+    # Inclinação total da normal da tag em relação ao Z de arm_base_link.
+    # Mesa plana: roll=pitch=0; yaw não altera o limiar. Só empurra se > limiar.
+    precision_correction.tilt_threshold_deg: 3.0
+    precision_correction.cube_size_m: 0.042
+    precision_correction.approach_clearance_m: 0.03
+    # Curso após o contato nominal (a aproximação livre é somada ao movimento).
+    precision_correction.push_distance_m: 0.02
+    # Distância horizontal entre o TCP e a superfície de contato da garra fechada.
+    precision_correction.pusher_radius_m: 0.005
+    # TCP na altura do centro do cubo; ajuste vertical para calibrar o contato.
+    precision_correction.tcp_z_offset_m: -0.015
+    precision_correction.velocity_scale: 0.3
+    precision_correction.acceleration_scale: 0.5

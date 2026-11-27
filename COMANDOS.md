@@ -175,6 +175,17 @@ ros2 action send_goal /manipulation/place_on_precision_table interfaces/action/P
   "{reference_tag_id: 4, ws_height_cm: 10.0, require_alignment: false}" --feedback
 ```
 
+Corrigir o cubo 7 inclinado na mesa de precisão, com análise própria.
+```bash
+ros2 action send_goal /manipulation/correct_precision_placement interfaces/action/CorrectPrecisionPlacement \
+  "{tag_id: 7}" --feedback
+```
+
+Ajustar o limiar de inclinação em graus (padrão: 3.0; só empurra acima do limiar).
+```bash
+ros2 param set /manipulation_server precision_correction.tilt_threshold_deg 3.0
+```
+
 Colocar na prateleira fixa; a pose fictícia place_on_shelf_high no SRDF precisa ser calibrada antes do uso.
 ```bash
 ros2 action send_goal /manipulation/place_on_shelf interfaces/action/PlaceOnShelf \

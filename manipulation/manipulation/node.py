@@ -14,6 +14,7 @@ from typing import Any, Callable
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped, TwistStamped
 from interfaces.action import (
+    CorrectPrecisionPlacement,
     PickObject,
     PlaceAtPose,
     PlaceInContainer,
@@ -80,6 +81,7 @@ from .errors import (
 from .base_wiggle import run_base_wiggle_sequence
 from .base_linear import run_base_linear
 from .profiles import load_profiles, PickupProfile, PlacementProfile, ProfileSet
+from .precision_correction import CorrectionConfig, plan_correction
 
 
 _ERROR_CODES = {
@@ -144,6 +146,7 @@ class ManipulationServer(Node):
             'place_in_container_action': 'manipulation/place_in_container',
             'stack_action': 'manipulation/stack',
             'place_on_precision_table_action': 'manipulation/place_on_precision_table',
+            'correct_precision_placement_action': 'manipulation/correct_precision_placement',
             'place_on_shelf_action': 'manipulation/place_on_shelf',
             'place_at_pose_action': 'manipulation/place_at_pose',
             'prepare_action': 'manipulation/prepare',
@@ -161,9 +164,15 @@ class ManipulationServer(Node):
             'vision_detectors.place_in_container': ['containers_hsv'],
             'vision_detectors.stack': ['apriltags', 'containers_hsv'],
             'vision_detectors.place_on_precision_table': ['apriltags'],
+            'vision_detectors.correct_precision_placement': ['apriltags'],
         }
+        defaults.update({
+            f'precision_correction.{name}': value
+            for name, value in vars(CorrectionConfig()).items()
+        })
         for name, value in defaults.items():
             self.declare_parameter(name, value)
+        self._correction_config()
 
         profiles_path = (
             str(self.get_parameter('profiles_file').value)
@@ -183,7 +192,7 @@ class ManipulationServer(Node):
             )
             for operation in (
                 'pick', 'place_on_table', 'place_in_container', 'stack',
-                'place_on_precision_table'
+                'place_on_precision_table', 'correct_precision_placement'
             )
         }
 
@@ -241,6 +250,12 @@ class ManipulationServer(Node):
             'callback_group': self._callback_group,
         }
         self._servers = [
+            ActionServer(
+                self, CorrectPrecisionPlacement,
+                str(self.get_parameter('correct_precision_placement_action').value),
+                execute_callback=self._guard_execute(
+                    CorrectPrecisionPlacement, self._execute_correct_precision_placement), **common,
+            ),
             ActionServer(
                 self, PickObject, str(self.get_parameter('pick_action').value),
                 execute_callback=self._guard_execute(PickObject, self._execute_pick), **common,
@@ -480,6 +495,7 @@ class ManipulationServer(Node):
             'place_in_container': SceneObservation.CONTAINERS_HSV,
             'stack': SceneObservation.APRILTAGS,
             'place_on_precision_table': SceneObservation.APRILTAGS,
+            'correct_precision_placement': SceneObservation.APRILTAGS,
         }[operation]
         if mask & required != required:
             raise ConfigurationError(
@@ -505,6 +521,7 @@ class ManipulationServer(Node):
                 ),
                 'place_in_container': SceneObservation.CONTAINERS_HSV,
                 'place_on_precision_table': SceneObservation.APRILTAGS,
+                'correct_precision_placement': SceneObservation.APRILTAGS,
                 'stack': (
                     SceneObservation.APRILTAGS
                     | SceneObservation.CONTAINERS_HSV
@@ -634,7 +651,8 @@ class ManipulationServer(Node):
             self._effect_location = (
                 ManipulationResult.LOCATION_SOURCE if action_type is PickObject else
                 ManipulationResult.LOCATION_CARGO if action_type is RetrieveObject else
-                ManipulationResult.LOCATION_UNKNOWN if action_type is PrepareManipulator else
+                ManipulationResult.LOCATION_UNKNOWN if action_type in (
+                    PrepareManipulator, CorrectPrecisionPlacement) else
                 ManipulationResult.LOCATION_GRIPPER)
             try:
                 return callback(goal_handle)
@@ -737,6 +755,86 @@ class ManipulationServer(Node):
                     if not getattr(self, '_executing_guarded', False):
                         self._busy = False
                         self._active_operation = ''
+
+    def _correction_config(self) -> CorrectionConfig:
+        return CorrectionConfig(**{
+            name: float(self.get_parameter(f'precision_correction.{name}').value)
+            for name in CorrectionConfig.__dataclass_fields__
+        })
+
+    def _execute_correct_precision_placement(self, goal_handle: Any):
+        action = CorrectPrecisionPlacement
+        request = goal_handle.request
+        observation = self._new_scene_observation('correct_precision_placement')
+        plan = None
+        push_executed = False
+
+        def operation():
+            nonlocal plan, push_executed
+            config = self._correction_config()
+            if request.tag_id < 0:
+                raise ConfigurationError('tag_id não pode ser negativo.')
+            if (not math.isfinite(request.apriltag_max_depth_m)
+                    or request.apriltag_max_depth_m < 0.0):
+                raise ConfigurationError('apriltag_max_depth_m deve ser finito e não negativo.')
+            if request.use_observed_detection:
+                detection = request.observed_detection
+            else:
+                self._arm_state(self._observation_state(request),
+                                'Posicionando câmera para corrigir o cubo')
+                self._feedback(goal_handle, action, ManipulationFeedback.OBSERVING,
+                               0.1, f'Localizando cubo {request.tag_id} para correção')
+                tags, _containers, _table = self._analyze_for_operation(
+                    'correct_precision_placement',
+                    float(self.get_parameter('vision_analysis_duration_s').value),
+                    observation, work_surface_height_m=0.0,
+                    apriltag_max_depth_m=request.apriltag_max_depth_m)
+                detection = next((tag for tag in tags if tag.id == request.tag_id), None)
+                if detection is None:
+                    raise ObjectNotFound(f'AprilTag {request.tag_id} não encontrada.')
+            if detection.id != request.tag_id:
+                raise ConfigurationError('A detecção fornecida não corresponde à tag solicitada.')
+            pose = PoseStamped()
+            pose.header = detection.header
+            pose.pose = detection.pose
+            self._validate_target_pose(pose)
+            plan = plan_correction(pose.pose, config)
+            self._record_effect(ManipulationResult.LOCATION_DESTINATION)
+            if not plan.poses:
+                return (f'Cubo nivelado: {plan.tilt_deg:.2f}° '
+                        f'(limiar {config.tilt_threshold_deg:.2f}°).',
+                        ManipulationResult.LOCATION_DESTINATION)
+            self._feedback(goal_handle, action, ManipulationFeedback.PREPARING,
+                           0.2, f'Corrigindo inclinação de {plan.tilt_deg:.2f}°')
+            self._gripper('closed', 'Fechando totalmente a garra para empurrar')
+            steps = (
+                (ManipulationFeedback.APPROACHING, 'Aproximando pelo lado elevado'),
+                (ManipulationFeedback.APPROACHING, 'Empurrando cubo para o encaixe'),
+                (ManipulationFeedback.RETREATING, 'Recuando à posição anterior ao empurrão'),
+            )
+            for index, (coordinates, (phase, description)) in enumerate(zip(plan.poses, steps)):
+                self._feedback(goal_handle, action, phase, 0.35 + index*0.2, description)
+                target = criar_pose(*coordinates)
+                self._motion.executar_objetivo(
+                    GRUPO_BRACO, restricoes_de_pegada(target),
+                    config.velocity_scale, config.acceleration_scale)
+                if index == 1:
+                    push_executed = True
+            self._feedback(goal_handle, action, ManipulationFeedback.RETREATING,
+                           0.9, 'Retornando para detect_apriltags após o recuo')
+            self._arm_state('detect_apriltags', 'Retornando para observação de AprilTags')
+            return ('Empurrão executado; encaixe não verificado.',
+                    ManipulationResult.LOCATION_DESTINATION)
+
+        result = self._run(action, goal_handle, 'correct_precision_placement',
+                           operation, scene_observation=observation)
+        result.used_observed_detection = bool(request.use_observed_detection)
+        result.push_executed = push_executed
+        if plan is not None:
+            result.tilt_deg = plan.tilt_deg
+            (result.push_direction.x, result.push_direction.y,
+             result.push_direction.z) = plan.direction
+        return result
 
     def _execute_pick(self, goal_handle: Any) -> PickObject.Result:
         tag_id = int(goal_handle.request.tag_id)

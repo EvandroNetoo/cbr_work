@@ -1,0 +1,18 @@
+# Correct a tilted cube, independently of placement and mission execution.
+int32 tag_id
+string observation_state
+# Fresh detection from an analysis performed AFTER depositing the cube.
+# Must be in arm_base_link, with no subsequent base movement.
+bool use_observed_detection
+interfaces/AprilTagStampedDetection observed_detection
+float64 apriltag_max_depth_m
+---
+interfaces/ManipulationResult outcome
+bool used_observed_detection
+# True only if the push target completed; this does not confirm seating.
+bool push_executed
+float64 tilt_deg
+geometry_msgs/Vector3 push_direction
+interfaces/SceneObservation scene_observation
+---
+interfaces/ManipulationFeedback status
