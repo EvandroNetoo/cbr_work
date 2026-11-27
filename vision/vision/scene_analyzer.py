@@ -904,7 +904,11 @@ class SceneAnalyzer(
             for detector, name in detector_names
             if session.requested_detectors & detector
         ]
-        self.get_logger().info('Analysis throughput: ' + ', '.join(rates))
+        self.get_logger().info(
+            'Analysis throughput: ' + ', '.join(rates)
+            + f'; frames={result.frames_processed}, '
+            f'frames_with_base_transform={result.frames_with_base_transform}, '
+            f'apriltags_base={[int(tag.id) for tag in result.best_apriltags_base]}')
         return result
 
     def _feedback(self, session: Session):
@@ -1200,8 +1204,10 @@ class SceneAnalyzer(
         container_base_items: list[ContainerStampedDetection] = []
         base_transform = None
         accepted_indices = []
-        needs_base = bool(camera_poses or active_detectors &
-                          (TABLE_SURFACE | CONTAINERS_HSV))
+        # A calibrated frame without tags is still a valid negative observation.
+        # Validate its TF independently of whether the detector found a pose.
+        needs_base = bool(active_detectors &
+                          (APRILTAGS | TABLE_SURFACE | CONTAINERS_HSV))
         if needs_base and tf_buffer is not None:
             try:
                 base_transform = tf_buffer.lookup_transform(

@@ -1186,8 +1186,9 @@ e depósitos preservam o histórico da varredura: a origem conhecida é marcada
 como liberada após coleta confirmada, a posição antiga do objeto é removida e
 o destino recebe o objeto após depósito confirmado. Esses efeitos atualizam
 a ocupação esperada, sem transformar uma imagem antiga em pose válida de pick.
-Depois do depósito, a seleção pode seguir diretamente ao próximo ponto ainda
-não analisado, sem uma análise extra na posição de soltura. Só após esgotar os
+Depois do depósito, uma nova análise verifica a inclinação do cubo recém-colocado
+e executa o ciclo de correção descrito abaixo. A seleção pode então seguir ao
+próximo ponto ainda não analisado. Só após esgotar os
 pontos restantes revisita as posições antigas uma vez, se ainda houver pares
 não confirmados. A ocupação para decidir o depósito continua exigindo imagem
 atual.
@@ -1208,7 +1209,7 @@ Se ocupada, a pose dessa mesma análise é usada para coletar o ocupante, sem no
 análise ou alinhamento de coleta. Depois: armazenar o ocupante → recuperar o cubo
 correto → analisar e depositar na própria action de place. O ocupante deslocado
 é o próximo a organizar. Não há análise intermediária para confirmar que a
-cavidade esvaziou, nem análise após o depósito para confirmar a tag colocada.
+cavidade esvaziou. Após o depósito há uma nova análise para verificar a tag colocada.
 O resultado físico de coleta/soltura atualiza o estado esperado dos slots.
 
 A posição de alinhamento é reaproveitada no place. Só é necessário retornar à
@@ -1232,7 +1233,8 @@ limitada. Recuperações de ocupação podem replanejar dentro de até 84 itera�
 da organização; falhas persistentes e estado físico desconhecido continuam
 interrompendo a missão, preservando o inventário.
 
-Todo cubo passa por armazenamento e retirada antes de cada depósito PP.
+Todo cubo passa por armazenamento e retirada antes do primeiro depósito PP.
+Os redepósitos do ciclo de correção recolhem e devolvem diretamente ao mesmo slot.
 A visita requer garra vazia e pelo menos dois compartimentos internos livres;
 isso resolve ciclos mesmo com a mesa cheia. Um objeto sem destino pode ficar
 armazenado enquanto a cadeia avança para uma cavidade livre. Ao terminar, objetos
@@ -1288,6 +1290,66 @@ O identificador deve ser o nome do YAML sem extensão, iniciando por letra ou
 número e contendo apenas letras ASCII, números, hífen e sublinhado.
 Após atualizar a interface `ExecuteMission`, recompile `interfaces` e
 `mission_manager` também nos computadores que enviam essa action e reinicie os nós.
+
+### Verificação e correção de inclinação na PP
+
+Após cada `place_on_precision_table` confirmado, tanto em entregas explícitas
+quanto na organização por `final_state`, o gerenciador analisa novamente
+AprilTags com a garra vazia. Uma imagem válida sem a tag do cubo recém-depositado
+é aceita como colocação correta. Ausência de frames válidos ou erro de análise
+é uma falha de verificação e gera pendência; não equivale a uma tag ausente.
+Depósitos no fallback da mesa comum não acionam a correção PP.
+
+A inclinação usa a mesma geometria de `CorrectPrecisionPlacement`: normal da
+face superior em `arm_base_link`, aceitando os dois sentidos do eixo Z da tag.
+Yaw sozinho não provoca correção. Acima do limiar, o gerenciador chama
+`/manipulation/correct_precision_placement` com a detecção dessa análise e faz
+uma nova análise após o empurrão. Não altera o inventário durante o empurrão.
+
+O empurrão pode ocorrer em qualquer direção. Quando o lado mais próximo do
+robô está elevado, antes de empurrar a base centraliza a tag em X e a posiciona
+em Y = −0,25 m no referencial do braço. A identificação usa a normal completa,
+incluindo yaw, e a direção horizontal do cubo para a origem do braço. O
+alinhamento respeita os limites e a proteção do movimento de base. Há uma nova
+análise após o alinhamento; as poses do empurrão usam essa nova detecção na
+posição realmente alcançada, sem exigir que a tag esteja nas tolerâncias do
+alvo de alinhamento. Outras inclinações não pedem esse alinhamento.
+
+Se a tag reaparecer ainda inclinada após o empurrão, recolhe o mesmo cubo e
+deposita novamente no mesmo `reference_tag_id`. A posição da próxima correção
+sempre vem de uma análise posterior ao novo depósito. Os parâmetros ROS em
+`config/mission_manager.yaml` são:
+
+```yaml
+precision_placement.max_cycles: 2
+precision_placement.alignment_distance_m: 0.25
+```
+
+O depósito original conta como o primeiro ciclo. Cada ciclo pode empurrar uma
+vez; com dois ciclos há no máximo um recolhimento/redepósito imediato. O limiar
+é configurado apenas em `precision_correction.tilt_threshold_deg` no
+`manipulation/config/manipulation.yaml` (padrão: 3 graus). A missão consulta esse
+parâmetro pelo serviço ROS `manipulation_server/get_parameters` a cada verificação
+de uma tag visível, incluindo alterações feitas em execução. O goal da action
+não recebe limiar. Falha ao consultar o parâmetro gera uma pendência de
+verificação; o gerenciador não usa um valor local substituto.
+
+Esgotados os ciclos com inclinação persistente, registra uma pendência por área
+e tag, guardando o slot e o ponto da base para revisita. A rota segue para os
+demais cubos e visitas, sem desfazer a entrega no escalonador. Após a rota normal,
+as rodadas adicionais de `mission_recovery_rounds` revisitam somente essas
+pendências, junto das demais recuperações já existentes. Isso também funciona
+em planos sem `finish`. Cada cubo recebe sua sessão antes do próximo cubo; uma
+nova rodada só começa após tratar todas as pendências da rodada atual.
+
+Na revisita, faz uma nova análise. Tag ausente ou nivelada resolve a pendência.
+Se ainda estiver inclinada, inicia uma sessão de até `max_cycles` novos
+recolhimentos/depósitos com empurrão e verificação. Ao resolver, remove apenas
+a falha correspondente àquela área/tag. Ao esgotar as rodadas, as tags ainda
+pendentes permanecem no relatório de falhas; segue a regra existente que impede
+`finish` enquanto houver falhas. Cancelamento e resultado de action incerto
+continuam interrompendo o fluxo; uma falha que deixe um cubo na garra deve ser
+tratada pelos mecanismos existentes de recuperação de carga antes de seguir.
 
 ### Prazos e recuperação de contêineres
 

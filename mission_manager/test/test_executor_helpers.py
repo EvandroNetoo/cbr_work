@@ -2703,6 +2703,9 @@ def test_retrieve_blocks_arm_when_retreat_is_unsafe_or_fails(failure):
 
 def _stack_search_manager():
     manager = MissionManager.__new__(MissionManager)
+    # These tests isolate destination search/alignment. Post-release correction
+    # is exercised through child actions in test_precision_placement_recovery.
+    manager._verify_precision_placement = lambda *_args, **_kwargs: None
     _attach_world_state(manager)
     manager._world_state.commit_pick(5)
     arena = _arena()

@@ -36,6 +36,11 @@ mission_manager:
     place_in_container_action: /manipulation/place_in_container
     stack_action: /manipulation/stack
     place_on_precision_table_action: /manipulation/place_on_precision_table
+    correct_precision_placement_action: /manipulation/correct_precision_placement
+    # Depósito inicial conta como o primeiro ciclo; cada ciclo pode empurrar uma vez.
+    precision_placement.max_cycles: 2
+    # Alinha tag em x=0, y=-distância em arm_base_link quando a frente está alta.
+    precision_placement.alignment_distance_m: 0.325
     place_on_shelf_action: /manipulation/place_on_shelf
     vision_led_hold_off_service: /vision/hold_led_off
     server_timeout_s: 10.0

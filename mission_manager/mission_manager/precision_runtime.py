@@ -6,10 +6,10 @@ from .errors import DestinationUnavailable, StepFailed, PrecisionSlotOccupied, P
 from .models import Step, DeliveryOutcome, SlotMovement
 from .precision_perception import slot_occupant
 from .world_state import EMPTY
-from .resilience import MissionResilience
+from .precision_placement_recovery import PrecisionPlacementRecovery
 
 
-class PrecisionRuntime(MissionResilience):
+class PrecisionRuntime(PrecisionPlacementRecovery):
     def _area_pickup_config(self):
         area = getattr(self._arena, 'service_areas', {}).get(
             getattr(self, '_current_location', ''))
@@ -684,7 +684,8 @@ class PrecisionRuntime(MissionResilience):
                         self._pp_run_operation(goal_handle, plan, visit, 'store',
                                                tag_id=cube, slot_id=selected_slot)
                         continue
-                    # Trust the physical release result; no post-deposit camera session.
+                    # The post-release check records unresolved tilt separately;
+                    # the physical slot assignment remains valid for scheduling.
                     if target in final and final[target] == cube:
                         verified.add(target)
                     else:

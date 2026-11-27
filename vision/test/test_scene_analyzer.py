@@ -484,7 +484,7 @@ def test_session_is_frozen_before_final_debug_is_published():
         requested_detectors=AnalyzeScene.Goal.CONTAINERS_HSV,
     )
     analyzer.session = session
-    expected = SimpleNamespace()
+    expected = AnalyzeScene.Result()
     analyzer._result = lambda current, message: expected
     observed = []
     analyzer.publish_final_debug_images = (
@@ -1030,6 +1030,49 @@ def test_frame_merges_equal_ids_regardless_of_height():
     analyzer._process_image(message)
     assert session.frames_with_base_transform == 1
     assert len(session.best_base) == len(session.best_camera) == 1
+
+
+@pytest.mark.parametrize('empty_reason', ['no_tags', 'rejected_tags'])
+def test_apriltag_negative_observation_validates_tf_without_detected_poses(empty_reason):
+    analyzer, session, message, detections, transform, _ = _apriltag_frame_fixture()
+    if empty_reason == 'no_tags':
+        detections.clear()
+    else:
+        for detection in detections:
+            detection.decision_margin = 0.0
+    lookups = []
+    def lookup(*args, **kwargs):
+        lookups.append(args)
+        return transform
+    analyzer.tf_buffer = SimpleNamespace(lookup_transform=lookup)
+
+    analyzer._process_image(message)
+
+    assert session.frames_processed == 1
+    assert session.frames_with_base_transform == 1
+    assert not session.best_base
+    assert not session.best_camera
+    assert len(lookups) == 1
+    assert lookups[0][:2] == ('arm_base_link', 'camera')
+    assert lookups[0][2] == message.header.stamp
+
+
+def test_empty_apriltag_frame_with_unavailable_tf_is_not_a_valid_negative_observation():
+    analyzer, session, message, detections, transform, _ = _apriltag_frame_fixture()
+    detections.clear()
+    session.last_base_transform = transform
+    lookups = []
+    def unavailable(*args, **kwargs):
+        lookups.append(args)
+        raise TransformException('TF indisponível no timestamp da imagem')
+    analyzer.tf_buffer = SimpleNamespace(lookup_transform=unavailable)
+
+    analyzer._process_image(message)
+
+    assert len(lookups) == 1
+    assert session.frames_processed == 1
+    assert session.frames_with_base_transform == 0
+    assert not session.best_base
 
 
 def test_frame_preserves_distinct_ids_at_the_same_height():

@@ -20,6 +20,7 @@ from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseWithCovarianceStamped, TwistStamped
 from interfaces.action import (
     AnalyzeScene,
+    CorrectPrecisionPlacement,
     ExecuteMission,
     FollowWall,
     PickObject,
@@ -47,6 +48,7 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rcl_interfaces.srv import GetParameters
 from std_srvs.srv import SetBool, Trigger
 from std_msgs.msg import Bool, String
 
@@ -144,6 +146,7 @@ class MissionManager(PrecisionRuntime, Node):
             'place_in_container_action': '/manipulation/place_in_container',
             'stack_action': '/manipulation/stack',
             'place_on_precision_table_action': '/manipulation/place_on_precision_table',
+            'correct_precision_placement_action': '/manipulation/correct_precision_placement',
             'place_on_shelf_action': '/manipulation/place_on_shelf',
             'server_timeout_s': 10.0,
             'navigation_timeout_s': 120.0,
@@ -153,6 +156,8 @@ class MissionManager(PrecisionRuntime, Node):
             'operation_max_attempts': 2,
             'retrieve_max_attempts': 2,
             'mission_recovery_rounds': 1,
+            'precision_placement.max_cycles': 2,
+            'precision_placement.alignment_distance_m': 0.25,
             'camera_capture_service': '/camera/set_capture',
             'vision_led_hold_off_service': '/vision/hold_led_off',
             'vision_led_service': '/base_hardware/set_vision_led',
@@ -170,6 +175,14 @@ class MissionManager(PrecisionRuntime, Node):
 
         self._mission_recovery_rounds = self._nonnegative_integer_parameter(
             'mission_recovery_rounds')
+        self._precision_placement_cycles = self._nonnegative_integer_parameter(
+            'precision_placement.max_cycles')
+        if self._precision_placement_cycles < 1:
+            raise ConfigurationError('precision_placement.max_cycles deve ser pelo menos 1.')
+        self._precision_alignment_distance_m = self._nonnegative_float_parameter(
+            'precision_placement.alignment_distance_m')
+        if self._precision_alignment_distance_m <= 0.0:
+            raise ConfigurationError('precision_placement.alignment_distance_m deve ser positivo.')
         self._navigation_pose_recovery_wait_s = (
             self._nonnegative_float_parameter(
                 'navigation_pose_recovery_wait_s'))
@@ -322,6 +335,10 @@ class MissionManager(PrecisionRuntime, Node):
         )
         self._stack_client = client(StackObject, 'stack_action')
         self._place_precision_client = client(PlaceOnPrecisionTable, 'place_on_precision_table_action')
+        self._correct_precision_client = client(CorrectPrecisionPlacement, 'correct_precision_placement_action')
+        self._manipulation_parameters_client = self.create_client(
+            GetParameters, 'manipulation_server/get_parameters',
+            callback_group=self._callback_group)
         self._place_shelf_client = client(PlaceOnShelf, 'place_on_shelf_action')
 
         self._server = ActionServer(
@@ -502,6 +519,7 @@ class MissionManager(PrecisionRuntime, Node):
             (PickObject, 'pick'), (StoreObject, 'store'), (RetrieveObject, 'retrieve'),
             (PlaceOnTable, 'place_on_table'), (PlaceInContainer, 'place_in_container'),
             (PlaceOnShelf, 'place_on_shelf'), (PlaceOnPrecisionTable, 'place_on_precision_table'),
+            (CorrectPrecisionPlacement, 'correct_precision_placement'),
             (StackObject, 'stack'),
         ):
             if isinstance(goal, action.Goal):
@@ -3448,6 +3466,8 @@ class MissionManager(PrecisionRuntime, Node):
             return
         if step.action == 'place_on_precision_table':
             self._execute_precision_with_search(step, goal, tag_id, timeout)
+            if self._last_delivery_action != 'place_on_table_fallback':
+                self._verify_precision_placement(step, tag_id, timeout)
             return
 
         shelf_retrieve = transition == 'retrieve' and area.area_type == 'SH'
@@ -3522,8 +3542,14 @@ class MissionManager(PrecisionRuntime, Node):
         goal.work_surface_height_m = self._arena.service_areas[self._current_location].height_cm / 100.0
         result = self._call_action(self._vision_client, goal, 'observação da visita',
                                    self._manipulation_timeout())
-        if result.frames_processed == 0 or result.frames_with_base_transform == 0:
-            raise StepFailed('Observação sem frames válidos no referencial da base.')
+        if result.frames_processed == 0:
+            raise StepFailed(
+                'Observação sem imagens processadas: '
+                f'frames=0, frames_with_base_transform={result.frames_with_base_transform}.')
+        if result.frames_with_base_transform == 0:
+            raise StepFailed(
+                'Observação com imagens processadas, mas sem TF válido para a base: '
+                f'frames={result.frames_processed}, frames_with_base_transform=0.')
         scene = SceneObservation()
         scene.completed = True
         scene.requested_detectors = goal.requested_detectors
@@ -3590,6 +3616,8 @@ class MissionManager(PrecisionRuntime, Node):
         self._pp_reference_ids_by_area = reference_ids_by_area(plan)
         self._mission_failures = []
         self._task_attempts = {}
+        self._pending_precision_placements = {}
+        self._precision_correction_active = False
         scheduler = Scheduler(plan, tuple(self._world_state.snapshot()[2]), self._check_canceled)
         self._required_color_tags = {tag for visit in plan.visits for task in visit.tasks
                                      for tag in task.possible_tag_ids}
@@ -3607,12 +3635,14 @@ class MissionManager(PrecisionRuntime, Node):
             state, retry_visits = self._run_route(
                 goal_handle, plan, scheduler, state, retry_visits, pp_occupancy,
                 fallback_failures, visited_service_areas, recovery=bool(recovery_round))
+            if recovery_round:
+                self._recover_precision_placements(goal_handle, plan)
             if not self._mission_failures:
                 break
-            if not plan.finish or recovery_round >= recovery_rounds:
+            if (not plan.finish and not self._precision_pending()) or recovery_round >= recovery_rounds:
                 return
             pending = scheduler.skipped_mask & ~scheduler.fallback_mask
-            if not pending and not retry_visits:
+            if not pending and not retry_visits and not self._precision_pending():
                 return
             # Preserve failures with no executable recovery (e.g. a fallback
             # deposit). Confirmed transfers and stack tops remain untouched.
@@ -3688,7 +3718,7 @@ class MissionManager(PrecisionRuntime, Node):
                 continue
             self._completed_steps += 1
             if visit.pp_final_state is not None and visit.pp_start_state is None:
-                failures_before_pp = len(self._mission_failures)
+                failures_before_pp = set(self._mission_failures)
                 try:
                     with self._search_session():
                         self._run_precision_organization(goal_handle, plan, visit)
@@ -3700,7 +3730,10 @@ class MissionManager(PrecisionRuntime, Node):
                     self._record_mission_failure(Step(visit.visit_id, 'organize_precision'), error)
                     self._retain_failed_held_object(goal_handle, plan, visit)
                     scheduler.recovering = True
-                if len(self._mission_failures) > failures_before_pp:
+                tilt_failure_ids = {self._precision_failure_id(*key)
+                                    for key in self._precision_pending()}
+                if any(failure not in failures_before_pp and failure[0] not in tilt_failure_ids
+                       for failure in self._mission_failures):
                     failed_visits.add(state.visit)
                     scheduler.recovering = True
                     for tag in getattr(self, '_pp_failed_tags', set()):

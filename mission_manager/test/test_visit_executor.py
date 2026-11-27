@@ -12,6 +12,8 @@ from interfaces.action import (
 )
 from interfaces.msg import AprilTagStampedDetection, ManipulationResult
 from rclpy.task import Future
+from rcl_interfaces.msg import ParameterType, ParameterValue
+from rcl_interfaces.srv import GetParameters
 import pytest
 
 from mission_manager.errors import MissionCanceled, StepFailed
@@ -25,6 +27,23 @@ def completed_future(value):
     future = Future()
     future.set_result(value)
     return future
+
+
+class SimulatedParameterClient:
+    """Parameter service owned by the simulated manipulation server."""
+    def __init__(self, threshold=3.0):
+        self.threshold = threshold
+        self.requests = []
+        self.available = True
+
+    def wait_for_service(self, timeout_sec):
+        return self.available
+
+    def call_async(self, request):
+        self.requests.append(request)
+        assert request.names == ['precision_correction.tilt_threshold_deg']
+        return completed_future(GetParameters.Response(values=[ParameterValue(
+            type=ParameterType.PARAMETER_DOUBLE, double_value=self.threshold)]))
 
 
 class SimulatedActionClient:
@@ -68,6 +87,9 @@ def outcome(action_type, location):
 
 def simulated_manager(plan, visible=None, *, align_before_manipulation=False):
     manager = MissionManager.__new__(MissionManager)
+    manager._precision_placement_cycles = 2
+    manager._manipulation_parameters_client = SimulatedParameterClient()
+    manager._precision_alignment_distance_m = 0.25
     manager._clear_navigation_costmaps = lambda: None
     manager._arena = load_arena(Path(__file__).parents[1] / 'config' / 'arena.yaml')
     # Tests choose this behavior explicitly, independently of the robot's YAML default.
@@ -686,8 +708,8 @@ def test_final_only_pp_through_child_action_messages_with_distinct_ids(extra, mi
     if missing_after_place:
         assert missed_reference
     if not extra and not missing_after_place:
-        # Initial observation + one occupancy scene per destination. No post-release sessions.
-        assert len(manager._vision_client.goals) == 8
+        # Every physical deposit now also captures a post-release check.
+        assert len(manager._vision_client.goals) == 15
         # One alignment per destination, with no movement before picking its occupant or placing.
         assert len(moves) == 7
     if extra:

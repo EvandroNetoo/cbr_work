@@ -44,9 +44,11 @@ na mesma sessão visual.
 
 ## Correção do cubo na mesa de precisão
 
-`CorrectPrecisionPlacement` está disponível somente como action independente em
-`/manipulation/correct_precision_placement`. Não é chamada pelo depósito nem
-pelo `mission_manager`. Exemplo para o cubo 7:
+`CorrectPrecisionPlacement` é exposta como action em
+`/manipulation/correct_precision_placement`. O `mission_manager` também a utiliza
+após verificar a inclinação de um cubo recém-depositado na PP. O servidor de
+manipulação continua sem executar missões ou ciclos de redepósito por conta
+própria. Exemplo independente para o cubo 7:
 
 ```bash
 ros2 action send_goal /manipulation/correct_precision_placement \
@@ -76,6 +78,11 @@ envia poses de correção. Exemplo de ajuste em execução:
 ```bash
 ros2 param set /manipulation_server precision_correction.tilt_threshold_deg 4.0
 ```
+
+Durante a missão, o gerenciador consulta esse mesmo parâmetro pelo serviço ROS
+`manipulation_server/get_parameters` a cada verificação de uma tag visível.
+O limiar fica configurado apenas no servidor de manipulação; não faz parte do
+goal da action.
 
 Quando necessário, fecha totalmente a garra (`closed`) e executa aproximação
 lateral, empurrão e recuo à mesma pose de aproximação, mantendo sua altura e
