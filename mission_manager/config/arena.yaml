@@ -105,7 +105,7 @@ precision_perception:
   # Independente da ocupação; +Y segue a convenção de slot_offset_y_m.
   placement_offset_x_m: 0.0
   placement_offset_y_m: 0.054
-  placement_radius_m: 0.008
+  placement_radius_m: 0.01
 
 # Posições fixas de busca de espaço livre para place_on_table, em milímetros.
 # Coleta e depósito em contêiner continuam usando pickup_recovery.search_positions_mm.

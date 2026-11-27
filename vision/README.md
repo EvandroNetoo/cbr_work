@@ -35,6 +35,15 @@ cannot replace a local tag. It also filters camera outputs, tag TF frames and
 the debug image. Without the camera-to-base TF, tags are ignored because their
 Y cannot be checked.
 
+All detector modes, including AprilTag-only goals, first request the camera-to-base
+TF at the image timestamp. If that lookup fails, they try the latest available
+TF, then the last valid transform from the same analysis goal. This assumes the
+arm and base remain stationary during the analysis. The cached transform is
+reset for each new goal. If all three sources are unavailable, the frame is not
+counted in `frames_with_base_transform`; an empty detection list from that frame
+is not evidence that a tag is absent. AprilTag-only goals do not enable HSV or
+table detection to use this fallback.
+
 The AprilTag detector reads narrow bands outside all four detected tag edges.
 The bands start at the detected edges of the 32 mm tag, include its white
 margin, and use small HSV crops of the rectified camera image. They come from

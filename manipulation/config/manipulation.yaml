@@ -45,10 +45,10 @@ manipulation_server:
     precision_correction.cube_size_m: 0.042
     precision_correction.approach_clearance_m: 0.03
     # Curso após o contato nominal (a aproximação livre é somada ao movimento).
-    precision_correction.push_distance_m: 0.0175
+    precision_correction.push_distance_m: 0.0165
     # Distância horizontal entre o TCP e a superfície de contato da garra fechada.
     precision_correction.pusher_radius_m: 0.005
     # TCP na altura do centro do cubo; ajuste vertical para calibrar o contato.
-    precision_correction.tcp_z_offset_m: -0.013
+    precision_correction.tcp_z_offset_m: -0.012
     precision_correction.velocity_scale: 0.3
     precision_correction.acceleration_scale: 0.5

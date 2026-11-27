@@ -1060,7 +1060,7 @@ def test_apriltag_negative_observation_validates_tf_without_detected_poses(empty
 def test_empty_apriltag_frame_with_unavailable_tf_is_not_a_valid_negative_observation():
     analyzer, session, message, detections, transform, _ = _apriltag_frame_fixture()
     detections.clear()
-    session.last_base_transform = transform
+    assert session.last_base_transform is None
     lookups = []
     def unavailable(*args, **kwargs):
         lookups.append(args)
@@ -1069,11 +1069,63 @@ def test_empty_apriltag_frame_with_unavailable_tf_is_not_a_valid_negative_observ
 
     analyzer._process_image(message)
 
-    assert len(lookups) == 1
+    assert len(lookups) == 2
     assert session.frames_processed == 1
     assert session.frames_with_base_transform == 0
     assert not session.best_base
 
+
+
+@pytest.mark.parametrize('fallback', ['latest', 'session'])
+@pytest.mark.parametrize('empty', [False, True])
+def test_apriltag_only_frame_uses_tf_fallback_without_enabling_other_detectors(fallback, empty):
+    analyzer, session, message, detections, transform, _ = _apriltag_frame_fixture()
+    message.header.stamp.sec = 123
+    transform.transform.translation.x = .012
+    if empty:
+        detections.clear()
+    if fallback == 'session':
+        # Acquire the cached transform from a real earlier frame of this goal.
+        analyzer._process_image(message)
+    lookups = []
+    def lookup(*args, **kwargs):
+        lookups.append(args)
+        if len(lookups) == 1 or fallback == 'session':
+            raise TransformException('TF temporariamente indisponível')
+        return transform
+    analyzer.tf_buffer = SimpleNamespace(lookup_transform=lookup)
+
+    analyzer._process_image(message)
+
+    assert session.requested_detectors == AnalyzeScene.Goal.APRILTAGS
+    assert len(lookups) == 2
+    assert lookups[0][2] == message.header.stamp
+    assert lookups[1][2].nanoseconds == 0
+    assert session.frames_with_base_transform == (2 if fallback == 'session' else 1)
+    if empty:
+        assert not session.best_base
+    else:
+        assert session.best_base[1].pose.position.x == pytest.approx(.012)
+    assert session.last_base_transform == transform
+
+
+def test_new_apriltag_session_does_not_inherit_previous_goal_tf():
+    analyzer, previous, message, _detections, _transform, _ = _apriltag_frame_fixture()
+    analyzer._process_image(message)
+    assert previous.last_base_transform is not None
+    current = Session(goal_handle=previous.goal_handle, duration=1,
+                      requested_detectors=AnalyzeScene.Goal.APRILTAGS)
+    analyzer.session = current
+    def unavailable(*_args, **_kwargs):
+        raise TransformException('no TF')
+    analyzer.tf_buffer = SimpleNamespace(lookup_transform=unavailable)
+
+    analyzer._process_image(message)
+
+    assert current.frames_processed == 1
+    assert current.frames_with_base_transform == 0
+    assert current.last_base_transform is None
+    assert not current.best_base
 
 def test_frame_preserves_distinct_ids_at_the_same_height():
     analyzer, session, message, detections, _, transforms = _apriltag_frame_fixture()

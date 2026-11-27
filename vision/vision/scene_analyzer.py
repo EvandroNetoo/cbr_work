@@ -1214,14 +1214,15 @@ class SceneAnalyzer(
                     self.base_frame, camera_frame, message.header.stamp,
                     timeout=Duration())
             except TransformException:
-                if active_detectors & (TABLE_SURFACE | CONTAINERS_HSV):
-                    try:
-                        # The arm remains stationary during one analysis goal.
-                        base_transform = tf_buffer.lookup_transform(
-                            self.base_frame, camera_frame, Time(),
-                            timeout=Duration())
-                    except TransformException:
-                        base_transform = session.last_base_transform
+                try:
+                    # The arm remains stationary during one analysis goal.
+                    # Apply the same fallback to AprilTag-only frames: image
+                    # timestamps can arrive before the matching TF is available.
+                    base_transform = tf_buffer.lookup_transform(
+                        self.base_frame, camera_frame, Time(),
+                        timeout=Duration())
+                except TransformException:
+                    base_transform = session.last_base_transform
             if base_transform is not None:
                 session.last_base_transform = copy.deepcopy(base_transform)
                 for index, (item, pose_camera) in enumerate(
