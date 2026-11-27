@@ -11,7 +11,7 @@ vl53_distance_action:
     sensor.mux_address: 112
     sensor.right.channel: 0
     # se aumentar o valor, o sensor direito se afasta mais da parede
-    sensor.right.offset_mm: 82
+    sensor.right.offset_mm: 80
     sensor.left.channel: 1
     sensor.left.offset_mm: 80
     sensor.raw_min_mm: 0

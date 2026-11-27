@@ -80,7 +80,7 @@ pickup_recovery:
   stack_preferred_tag_y_m: -0.22
   # Alvo da tag de referência PP no referencial do braço; calibrar com o offset.
   precision_preferred_tag_x_m: 0.0
-  precision_preferred_tag_y_m: -0.100
+  precision_preferred_tag_y_m: -0.28
   wall_tolerance_mm: 5
   travel_tolerance_mm: 5
   timeout_s: 15.0
