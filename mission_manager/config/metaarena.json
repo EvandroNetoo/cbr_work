@@ -7,137 +7,167 @@
       "tipo": "WORKSTATION",
       "altura_cm": 5,
       "lado_marcado": true,
+      "dist_start_m": 1.68,
+      "dist_finish_m": 1.68,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "WS_2",
       "tipo": "WORKSTATION",
       "altura_cm": 10,
       "lado_marcado": true,
+      "dist_start_m": 3.38,
+      "dist_finish_m": 3.38,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "WS_3",
       "tipo": "WORKSTATION",
       "altura_cm": 15,
       "lado_marcado": true,
+      "dist_start_m": 2.72,
+      "dist_finish_m": 2.72,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "WS_4",
       "tipo": "WORKSTATION",
       "altura_cm": 15,
       "lado_marcado": true,
+      "dist_start_m": 3.76,
+      "dist_finish_m": 3.76,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 3,
-      "empilhamento": true,
-      "tag_referencia": 200
+      "empilhamento": false
     },
     {
       "id": "WS_5",
       "tipo": "WORKSTATION",
       "altura_cm": 10,
       "lado_marcado": true,
+      "dist_start_m": 2.38,
+      "dist_finish_m": 2.38,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": true,
+      "max_pilha": 3,
+      "tag_referencia": 200
     },
     {
       "id": "WS_6",
       "tipo": "WORKSTATION",
       "altura_cm": 10,
       "lado_marcado": false,
+      "dist_start_m": 2.64,
+      "dist_finish_m": 2.64,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "WS_7",
       "tipo": "WORKSTATION",
       "altura_cm": 5,
       "lado_marcado": false,
+      "dist_start_m": 3.02,
+      "dist_finish_m": 3.02,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "WS_8",
       "tipo": "WORKSTATION",
       "altura_cm": 10,
       "lado_marcado": false,
+      "dist_start_m": 4.7,
+      "dist_finish_m": 4.7,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "WS_9",
       "tipo": "WORKSTATION",
       "altura_cm": 15,
       "lado_marcado": false,
+      "dist_start_m": 4.38,
+      "dist_finish_m": 4.38,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "WS_10",
       "tipo": "WORKSTATION",
       "altura_cm": 15,
       "lado_marcado": false,
+      "dist_start_m": 3.55,
+      "dist_finish_m": 3.55,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "SH_1",
       "tipo": "SHELF",
       "altura_cm": null,
       "lado_marcado": true,
+      "dist_start_m": 4.51,
+      "dist_finish_m": 4.51,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "SH_2",
       "tipo": "SHELF",
       "altura_cm": null,
       "lado_marcado": true,
+      "dist_start_m": 6.44,
+      "dist_finish_m": 6.44,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "SH_3",
       "tipo": "SHELF",
       "altura_cm": null,
       "lado_marcado": false,
+      "dist_start_m": 5.63,
+      "dist_finish_m": 5.63,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "SH_4",
       "tipo": "SHELF",
       "altura_cm": null,
       "lado_marcado": false,
+      "dist_start_m": 7.17,
+      "dist_finish_m": 7.17,
       "niveis": 2,
       "cavidades": 0,
-      "max_pilha": 0
+      "empilhamento": false
     },
     {
       "id": "PP_1",
       "tipo": "PRECISION",
       "altura_cm": null,
       "lado_marcado": true,
+      "dist_start_m": 5.5,
+      "dist_finish_m": 5.5,
       "niveis": 2,
       "cavidades": 7,
-      "max_pilha": 0,
+      "empilhamento": false,
       "slot_tags": [
         101,
         102,
@@ -153,9 +183,11 @@
       "tipo": "PRECISION",
       "altura_cm": null,
       "lado_marcado": false,
+      "dist_start_m": 5.71,
+      "dist_finish_m": 5.71,
       "niveis": 2,
       "cavidades": 7,
-      "max_pilha": 0,
+      "empilhamento": false,
       "slot_tags": [
         101,
         102,
