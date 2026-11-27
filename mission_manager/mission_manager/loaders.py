@@ -585,7 +585,7 @@ def load_arena(path: str | Path) -> Arena:
     pp_config = PrecisionPerceptionConfig(**{
         key: _number(pp_raw.get(key, getattr(pp_defaults, key)),
                      f'arena.precision_perception.{key}',
-                     positive=key == 'occupancy_radius_m')
+                     positive=key in {'occupancy_radius_m', 'placement_radius_m'})
         for key in pp_defaults.__dataclass_fields__})
     return Arena(
         precision_perception=pp_config,

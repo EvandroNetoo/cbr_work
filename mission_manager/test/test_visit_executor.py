@@ -89,7 +89,6 @@ def simulated_manager(plan, visible=None, *, align_before_manipulation=False):
     manager = MissionManager.__new__(MissionManager)
     manager._precision_placement_cycles = 2
     manager._manipulation_parameters_client = SimulatedParameterClient()
-    manager._precision_alignment_distance_m = 0.25
     manager._clear_navigation_costmaps = lambda: None
     manager._arena = load_arena(Path(__file__).parents[1] / 'config' / 'arena.yaml')
     # Tests choose this behavior explicitly, independently of the robot's YAML default.

@@ -157,7 +157,6 @@ class MissionManager(PrecisionRuntime, Node):
             'retrieve_max_attempts': 2,
             'mission_recovery_rounds': 1,
             'precision_placement.max_cycles': 2,
-            'precision_placement.alignment_distance_m': 0.25,
             'camera_capture_service': '/camera/set_capture',
             'vision_led_hold_off_service': '/vision/hold_led_off',
             'vision_led_service': '/base_hardware/set_vision_led',
@@ -179,10 +178,6 @@ class MissionManager(PrecisionRuntime, Node):
             'precision_placement.max_cycles')
         if self._precision_placement_cycles < 1:
             raise ConfigurationError('precision_placement.max_cycles deve ser pelo menos 1.')
-        self._precision_alignment_distance_m = self._nonnegative_float_parameter(
-            'precision_placement.alignment_distance_m')
-        if self._precision_alignment_distance_m <= 0.0:
-            raise ConfigurationError('precision_placement.alignment_distance_m deve ser positivo.')
         self._navigation_pose_recovery_wait_s = (
             self._nonnegative_float_parameter(
                 'navigation_pose_recovery_wait_s'))

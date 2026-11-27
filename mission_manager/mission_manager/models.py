@@ -146,6 +146,9 @@ class PrecisionPerceptionConfig:
     slot_offset_x_m: float = 0.0
     slot_offset_y_m: float = 0.0675
     occupancy_radius_m: float = 0.025
+    placement_offset_x_m: float = 0.0
+    placement_offset_y_m: float = 0.0675
+    placement_radius_m: float = 0.02
 
 
 @dataclass(frozen=True)

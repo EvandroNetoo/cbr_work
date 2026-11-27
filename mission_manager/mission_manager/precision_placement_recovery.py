@@ -1,9 +1,8 @@
-"""Post-release PP checks and bounded correction sessions, without cargo transfers."""
+"""Post-release PP tilt/alignment checks and bounded correction sessions."""
 
 import copy
 from dataclasses import dataclass, replace
 import math
-from types import SimpleNamespace
 
 from interfaces.action import AnalyzeScene, CorrectPrecisionPlacement
 from rcl_interfaces.msg import ParameterType
@@ -106,8 +105,37 @@ class PrecisionPlacementRecovery(MissionResilience):
         self.get_logger().info(
             f'PP: verificação do cubo {tag_id}: inclinação={geometry.tilt_deg:.2f}°, '
             f'limiar={threshold:.2f}°; '
-            + ('correção necessária.' if geometry.poses else 'colocação aceita.'))
+            + ('correção necessária.' if geometry.poses else 'cubo nivelado; verificar alinhamento.'))
         return detection, geometry
+
+    def _precision_placement_ok(self, step, detection, geometry):
+        # Tilt always wins: do not require the reference or test XY before pushing.
+        if detection is None:
+            return True
+        if geometry.poses:
+            return False
+        scene = self._last_pp_scene
+        reference = scene[3].get(step.reference_tag_id) if scene is not None else None
+        if reference is None:
+            self.get_logger().info(
+                f'PP: cubo {step.tag_id} visível, mas referência {step.reference_tag_id} '
+                'ausente; depósito incorreto, recolher e depositar novamente.')
+            return False
+        if reference.header.frame_id != 'arm_base_link':
+            raise StepFailed('Verificação de alinhamento PP exige referência em arm_base_link.')
+        config = self._arena.precision_perception
+        ref, obj = reference.pose.position, detection.pose.position
+        x = ref.x + config.placement_offset_x_m
+        y = ref.y + config.placement_offset_y_m
+        distance = math.hypot(obj.x - x, obj.y - y)
+        if not math.isfinite(distance):
+            raise StepFailed('PP: posição não finita na verificação de alinhamento.')
+        aligned = distance <= config.placement_radius_m
+        self.get_logger().info(
+            f'PP: alinhamento do cubo {step.tag_id} com referência {step.reference_tag_id}: '
+            f'erro XY={distance:.4f} m, raio={config.placement_radius_m:.4f} m; '
+            + ('colocação aceita.' if aligned else 'recolher e depositar novamente.'))
+        return aligned
 
     @staticmethod
     def _precision_front_high(detection, geometry):
@@ -116,16 +144,6 @@ class PrecisionPlacementRecovery(MissionResilience):
         p = detection.pose.position
         dx, dy, _ = geometry.direction
         return dx*p.x + dy*p.y > 1e-9
-
-    def _precision_align_for_push(self, step, detection):
-        config = replace(
-            self._area_pickup_config(),
-            preferred_tag_x_m=0.0,
-            preferred_tag_y_m=-self._precision_alignment_distance_m)
-        self._recover_pick(SimpleNamespace(detected_pose=SimpleNamespace(pose=detection.pose)),
-                           step, alignment_only=True, config=config)
-        # Compute the push from a fresh detection at the position actually reached.
-        return self._precision_observe_cube(step.tag_id)
 
     def _precision_push(self, step, detection, timeout):
         known, held, _cargo = self._world_state.snapshot()
@@ -153,7 +171,7 @@ class PrecisionPlacementRecovery(MissionResilience):
         """Preserve inventory transitions while placing back into the same slot."""
         self._check_canceled()
         pick = Step(f'{step.step_id}_correction_pick_{cycle}', 'pick', tag_id=step.tag_id)
-        # A tilted cube may be at the correct XY slot. Do not apply the
+        # A tilted or misaligned cube may still count as occupying its slot. Do not apply the
         # organizer's optimization that skips picking an already correct pair.
         skip_tag = getattr(self, '_pp_skip_correct_pick_tag', None)
         self._pp_skip_correct_pick_tag = None
@@ -184,7 +202,7 @@ class PrecisionPlacementRecovery(MissionResilience):
         self._precision_correction_active = True
         try:
             detection, geometry = self._precision_observe_cube(tag_id)
-            if detection is None or not geometry.poses:
+            if self._precision_placement_ok(step, detection, geometry):
                 self._clear_precision_pending(key)
                 return
             if not initial_place_done:
@@ -192,29 +210,31 @@ class PrecisionPlacementRecovery(MissionResilience):
                 detection, geometry = self._precision_observe_cube(tag_id)
             for cycle in range(1, self._precision_placement_cycles + 1):
                 self._check_canceled()
-                if detection is None or not geometry.poses:
+                if self._precision_placement_ok(step, detection, geometry):
                     self._clear_precision_pending(key)
                     return
-                self.get_logger().info(
-                    f'PP: cubo {tag_id} inclinado {geometry.tilt_deg:.2f}°, '
-                    f'ciclo {cycle}/{self._precision_placement_cycles}.')
-                front_high = self._precision_front_high(detection, geometry)
-                if front_high:
-                    detection, geometry = self._precision_align_for_push(step, detection)
-                    if detection is None or not geometry.poses:
-                        self._clear_precision_pending(key)
-                        return
-                self._precision_push(step, detection, timeout)
-                detection, geometry = self._precision_observe_cube(tag_id)
-                if detection is None or not geometry.poses:
-                    self._clear_precision_pending(key)
-                    return
+                if geometry.poses:
+                    self.get_logger().info(
+                        f'PP: cubo {tag_id} inclinado {geometry.tilt_deg:.2f}°, '
+                        f'ciclo {cycle}/{self._precision_placement_cycles}.')
+                    if self._precision_front_high(detection, geometry):
+                        self.get_logger().info(
+                            f'PP: cubo {tag_id} com lado próximo do robô elevado; '
+                            'recolher e depositar novamente.')
+                    else:
+                        self._precision_push(step, detection, timeout)
+                        detection, geometry = self._precision_observe_cube(tag_id)
+                        if self._precision_placement_ok(step, detection, geometry):
+                            self._clear_precision_pending(key)
+                            return
                 if cycle < self._precision_placement_cycles:
                     self._precision_repick_and_place(step, timeout, cycle + 1)
                     detection, geometry = self._precision_observe_cube(tag_id)
+            reason = (f'inclinado ({geometry.tilt_deg:.2f}°)' if geometry.poses
+                      else 'desalinhado')
             self._defer_precision_placement(step,
-                f'Cubo ainda inclinado após {self._precision_placement_cycles} ciclos '
-                f'({geometry.tilt_deg:.2f}°); correção pendente na referência {step.reference_tag_id}.')
+                f'Cubo ainda {reason} após {self._precision_placement_cycles} ciclos; '
+                f'correção pendente na referência {step.reference_tag_id}.')
         except (MissionCanceled, ActionUncertain, RetrieveFailed):
             raise
         except Exception as error:

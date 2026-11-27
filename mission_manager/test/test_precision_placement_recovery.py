@@ -50,7 +50,9 @@ def manager_for_checks(scenes):
             raise item
         result = AnalyzeScene.Result()
         result.frames_processed = result.frames_with_base_transform = 10
-        result.best_apriltags_base = [detection(101)] + ([] if item is None else [item])
+        reference = detection(101)
+        reference.pose.position.y = -.25 - manager._arena.precision_perception.placement_offset_y_m
+        result.best_apriltags_base = [reference] + ([] if item is None else [item])
         return result
 
     def push(goal):
@@ -213,27 +215,6 @@ def test_second_deposit_level_skips_second_push():
     assert not manager._mission_failures
 
 
-def test_front_high_aligns_to_25cm_then_reobserves_before_push():
-    initial = cube(roll=10, pitch=0, y=-.22)
-    aligned = cube(roll=10, pitch=0, y=-.25)
-    manager, step, events = manager_for_checks([initial, aligned, cube(pitch=0)])
-    alignments = []
-    recover = manager._recover_pick
-
-    def align(result, step, **kwargs):
-        config = kwargs['config']
-        alignments.append(config)
-        events.append(('align', config.preferred_tag_y_m))
-        return recover(result, step, **kwargs)
-
-    manager._recover_pick = align
-    manager._verify_precision_placement(step, 7, 1.)
-    assert [e[0] for e in events] == ['verify', 'align', 'verify', 'push', 'verify']
-    assert alignments[0].preferred_tag_x_m == 0
-    assert alignments[0].preferred_tag_y_m == -.25
-    assert manager._correct_precision_client.goals[0].observed_detection == aligned
-
-
 @pytest.mark.parametrize('roll,pitch,yaw,expected', [
     (10, 0, 0, True), (-10, 0, 0, False), (0, 10, 0, False),
     (0, 10, -90, True), (0, 10, 90, False), (7, 5, 35, True),
@@ -243,20 +224,6 @@ def test_front_high_uses_complete_orientation_in_arm_frame(roll, pitch, yaw, exp
     geometry = plan_correction(item.pose, CorrectionConfig())
     manager, _step, _events = manager_for_checks([])
     assert manager._precision_front_high(item, geometry) is expected
-
-
-@pytest.mark.parametrize('x,y', [(0.012, -.23), (0.0, -.22)])
-def test_alignment_uses_fresh_detection_even_outside_target_tolerances(x, y):
-    fresh = cube(roll=10, pitch=0, y=y)
-    fresh.pose.position.x = x
-    manager, step, events = manager_for_checks([
-        cube(roll=10, pitch=0, y=-.22), fresh, cube(pitch=0)])
-    manager._recover_pick = lambda *_args, **_kwargs: None
-    manager._verify_precision_placement(step, 7, 1.)
-    assert len(manager._correct_precision_client.goals) == 1
-    assert manager._correct_precision_client.goals[0].observed_detection == fresh
-    assert not manager._precision_pending()
-    assert not manager._mission_failures
 
 
 @pytest.mark.parametrize('failure', [MissionCanceled('cancel'), ActionUncertain('timeout')])
@@ -457,3 +424,158 @@ def test_real_organization_continues_route_then_revisits_only_tilted_cube(resolv
     assert bool(manager._precision_pending()) is (not resolve_on_revisit)
     assert bool(manager._mission_failures) is (not resolve_on_revisit)
     assert manager._world_state.snapshot() == (True, EMPTY, {'left': EMPTY, 'right': EMPTY})
+
+
+def misaligned_cube():
+    item = cube(pitch=0)
+    item.pose.position.x = .06
+    return item
+
+
+def test_level_misaligned_cube_is_repicked_without_push():
+    manager, step, events = manager_for_checks([misaligned_cube(), cube(pitch=0)])
+    manager._verify_precision_placement(step, 7, 1.)
+    assert [e[0] for e in events if e[0] in {'push', 'pick', 'replace'}] == [
+        'pick', 'replace']
+    assert not manager._precision_pending()
+    assert manager._world_state.snapshot()[:2] == (True, EMPTY)
+
+
+def test_tilt_wins_then_misalignment_after_push_causes_redeposit():
+    tilted = misaligned_cube()
+    tilted.pose.orientation = cube().pose.orientation
+    tilted.pose.position.x = -.06  # Keep the low front; no base alignment before pushing.
+    manager, step, events = manager_for_checks([
+        tilted, misaligned_cube(), cube(pitch=0)])
+    manager._verify_precision_placement(step, 7, 1.)
+    actions = [e[0] for e in events if e[0] in {'push', 'pick', 'replace'}]
+    assert actions == ['push', 'pick', 'replace']
+    assert not manager._precision_pending()
+
+
+@pytest.mark.parametrize('cycles', [1, 2, 3])
+def test_persistent_misalignment_shares_cycle_budget_and_becomes_pending(cycles):
+    manager, step, events = manager_for_checks([misaligned_cube()])
+    manager._precision_placement_cycles = cycles
+    manager._verify_precision_placement(step, 7, 1.)
+    assert not manager._correct_precision_client.goals
+    assert len(manager._pick_client.goals) == cycles - 1
+    assert len(manager._place_precision_client.goals) == cycles - 1
+    assert ('PP_1', 7) in manager._precision_pending()
+    assert 'desalinhado' in manager._mission_failures[0][1]
+
+
+def test_revisit_repicks_level_misaligned_cube_and_clears_pending():
+    manager, step, events = manager_for_checks([misaligned_cube(), cube(pitch=0)])
+    manager._defer_precision_placement(step, 'desalinhado')
+    manager._verify_precision_placement(step, 7, 1., initial_place_done=False)
+    assert len(manager._pick_client.goals) == len(manager._place_precision_client.goals) == 1
+    assert not manager._precision_pending()
+    assert not manager._mission_failures
+
+
+@pytest.mark.parametrize('tilted', [False, True])
+def test_missing_reference_never_bypasses_alignment_but_tilt_can_still_push(tilted):
+    manager, step, events = manager_for_checks([cube() if tilted else cube(pitch=0)])
+    original = manager._vision_client.responder
+    def observe(goal):
+        result = original(goal)
+        result.best_apriltags_base = [tag for tag in result.best_apriltags_base if tag.id != 101]
+        return result
+    manager._vision_client.responder = observe
+    manager._precision_placement_cycles = 1
+    manager._verify_precision_placement(step, 7, 1.)
+    assert len(manager._correct_precision_client.goals) == int(tilted)
+    assert not manager._pick_client.goals
+    assert ('PP_1', 7) in manager._precision_pending()
+
+
+@pytest.mark.parametrize('tilted', [False, True])
+def test_visible_cube_without_reference_is_repicked_with_tilt_treated_first(tilted):
+    manager, step, events = manager_for_checks(
+        [cube(), cube(pitch=0)] if tilted else [cube(pitch=0)])
+    original = manager._vision_client.responder
+    observations = 0
+    def observe(goal):
+        nonlocal observations
+        observations += 1
+        result = original(goal)
+        # Reference becomes visible again during recovery/placement search.
+        if observations <= (2 if tilted else 1):
+            result.best_apriltags_base = [
+                tag for tag in result.best_apriltags_base if tag.id != 101]
+        return result
+    manager._vision_client.responder = observe
+    manager._verify_precision_placement(step, 7, 1.)
+    actions = [event[0] for event in events if event[0] in {'push', 'pick', 'replace'}]
+    assert actions == (['push'] if tilted else []) + ['pick', 'replace']
+    assert not manager._precision_pending()
+    assert not manager._mission_failures
+    assert manager._world_state.snapshot()[:2] == (True, EMPTY)
+
+
+def test_no_cube_and_no_reference_in_valid_scene_still_accepts_placement():
+    manager, step, events = manager_for_checks([None])
+    original = manager._vision_client.responder
+    def observe(goal):
+        result = original(goal)
+        result.best_apriltags_base = []
+        return result
+    manager._vision_client.responder = observe
+    manager._verify_precision_placement(step, 7, 1.)
+    assert not manager._pick_client.goals
+    assert not manager._correct_precision_client.goals
+    assert not manager._precision_pending()
+    assert not manager._mission_failures
+
+
+@pytest.mark.parametrize('dx,dy,accepted', [(0., 0., True), (.02, 0., True),
+                                          (.0201, 0., False), (.015, .015, False)])
+def test_alignment_uses_own_xy_offsets_and_circle_independent_of_occupancy(dx, dy, accepted):
+    item = cube(pitch=0)
+    manager, step, _events = manager_for_checks([item])
+    config = manager._arena.precision_perception
+    manager._arena = replace(manager._arena, precision_perception=replace(
+        config, slot_offset_x_m=10., slot_offset_y_m=10., occupancy_radius_m=10.,
+        placement_offset_x_m=.01, placement_radius_m=.02))
+    item.pose.position.x = .01 + dx
+    item.pose.position.y += dy
+    detection, geometry = manager._precision_observe_cube(7)
+    assert manager._precision_placement_ok(step, detection, geometry) is accepted
+
+
+@pytest.mark.parametrize('roll,pitch,yaw,repick', [
+    (10, 0, 0, True), (-10, 0, 0, False), (0, 10, 0, False),
+    (0, 10, -90, True), (0, 10, 90, False), (7, 5, 35, True),
+])
+def test_tilt_direction_selects_redeposit_or_push_without_pre_push_alignment(
+        roll, pitch, yaw, repick):
+    manager, step, events = manager_for_checks([
+        cube(roll=roll, pitch=pitch, yaw=yaw), cube(pitch=0)])
+    recover_pick = manager._recover_pick
+    def recover(*args, **kwargs):
+        assert not kwargs.get('alignment_only', False)
+        return recover_pick(*args, **kwargs)
+    manager._recover_pick = recover
+    manager._verify_precision_placement(step, 7, 1.)
+    actions = [event[0] for event in events if event[0] in {'push', 'pick', 'replace'}]
+    assert actions == (['pick', 'replace'] if repick else ['push'])
+    assert len(manager._correct_precision_client.goals) == int(not repick)
+    assert len(manager._pick_client.goals) == len(manager._place_precision_client.goals) == int(repick)
+    assert not manager._precision_pending()
+    assert not manager._mission_failures
+    assert manager._world_state.snapshot()[:2] == (True, EMPTY)
+
+
+@pytest.mark.parametrize('cycles', [1, 2, 3])
+@pytest.mark.parametrize('revisit', [False, True])
+def test_persistent_front_high_uses_redeposit_budget_without_push(cycles, revisit):
+    manager, step, events = manager_for_checks([cube(roll=10, pitch=0)])
+    manager._precision_placement_cycles = cycles
+    manager._verify_precision_placement(step, 7, 1., initial_place_done=not revisit)
+    assert not manager._correct_precision_client.goals
+    assert len(manager._pick_client.goals) == cycles - 1 + int(revisit)
+    assert len(manager._place_precision_client.goals) == cycles - 1 + int(revisit)
+    assert ('PP_1', 7) in manager._precision_pending()
+    assert len(manager._mission_failures) == 1
+    assert manager._world_state.snapshot()[:2] == (True, EMPTY)

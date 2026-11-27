@@ -632,3 +632,19 @@ def test_pp_search_preserves_normal_and_safety_list_order(current_lateral):
         (200, 0), (200, 325), (200, -325),
         (100, -125), (100, 125), (100, 0),
     ]
+
+
+@pytest.mark.parametrize('key,value', [
+    ('placement_radius_m', 0), ('placement_radius_m', -0.01),
+    ('placement_radius_m', float('inf')), ('placement_offset_x_m', float('nan')),
+    ('placement_offset_y_m', float('inf')),
+])
+def test_invalid_placement_geometry_is_rejected(tmp_path, key, value):
+    import yaml
+    path = Path(__file__).parents[1] / 'config/arena.yaml'
+    data = yaml.safe_load(path.read_text())
+    data['precision_perception'][key] = value
+    target = tmp_path / 'arena.yaml'
+    target.write_text(yaml.safe_dump(data))
+    with pytest.raises(ConfigurationError, match=key):
+        load_arena(target)

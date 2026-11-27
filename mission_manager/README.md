@@ -1186,7 +1186,7 @@ e depósitos preservam o histórico da varredura: a origem conhecida é marcada
 como liberada após coleta confirmada, a posição antiga do objeto é removida e
 o destino recebe o objeto após depósito confirmado. Esses efeitos atualizam
 a ocupação esperada, sem transformar uma imagem antiga em pose válida de pick.
-Depois do depósito, uma nova análise verifica a inclinação do cubo recém-colocado
+Depois do depósito, uma nova análise verifica a inclinação e o alinhamento do cubo recém-colocado
 e executa o ciclo de correção descrito abaixo. A seleção pode então seguir ao
 próximo ponto ainda não analisado. Só após esgotar os
 pontos restantes revisita as posições antigas uma vez, se ainda houver pares
@@ -1291,7 +1291,7 @@ número e contendo apenas letras ASCII, números, hífen e sublinhado.
 Após atualizar a interface `ExecuteMission`, recompile `interfaces` e
 `mission_manager` também nos computadores que enviam essa action e reinicie os nós.
 
-### Verificação e correção de inclinação na PP
+### Verificação e correção de inclinação e alinhamento na PP
 
 Após cada `place_on_precision_table` confirmado, tanto em entregas explícitas
 quanto na organização por `final_state`, o gerenciador analisa novamente
@@ -1302,27 +1302,49 @@ Depósitos no fallback da mesa comum não acionam a correção PP.
 
 A inclinação usa a mesma geometria de `CorrectPrecisionPlacement`: normal da
 face superior em `arm_base_link`, aceitando os dois sentidos do eixo Z da tag.
-Yaw sozinho não provoca correção. Acima do limiar, o gerenciador chama
+Yaw sozinho não provoca correção. Acima do limiar, quando o lado mais próximo
+do robô está elevado, recolhe o cubo e deposita novamente no mesmo slot, seguindo
+o tratamento de cubo fora do raio. A identificação dessa direção usa a normal
+completa, incluindo yaw, e a direção horizontal do cubo para a origem do braço.
+
+Nas demais direções de inclinação, o gerenciador chama
 `/manipulation/correct_precision_placement` com a detecção dessa análise e faz
-uma nova análise após o empurrão. Não altera o inventário durante o empurrão.
+uma nova análise após o empurrão. O empurrão não altera o inventário.
 
-O empurrão pode ocorrer em qualquer direção. Quando o lado mais próximo do
-robô está elevado, antes de empurrar a base centraliza a tag em X e a posiciona
-em Y = −0,25 m no referencial do braço. A identificação usa a normal completa,
-incluindo yaw, e a direção horizontal do cubo para a origem do braço. O
-alinhamento respeita os limites e a proteção do movimento de base. Há uma nova
-análise após o alinhamento; as poses do empurrão usam essa nova detecção na
-posição realmente alcançada, sem exigir que a tag esteja nas tolerâncias do
-alvo de alinhamento. Outras inclinações não pedem esse alinhamento.
+A inclinação tem prioridade sobre o alinhamento XY. Quando o cubo está nivelado,
+a mesma análise precisa conter a tag do cubo e sua referência. A verificação usa
+um ponto deslocado da referência no plano XY de `arm_base_link`, como a checagem
+de ocupação, mas com parâmetros próprios em `config/arena.yaml`:
 
-Se a tag reaparecer ainda inclinada após o empurrão, recolhe o mesmo cubo e
-deposita novamente no mesmo `reference_tag_id`. A posição da próxima correção
+```yaml
+precision_perception:
+  placement_offset_x_m: 0.0
+  placement_offset_y_m: 0.0525
+  placement_radius_m: 0.02
+```
+
+O ponto é `(ref.x + placement_offset_x_m, ref.y + placement_offset_y_m)`.
+O offset Y define o comprimento e sentido da linha a partir da referência
+(+Y segue a mesma convenção de `slot_offset_y_m`); o offset X ajusta o paralelo.
+O centro da tag do cubo deve ficar dentro do círculo XY de `placement_radius_m`
+nesse ponto. Não compara yaw das tags nem usa Z nessa checagem, mantendo a
+geometria da ocupação. Esses valores são independentes de `slot_offset_*` e
+`occupancy_radius_m`; calibre-os para o depósito correto. O raio deve ser positivo.
+Se a tag do cubo aparecer, mas a referência de apoio não, considera o depósito
+incorreto e segue o mesmo recolhimento/redepósito de um cubo fora do raio. A
+inclinação mantém prioridade: se o lado próximo do robô estiver elevado, recolhe
+e deposita novamente; nas demais direções, empurra e analisa novamente antes de
+aplicar essa regra. Tag do cubo ausente em análise válida continua
+seguindo a regra de aceitação descrita acima.
+
+Se a tag reaparecer ainda inclinada após o empurrão, ou estiver nivelada fora do
+raio configurado, recolhe o mesmo cubo e deposita novamente no mesmo
+`reference_tag_id`. Cubo nivelado e desalinhado não recebe empurrão. A posição da próxima correção
 sempre vem de uma análise posterior ao novo depósito. Os parâmetros ROS em
 `config/mission_manager.yaml` são:
 
 ```yaml
 precision_placement.max_cycles: 2
-precision_placement.alignment_distance_m: 0.25
 ```
 
 O depósito original conta como o primeiro ciclo. Cada ciclo pode empurrar uma
@@ -1334,7 +1356,7 @@ de uma tag visível, incluindo alterações feitas em execução. O goal da acti
 não recebe limiar. Falha ao consultar o parâmetro gera uma pendência de
 verificação; o gerenciador não usa um valor local substituto.
 
-Esgotados os ciclos com inclinação persistente, registra uma pendência por área
+Esgotados os ciclos com inclinação ou desalinhamento persistente, registra uma pendência por área
 e tag, guardando o slot e o ponto da base para revisita. A rota segue para os
 demais cubos e visitas, sem desfazer a entrega no escalonador. Após a rota normal,
 as rodadas adicionais de `mission_recovery_rounds` revisitam somente essas
@@ -1342,9 +1364,10 @@ pendências, junto das demais recuperações já existentes. Isso também funcio
 em planos sem `finish`. Cada cubo recebe sua sessão antes do próximo cubo; uma
 nova rodada só começa após tratar todas as pendências da rodada atual.
 
-Na revisita, faz uma nova análise. Tag ausente ou nivelada resolve a pendência.
-Se ainda estiver inclinada, inicia uma sessão de até `max_cycles` novos
-recolhimentos/depósitos com empurrão e verificação. Ao resolver, remove apenas
+Na revisita, faz uma nova análise. Tag ausente ou cubo nivelado e alinhado resolve
+a pendência. Se ainda estiver inclinado ou desalinhado, inicia uma sessão de até
+`max_cycles` novos recolhimentos/depósitos, verificando inclinação antes do
+alinhamento e empurrando apenas quando necessário. Ao resolver, remove apenas
 a falha correspondente àquela área/tag. Ao esgotar as rodadas, as tags ainda
 pendentes permanecem no relatório de falhas; segue a regra existente que impede
 `finish` enquanto houver falhas. Cancelamento e resultado de action incerto

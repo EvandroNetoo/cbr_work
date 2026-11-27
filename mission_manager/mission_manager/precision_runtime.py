@@ -684,7 +684,7 @@ class PrecisionRuntime(PrecisionPlacementRecovery):
                         self._pp_run_operation(goal_handle, plan, visit, 'store',
                                                tag_id=cube, slot_id=selected_slot)
                         continue
-                    # The post-release check records unresolved tilt separately;
+                    # The post-release check records unresolved tilt/alignment separately;
                     # the physical slot assignment remains valid for scheduling.
                     if target in final and final[target] == cube:
                         verified.add(target)

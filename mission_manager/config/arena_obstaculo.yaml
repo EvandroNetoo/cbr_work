@@ -101,6 +101,11 @@ precision_perception:
   slot_offset_x_m: 0.0
   slot_offset_y_m: 0.0525
   occupancy_radius_m: 0.04
+  # Validação após depósito: ponto XY relativo à referência e raio, em metros.
+  # Independente da ocupação; +Y segue a convenção de slot_offset_y_m.
+  placement_offset_x_m: 0.0
+  placement_offset_y_m: 0.0525
+  placement_radius_m: 0.02
 
 # Posições fixas de busca de espaço livre para place_on_table, em milímetros.
 # Coleta e depósito em contêiner continuam usando pickup_recovery.search_positions_mm.
