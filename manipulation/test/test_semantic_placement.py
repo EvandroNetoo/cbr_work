@@ -1439,8 +1439,9 @@ def test_pp_distinct_ids_never_confuse_release_target(blocked, tag_yaw, target_x
         assert phases == [ManipulationFeedback.OBSERVING, ManipulationFeedback.APPROACHING]
 
 
-@pytest.mark.parametrize('has_previous, visible', [(False, False), (True, False), (True, True)])
-def test_stack_missing_tag_uses_only_supplied_previous_pose(has_previous, visible):
+@pytest.mark.parametrize('use_cube_tag', [True, False])
+@pytest.mark.parametrize('has_previous, visible', [(False, False), (False, True), (True, False), (True, True)])
+def test_stack_missing_tag_uses_only_supplied_previous_pose(has_previous, visible, use_cube_tag):
     server = _operation_only_server()
     phases = []
     server._feedback = lambda _handle, _action, phase, *_: phases.append(phase)
@@ -1450,9 +1451,11 @@ def test_stack_missing_tag_uses_only_supplied_previous_pose(has_previous, visibl
     server._profiles = SimpleNamespace(placements={'stack': profile},
         pickup_profile=lambda _: SimpleNamespace(observation_state='detect_apriltags'))
     server._arm_state = lambda *_: None
-    server.get_parameter = lambda _: SimpleNamespace(value=2.0)
+    server.get_parameter = lambda name: SimpleNamespace(
+        value=use_cube_tag if name == 'stack_use_previous_cube_tag' else 2.0)
     server._analyze_for_operation = lambda *args, **kwargs: ([], [], None)
     def detect(*args):
+        assert not has_previous or use_cube_tag
         if not visible:
             raise RuntimeError('AprilTag 5 não encontrada')
         return (0.03, -0.24, 0.15, 0.0)
@@ -1461,7 +1464,7 @@ def test_stack_missing_tag_uses_only_supplied_previous_pose(has_previous, visibl
     server._release_at_pose = lambda *args: releases.append(args[2])
     goal = StackObject.Goal(support_tag_id=5, has_previous_placed_pose=has_previous)
     goal.previous_placed_pose = _pose()
-    if not has_previous:
+    if not has_previous and not visible:
         with pytest.raises(ObjectNotFound):
             server._execute_stack(SimpleNamespace(request=goal))
         assert not releases
@@ -1469,7 +1472,8 @@ def test_stack_missing_tag_uses_only_supplied_previous_pose(has_previous, visibl
     else:
         server._execute_stack(SimpleNamespace(request=goal))
         pos = releases[0].pose.position
-        expected = (0.03, -0.24, 0.17) if visible else (0.01, -0.02, 0.142)
+        expected = ((0.03, -0.24, 0.17) if visible and (use_cube_tag or not has_previous)
+                    else (0.01, -0.02, 0.142))
         assert (pos.x, pos.y, pos.z) == pytest.approx(expected)
         assert goal.previous_placed_pose.pose.position.z == 0.10
         assert phases == [ManipulationFeedback.OBSERVING, ManipulationFeedback.APPROACHING]

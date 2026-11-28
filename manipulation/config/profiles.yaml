@@ -29,7 +29,7 @@ pickup:
     pre_grasp_base_retreat_m: 0.0
     # Metros: após o pick e o retorno a ready, recua antes de ir para home.
     # 0 desabilita este recuo, independentemente do parâmetro anterior.
-    post_grasp_base_retreat_m: 0.0
+    post_grasp_base_retreat_m: 0.1
     # Velocidade máxima dos avanços/recuos da SH (m/s), independente da rebolada PP.
     base_linear_max_speed_m_s: 0.15
     approach_height_m: 0.08
@@ -118,7 +118,7 @@ placements:
     # 0 pula a elevação após soltar e retorna diretamente à pose de observação.
     retreat_height_m: 0.0
     calibrated_reference: true
-    reference_offset_xyz: [0.0, 0.0, 0.015]
+    reference_offset_xyz: [0.0, 0.0, 0.005]
     yaw_offset_deg: 0.0
     # Tolerância de inclinação na soltura, em graus, independente da coleta
     # e dos outros depósitos. Ex.: 5.0. null mantém o padrão (~11.46 graus).

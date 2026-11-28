@@ -158,6 +158,7 @@ class ManipulationServer(Node):
             'vision_analysis_duration_s': 2.0,
             'table_apriltag_clearance_radius_m': 0.02,
             'table_apriltag_blocking_enabled': True,
+            'stack_use_previous_cube_tag': True,
             'vision_detectors.pick': ['apriltags', 'containers_hsv'],
             'vision_detectors.place_on_table': [
                 'table_surface', 'apriltags', 'containers_hsv'],
@@ -2121,6 +2122,11 @@ class ManipulationServer(Node):
             )
             self._arm_state(observation, 'Preparando câmera para depósito relativo à tag')
             duration = float(self.get_parameter('vision_analysis_duration_s').value)
+            request = goal_handle.request
+            use_previous_pose = (
+                profile_name == 'stack' and request.has_previous_placed_pose
+                and not self.get_parameter('stack_use_previous_cube_tag').value
+            )
             try:
                 tags, _containers, _table = self._analyze_for_operation(
                     operation_name, duration, scene_observation,
@@ -2128,40 +2134,42 @@ class ManipulationServer(Node):
                     apriltag_max_depth_m=(
                         goal_handle.request.apriltag_max_depth_m),
                 )
-                reference_tags = tags
-                request = goal_handle.request
-                x, y, z, yaw = self._motion.pose_da_april_tag(
-                    reference_tags, reference_tag_id, duration)
+                if not use_previous_pose:
+                    x, y, z, yaw = self._motion.pose_da_april_tag(
+                        tags, reference_tag_id, duration)
             except RuntimeError as error:
                 if 'não encontrada' in str(error).lower():
-                    request = goal_handle.request
                     if profile_name == 'stack' and request.has_previous_placed_pose:
-                        release_pose = copy.deepcopy(request.previous_placed_pose)
-                        position = release_pose.pose.position
-                        orientation = release_pose.pose.orientation
-                        if (release_pose.header.frame_id != REFERENCIAL_BASE
-                                or not all(math.isfinite(v) for v in (
-                                    position.x, position.y, position.z,
-                                    orientation.x, orientation.y, orientation.z, orientation.w))
-                                or not math.isclose(sum(v * v for v in (
-                                    orientation.x, orientation.y, orientation.z, orientation.w)),
-                                    1.0, abs_tol=1e-3)):
-                            raise ConfigurationError('Pose anterior de empilhamento inválida.')
-                        dx, dy, dz = profile.missing_tag_offset_xyz
-                        position.x += dx
-                        position.y += dy
-                        position.z += dz
-                        self._feedback(
-                            goal_handle, action_type, ManipulationFeedback.APPROACHING, 0.30,
-                            f'AprilTag {reference_tag_id} ausente; usando último empilhamento '
-                            f'com offset XYZ {profile.missing_tag_offset_xyz} m.',
-                        )
-                        return self._release_at_pose(
-                            goal_handle, action_type, release_pose, profile,
-                            f'empilhamento por pose anterior (AprilTag {reference_tag_id} ausente)',
-                        )
-                    raise ObjectNotFound(str(error)) from error
-                raise
+                        use_previous_pose = True
+                    else:
+                        raise ObjectNotFound(str(error)) from error
+                else:
+                    raise
+            if use_previous_pose:
+                release_pose = copy.deepcopy(request.previous_placed_pose)
+                position = release_pose.pose.position
+                orientation = release_pose.pose.orientation
+                if (release_pose.header.frame_id != REFERENCIAL_BASE
+                        or not all(math.isfinite(v) for v in (
+                            position.x, position.y, position.z,
+                            orientation.x, orientation.y, orientation.z, orientation.w))
+                        or not math.isclose(sum(v * v for v in (
+                            orientation.x, orientation.y, orientation.z, orientation.w)),
+                            1.0, abs_tol=1e-3)):
+                    raise ConfigurationError('Pose anterior de empilhamento inválida.')
+                dx, dy, dz = profile.missing_tag_offset_xyz
+                position.x += dx
+                position.y += dy
+                position.z += dz
+                self._feedback(
+                    goal_handle, action_type, ManipulationFeedback.APPROACHING, 0.30,
+                    f'Usando último empilhamento como referência (AprilTag {reference_tag_id}) '
+                    f'com offset XYZ {profile.missing_tag_offset_xyz} m.',
+                )
+                return self._release_at_pose(
+                    goal_handle, action_type, release_pose, profile,
+                    f'empilhamento por pose anterior (AprilTag {reference_tag_id})',
+                )
             dx, dy, dz = profile.reference_offset_xyz
             release_yaw = normalizar_angulo_de_pegada(yaw) + profile.yaw_offset_deg
             if profile_name == 'precision_table':

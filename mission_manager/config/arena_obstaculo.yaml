@@ -162,6 +162,7 @@ service_areas:
     height_cm: 15
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
     pickup_recovery:
       search_positions_mm: [0, -325, 255]
       safety_search_distance_mm: 225
@@ -175,6 +176,7 @@ service_areas:
     height_cm: 15
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
     pickup_recovery:
       search_positions_mm: [0, -255, 325]
       safety_search_distance_mm: 225
@@ -188,6 +190,7 @@ service_areas:
     height_cm: 10
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
     pickup_recovery:
       search_positions_mm: [0, -255, 255]
       safety_search_distance_mm: 225
@@ -201,6 +204,7 @@ service_areas:
     height_cm: 10
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
     pickup_recovery:
       search_positions_mm: [0, -255, 255]
       safety_search_distance_mm: 225
@@ -237,6 +241,7 @@ service_areas:
     height_cm: 15
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
     pickup_recovery:
       search_positions_mm: [0, -325, 255]
       safety_search_distance_mm: 225
@@ -250,6 +255,7 @@ service_areas:
     height_cm: 15
     type: WS
     apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
     pickup_recovery:
       search_positions_mm: [0, -255, 325]
       safety_search_distance_mm: 225

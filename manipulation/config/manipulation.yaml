@@ -16,6 +16,9 @@ manipulation_server:
     place_on_table_action: manipulation/place_on_table
     place_in_container_action: manipulation/place_in_container
     stack_action: manipulation/stack
+    # true: usa a tag do cubo anterior; false: usa a última pose + missing_tag_offset_xyz.
+    # O primeiro cubo sempre usa a tag de referência.
+    stack_use_previous_cube_tag: true
     place_on_precision_table_action: manipulation/place_on_precision_table
     correct_precision_placement_action: manipulation/correct_precision_placement
     place_on_shelf_action: manipulation/place_on_shelf

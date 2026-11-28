@@ -11,24 +11,24 @@ plan_id: 5_advanced_transportation_test_i
 initial_location: start
 finish: true
 visits:
-  - target: WS_8
+  - target: WS_6
     tasks:
-      - {action: pick, tag_ids: [8, 9]}
-  - target: WS_10
+      - {action: pick, tag_ids: [21, 23]}
+  - target: WS_2
     tasks:
-      - {action: place_in_container, tag_ids: [9], container_color: red}
-      - {action: pick, tag_ids: [14]}
-  - target: WS_3
+      - {action: place_in_container, tag_ids: [23], container_color: red}
+      - {action: pick, tag_ids: [24]}
+  - target: WS_4
     tasks:
-      - {action: place_on_table, tag_ids: [8]}
-      - {action: pick, tag_ids: [15, 4]}
+      - {action: place_on_table, tag_ids: [21]}
+      - {action: pick, tag_ids: [25, 26]}
   - target: WS_1
     tasks:
-      - {action: place_in_container, tag_ids: [4], container_color: blue}
-      - {action: pick, tag_ids: [10]}
+      - {action: place_in_container, tag_ids: [26], container_color: blue}
+      - {action: pick, tag_ids: [14]}
   - target: WS_5
     tasks:
-      - {action: stack, tag_ids: [10, 14], support_tag_id: 200}
+      - {action: stack, tag_ids: [14, 24], support_tag_id: 200}
   - target: SH_3
     tasks:
-      - {action: place_on_shelf, tag_ids: [15]}
+      - {action: place_on_shelf, tag_ids: [25]}

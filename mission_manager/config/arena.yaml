@@ -275,8 +275,9 @@ service_areas:
       backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
-      distance_mm: 80
+      distance_mm: 100
     pickup_recovery:
+      shelf_preferred_tag_y_m: -0.35
       safety_search_distance_mm: 100
     async_motion:
       table_mode: disabled
@@ -293,7 +294,7 @@ service_areas:
       backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
-      distance_mm: 80
+      distance_mm: 100
     pickup_recovery:
       safety_search_distance_mm: 100
     async_motion:
@@ -311,7 +312,7 @@ service_areas:
       backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
-      distance_mm: 80
+      distance_mm: 100
     pickup_recovery:
       safety_search_distance_mm: 100
     async_motion:
@@ -329,7 +330,7 @@ service_areas:
       backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
-      distance_mm: 80
+      distance_mm: 100
     pickup_recovery:
       safety_search_distance_mm: 100
     async_motion:
