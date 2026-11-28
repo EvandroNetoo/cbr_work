@@ -1755,6 +1755,8 @@ def test_navigation_retry_or_new_destination_does_not_repeat_departure(
     next_target, departure_already_completed,
 ):
     manager = MissionManager.__new__(MissionManager)
+    # Isolate the existing departure recovery when no fallback estimate is available.
+    manager._navigation_recovery_poses = lambda: iter(())
     manager._arena = _arena()
     manager._current_location = 'WS_1'
     manager._departure_completed_for = 'WS_1' if departure_already_completed else None
@@ -1829,6 +1831,8 @@ def test_failed_departure_is_not_recorded_as_completed():
 
 def test_navigation_failure_without_service_area_departure_is_not_retried():
     manager = MissionManager.__new__(MissionManager)
+    # Isolate the existing departure recovery when no fallback estimate is available.
+    manager._navigation_recovery_poses = lambda: iter(())
     manager._arena = _arena()
     manager._current_location = 'start'
     manager._current_wall_distance_mm = None
@@ -1890,6 +1894,8 @@ def test_navigation_failure_from_start_uses_last_departed_service_area():
 
 def test_navigation_failure_outside_recovery_radius_does_not_reset_pose():
     manager = MissionManager.__new__(MissionManager)
+    # Isolate the existing departure recovery when no fallback estimate is available.
+    manager._navigation_recovery_poses = lambda: iter(())
     manager._arena = _arena()
     manager._current_location = 'start'
     manager._last_departed_service_area = 'WS_1'
@@ -2437,6 +2443,7 @@ def test_service_area_vision_is_enabled_after_navigation_and_before_alignment(ar
 @pytest.mark.parametrize('failure_stage', [None, 'navigation', 'vision'])
 def test_pp_arrival_clears_table_memory_before_vision(area_type, failure_stage):
     manager = MissionManager.__new__(MissionManager)
+    manager._navigation_recovery_poses = lambda: iter(())
     manager._arena = _arena()
     manager._arena.service_areas['WS_1'] = replace(
         manager._arena.service_areas['WS_1'], area_type=area_type)
@@ -3153,6 +3160,7 @@ def _safety_manager():
 @pytest.mark.parametrize('failure_stage', [None, 'navigation', 'vision'])
 def test_navigation_arrival_reopens_regular_and_safety_positions(failure_stage):
     manager = _safety_manager()
+    manager._navigation_recovery_poses = lambda: iter(())
     manager._navigation_pose_recovery_radius_m = 0.5
     positions = set(manager._arena.pickup_recovery.safety_search_positions_mm)
     regular_positions = set(manager._arena.pickup_recovery.search_positions_mm)

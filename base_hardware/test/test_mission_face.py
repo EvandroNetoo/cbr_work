@@ -338,3 +338,29 @@ def test_pick_target_reaches_display_before_object_is_in_gripper(ros_context):
         assert face.pick_ids[-1] == '3'
     finally:
         node.destroy_node()
+
+
+@pytest.mark.parametrize('operation, expression', [('navigate', 'navigate'), ('finish', 'comemorar')])
+def test_navigation_pose_reset_restores_previous_face_without_new_state(
+    ros_context, operation, expression,
+):
+    from std_msgs.msg import String
+    face = FakeFace()
+    node = MissionFaceNode(face_factory=lambda **kwargs: face, context=ros_context)
+    try:
+        node._on_mission_state(state(operation))
+        node._on_navigation_target(String(data='WS_4'))
+        node._animate()
+        assert face.frames[-1] == expression
+        node._on_mission_recovery(String(data='navigation'))
+        node._animate()
+        assert face.frames[-1] == 'morto'
+        assert face.targets[-1] is None
+        # Pose applied; no new mission state or destination arrival is needed.
+        node._on_mission_recovery(String(data=''))
+        node._animate()
+        assert face.frames[-1] == expression
+        if operation == 'navigate':
+            assert face.targets[-1] == 'WS_4'
+    finally:
+        node.destroy_node()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from collections import deque
 import json
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
@@ -48,6 +49,8 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
+from tf2_ros import Buffer, TransformException, TransformListener
 from rcl_interfaces.srv import GetParameters
 from std_srvs.srv import SetBool, Trigger
 from std_msgs.msg import Bool, String
@@ -261,6 +264,10 @@ class MissionManager(PrecisionRuntime, Node):
         self._last_departed_service_area = None
         self._odometry_position_xy: tuple[float, float] | None = None
         self._odometry_pose_sample: tuple[float, float, float, float] | None = None
+        self._map_pose_history = deque(maxlen=600)
+        self._map_history_odometry = None
+        self._tf_buffer = Buffer()
+        self._tf_listener = TransformListener(self._tf_buffer, self)
         self._arena: Arena | None = None
         self._service_area_vision_active = False
 
@@ -292,6 +299,7 @@ class MissionManager(PrecisionRuntime, Node):
             self._on_odometry,
             1,
         )
+        self._map_pose_timer = self.create_timer(0.2, self._record_navigation_pose)
         self._mission_active_publisher = self.create_publisher(
             Bool, str(self.get_parameter('mission_active_topic').value), state_qos)
         self._navigation_target_publisher = self.create_publisher(
@@ -2386,45 +2394,147 @@ class MissionManager(PrecisionRuntime, Node):
                 self._navigation_failure,
             )
         except StepFailed as error:
-            recovery_area = getattr(
-                self, '_last_departed_service_area', None)
-            if recovery_area is None:
-                raise
-            recovery_distance = self._navigation_recovery_distance(
-                getattr(self, '_departure_odometry_position_xy', navigation_start_position))
-            recovery_radius = self._navigation_pose_recovery_radius_m
-            if recovery_distance is None:
-                self.get_logger().warning(
-                    'Navegação falhou, mas a odometria antes e depois '
-                    'da action não está disponível; recuperação de pose '
-                    'não será executada.')
-                raise
-            if recovery_distance > recovery_radius:
-                self.get_logger().warning(
-                    f'Navegação falhou após deslocamento de '
-                    f'{recovery_distance:.3f} m, fora do raio de recuperação '
-                    f'de {recovery_radius:.3f} m; pose não será redefinida.')
-                raise
-            self.get_logger().warning(
-                f'Navegação após sair de {recovery_area} falhou ({error}). '
-                f'O robô permaneceu a {recovery_distance:.3f} m da posição '
-                f'inicial (raio {recovery_radius:.3f} m). '
-                f'Redefinindo a pose estimada para {recovery_area} antes de '
-                'tentar novamente.')
-            self._initialize_localization(self._arena, recovery_area)
-            self._wait_for_navigation_pose_recovery()
-            # The first attempt and recovery wait may be long enough for Nav2 to
-            # reject the original timestamp on the second goal.
-            goal.pose.header.stamp = self.get_clock().now().to_msg()
-            self._call_action(
-                self._navigate_client,
-                goal,
-                f'navegação até {target} após recuperar pose de '
-                f'{recovery_area}',
-                self._navigation_timeout(),
-                self._navigation_failure,
-            )
+            with self._navigation_error_face() as show_error:
+                recovery_area = getattr(
+                    self, '_last_departed_service_area', None)
+                recovery_distance = self._navigation_recovery_distance(
+                    getattr(self, '_departure_odometry_position_xy', navigation_start_position))
+                if (recovery_area is not None and recovery_distance is not None
+                        and recovery_distance <= self._navigation_pose_recovery_radius_m):
+                    self.get_logger().warning(
+                        f'Navegação após sair de {recovery_area} falhou ({error}). '
+                        f'O robô permaneceu a {recovery_distance:.3f} m da posição '
+                        f'inicial (raio {self._navigation_pose_recovery_radius_m:.3f} m). '
+                        f'Redefinindo a pose estimada para {recovery_area} antes de '
+                        'tentar novamente.')
+                    self._initialize_localization(self._arena, recovery_area)
+                    self._wait_for_navigation_pose_recovery()
+                    show_error(False)
+                    goal.pose.header.stamp = self.get_clock().now().to_msg()
+                    self._call_action(
+                        self._navigate_client, goal,
+                        f'navegação até {target} após recuperar pose',
+                        self._navigation_timeout(), self._navigation_failure)
+                else:
+                    last_error = error
+                    for attempt, candidate in enumerate(self._navigation_recovery_poses(), 1):
+                        show_error(True)
+                        self._check_canceled()
+                        self._publish_departure_velocity(0.0, 0.0, 0.0)
+                        self._wait_for_localization(0.2)
+                        self._publish_navigation_recovery_pose(candidate)
+                        self._wait_for_navigation_pose_recovery()
+                        show_error(False)
+                        goal.pose.header.stamp = self.get_clock().now().to_msg()
+                        try:
+                            self._call_action(
+                                self._navigate_client, goal,
+                                f'navegação até {target} após pose do histórico ({attempt})',
+                                self._navigation_timeout(), self._navigation_failure)
+                        except StepFailed as retry_error:
+                            last_error = retry_error
+                            self.get_logger().warning(
+                                f'Pose do histórico {attempt} não resolveu: {retry_error}. '
+                                'Tentando a anterior.')
+                        else:
+                            break
+                    else:
+                        raise last_error
         self._arrive_at_target(target)
+
+    @contextmanager
+    def _navigation_error_face(self):
+        """Override the face only while applying a pose, not while navigating again."""
+        publisher = getattr(self, '_operation_recovery_publisher', None)
+        active = False
+
+        def show_error(value):
+            nonlocal active
+            if value == active:
+                return
+            active = value
+            if publisher is not None:
+                publisher.publish(String(data='navigation' if value else ''))
+
+        show_error(True)
+        try:
+            yield show_error
+        finally:
+            show_error(False)
+
+    @staticmethod
+    def _planar_pose(pose) -> tuple[float, float, float]:
+        q = pose.rotation if hasattr(pose, 'rotation') else pose.orientation
+        p = pose.translation if hasattr(pose, 'translation') else pose.position
+        return (p.x, p.y, math.atan2(2 * (q.w * q.z + q.x * q.y),
+                                    1 - 2 * (q.y * q.y + q.z * q.z)))
+
+    def _record_navigation_pose(self) -> None:
+        """Save map-frame coordinates now; later initialpose resets cannot rebase them."""
+        arena = self._arena
+        if arena is None:
+            return
+        odometry = self._base_odometry_snapshot()
+        previous_odometry = self._map_history_odometry
+        # Record travelled positions, not stationary EKF/AMCL noise or pose resets.
+        if odometry is not None and previous_odometry is not None:
+            if (math.hypot(odometry[0] - previous_odometry[0],
+                           odometry[1] - previous_odometry[1]) < 0.02
+                    and abs(math.remainder(odometry[2] - previous_odometry[2], 2 * math.pi)) < 0.02):
+                return
+        try:
+            base = self._tf_buffer.lookup_transform(
+                arena.frame_id, self._base_command_frame, Time())
+        except TransformException:
+            return  # Keep the poses already recorded when TF is temporarily absent.
+        pose = self._planar_pose(base.transform)
+        if not all(math.isfinite(value) for value in pose):
+            return
+        with self._lock:
+            if self._arena is not arena:
+                return
+            if self._map_pose_history:
+                previous = self._map_pose_history[-1]
+                if (math.hypot(pose[0] - previous[0], pose[1] - previous[1]) < 0.02
+                        and abs(math.remainder(pose[2] - previous[2], 2 * math.pi)) < 0.02):
+                    return
+            self._map_pose_history.append(pose)
+            self._map_history_odometry = odometry
+
+    def _navigation_recovery_poses(self):
+        """Try saved map poses newest first, without consulting the current TF."""
+        self._check_canceled()
+        self._publish_departure_velocity(0.0, 0.0, 0.0)
+        self._wait_for_localization(0.2)
+        with self._lock:
+            history = list(getattr(self, '_map_pose_history', ()))
+        if history:
+            for pose in reversed(history):
+                self._check_canceled()
+                yield pose
+        else:
+            target = (getattr(self, '_last_departed_service_area', None)
+                      or self._current_location)
+            if target and self._arena.has_target(target):
+                pose = self._arena.pose_for(target)
+                self.get_logger().warning(
+                    f'Sem histórico no mapa; tentando última pose conhecida: {target}.')
+                yield pose.x_m, pose.y_m, pose.yaw_rad
+
+    def _publish_navigation_recovery_pose(self, pose) -> None:
+        message = PoseWithCovarianceStamped()
+        message.header.frame_id = self._arena.frame_id
+        message.header.stamp = self.get_clock().now().to_msg()
+        message.pose.pose.position.x, message.pose.pose.position.y = pose[:2]
+        message.pose.pose.orientation.z = math.sin(pose[2] / 2)
+        message.pose.pose.orientation.w = math.cos(pose[2] / 2)
+        message.pose.covariance[0] = message.pose.covariance[7] = 0.25
+        message.pose.covariance[35] = math.radians(15) ** 2
+        self._check_canceled()
+        self._initial_pose_publisher.publish(message)
+        self.get_logger().warning(
+            f'Tentando pose anterior: x={pose[0]:.3f}, y={pose[1]:.3f}, '
+            f'yaw={pose[2]:.3f}, sem recuo físico.')
 
     def _arrive_at_target(self, target: str) -> None:
         """Prepare perception and alignment at a reached or declared initial area."""
@@ -4287,7 +4397,10 @@ class MissionManager(PrecisionRuntime, Node):
         with self._lock:
             self._active_children = {}
         try:
-            self._arena = arena
+            with self._lock:
+                self._arena = arena
+                self._map_pose_history = deque(maxlen=600)
+                self._map_history_odometry = None
             self._current_location = plan.initial_location
             # Every validated mission starts from an empty logical inventory,
             # regardless of the previous execution's outcome.

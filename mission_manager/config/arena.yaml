@@ -168,11 +168,12 @@ service_areas:
     yaw_rad: 3.141593
     height_cm: 15
     type: WS
-    # apriltag_safety_observation_state: detect_apriltags_inclined
-    # pickup_recovery:
-    #   search_positions_mm: [0, -325, 255]
-    #   safety_search_distance_mm: 225
-    # table_place_search_positions_mm: [0, -160, -325, 160, 255]
+    apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
+    pickup_recovery:
+      search_positions_mm: [0, -325, 255]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -325, 160, 255]
 
   # Marcador no PGM: coluna 59.5, linha 97.5; yaw voltado para a superfície.
   WS_4:
@@ -181,11 +182,12 @@ service_areas:
     yaw_rad: 0.000000
     height_cm: 15
     type: WS
-    # apriltag_safety_observation_state: detect_apriltags_inclined
-    # pickup_recovery:
-    #   search_positions_mm: [0, -255, 325]
-    #   safety_search_distance_mm: 225
-    # table_place_search_positions_mm: [0, -160, -255, 160, 325]
+    apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
+    pickup_recovery:
+      search_positions_mm: [0, -255, 325]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -255, 160, 325]
 
   # Marcador no PGM: coluna 80.0, linha 129.5; yaw voltado para a superfície.
   WS_5:
@@ -194,25 +196,26 @@ service_areas:
     yaw_rad: -1.570796
     height_cm: 10
     type: WS
-    # apriltag_safety_observation_state: detect_apriltags_inclined
-    # pickup_recovery:
-    #   search_positions_mm: [0, -255, 255]
-    #   safety_search_distance_mm: 225
-    # table_place_search_positions_mm: [0, -160, -255, 160, 255]
+    apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
+    pickup_recovery:
+      search_positions_mm: [0, -255, 255]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -255, 160, 255]
 
   # Marcador no PGM: coluna 80.0, linha 152.5; yaw voltado para a superfície.
   WS_6:
-    center_before_front_alignment: true
     x_m: 4.025
     y_m: 4.350
     yaw_rad: 1.570796
     height_cm: 10
     type: WS
-    # apriltag_safety_observation_state: detect_apriltags_inclined
-    # pickup_recovery:
-    #   search_positions_mm: [0, -255, 255]
-    #   safety_search_distance_mm: 225
-    # table_place_search_positions_mm: [0, -160, -255, 160, 255]
+    apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
+    pickup_recovery:
+      search_positions_mm: [0, -255, 255]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -255, 160, 255]
 
   # Marcador no PGM: coluna 127.5, linha 190.0; yaw voltado para a superfície.
   WS_7:
@@ -244,11 +247,12 @@ service_areas:
     yaw_rad: 0.000000
     height_cm: 15
     type: WS
-    # apriltag_safety_observation_state: detect_apriltags_inclined
-    # pickup_recovery:
-    #   search_positions_mm: [0, -325, 255]
-    #   safety_search_distance_mm: 225
-    # table_place_search_positions_mm: [0, -160, -325, 160, 255]
+    apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
+    pickup_recovery:
+      search_positions_mm: [0, -325, 255]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -325, 160, 255]
 
   # Marcador no PGM: coluna 81.5, linha 183.5; yaw voltado para a superfície.
   WS_10:
@@ -257,11 +261,12 @@ service_areas:
     yaw_rad: 3.141593
     height_cm: 15
     type: WS
-    # apriltag_safety_observation_state: detect_apriltags_inclined
-    # pickup_recovery:
-    #   search_positions_mm: [0, -255, 325]
-    #   safety_search_distance_mm: 225
-    # table_place_search_positions_mm: [0, -160, -255, 160, 325]
+    apriltag_safety_observation_state: detect_apriltags_inclined
+    center_before_front_alignment: true
+    pickup_recovery:
+      search_positions_mm: [0, -255, 325]
+      safety_search_distance_mm: 225
+    table_place_search_positions_mm: [0, -160, -255, 160, 325]
 
   # Marcador no PGM: coluna 72.5, linha 58.0; yaw voltado para a superfície.
   SH_1:

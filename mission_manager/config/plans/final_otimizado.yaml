@@ -12,21 +12,11 @@ initial_location: start
 finish: true
 
 visits:
-  - target: WS_9
-    tasks:
-      - {action: pick, tag_ids: [16, 28]}
-  - target: WS_6
-    tasks:
-      - {action: pick, tag_ids: [3, 25]}
-      - {action: place_on_table, tag_ids: [16, 28]}
-  - target: WS_5
-    tasks:
-      - {action: pick, tag_ids: [30, 28]}
-      - {action: place_on_table, tag_ids: [3, 25]}
   - target: WS_10
     tasks:
-      - {action: pick, tag_ids: [26, 21]}
-      - {action: place_on_table, tag_ids: [30, 28]}
-  - target: WS_9
+      - {action: pick, tag_ids: [8, 13]}
+  - target: PP_1
     tasks:
-      - {action: place_on_table, tag_ids: [21, 26]}
+      - {action: place_on_precision_table, tag_ids: [8], reference_tag_id: 104}
+      - {action: place_on_precision_table, tag_ids: [13], reference_tag_id: 105}
+
