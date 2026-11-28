@@ -449,10 +449,14 @@ def load_arena(path: str | Path) -> Arena:
             'shelf_place_alignment_defaults', 'precision_perception',
             'async_motion_defaults', 'apriltag_observation_state_default',
             'apriltag_safety_observation_state_default',
+            'center_before_front_alignment_default',
         },
         'arena',
     )
     frame_id = _nonempty_string(root.get('frame_id'), 'arena.frame_id')
+    center_before_front_alignment_default = _boolean(
+        root.get('center_before_front_alignment_default', False),
+        'arena.center_before_front_alignment_default')
     observation_state_default = _nonempty_string(
         root.get('apriltag_observation_state_default', 'detect_apriltags'),
         'arena.apriltag_observation_state_default',
@@ -497,6 +501,7 @@ def load_arena(path: str | Path) -> Arena:
                 'minimum_lateral_clearance_mm',
                 'async_motion', 'pickup_recovery', 'table_place_search_positions_mm',
                 'apriltag_observation_state', 'apriltag_safety_observation_state',
+                'center_before_front_alignment',
             },
             f'arena.service_areas.{area_name}',
         )
@@ -537,6 +542,9 @@ def load_arena(path: str | Path) -> Arena:
             area_recovery or pickup_recovery)
         areas[area_name] = ServiceArea(
             area_id=area_name,
+            center_before_front_alignment=_boolean(
+                raw.get('center_before_front_alignment', center_before_front_alignment_default),
+                f'arena.service_areas.{area_name}.center_before_front_alignment'),
             apriltag_observation_state=_nonempty_string(
                 raw.get('apriltag_observation_state', observation_state_default),
                 f'arena.service_areas.{area_name}.apriltag_observation_state',
@@ -592,6 +600,7 @@ def load_arena(path: str | Path) -> Arena:
         async_motion_defaults=async_defaults,
         apriltag_observation_state_default=observation_state_default,
         apriltag_safety_observation_state_default=safety_observation_state_default,
+        center_before_front_alignment_default=center_before_front_alignment_default,
         frame_id=frame_id,
         start=_pose(root.get('start'), 'arena.start'),
         finish=_pose(root.get('finish'), 'arena.finish'),

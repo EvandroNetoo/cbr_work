@@ -1569,6 +1569,63 @@ class MissionManager(PrecisionRuntime, Node):
             and int(color) not in observation.detected_container_colors
         )
 
+    def _control_wall_at_table_position(
+        self, distance_mm: int, tolerance_mm: int, timeout_s: float,
+        description: str, *, lateral_position_mm: float,
+        travel_tolerance_mm: int | None = None, **kwargs: Any,
+    ) -> FollowWall.Result:
+        """Optionally return laterally before frontal alignment, per area."""
+        lateral_tolerance = (
+            tolerance_mm if travel_tolerance_mm is None else travel_tolerance_mm)
+        travel = round(lateral_position_mm - self._current_lateral_position_mm)
+        area = self._arena.service_areas[self._current_location]
+        center_first = area.center_before_front_alignment
+        if center_first is None:
+            center_first = self._arena.center_before_front_alignment_default
+        if not center_first:
+            if travel_tolerance_mm is not None and abs(travel) <= travel_tolerance_mm:
+                travel = 0
+            return self._control_wall(
+                distance_mm, tolerance_mm, timeout_s, description,
+                travel_distance_mm=travel,
+                travel_tolerance_mm=travel_tolerance_mm, **kwargs,
+            )
+        current_wall = self._current_wall_distance_mm
+        if (abs(travel) > lateral_tolerance
+                and (current_wall is None or not math.isfinite(current_wall)
+                     or current_wall < 0)):
+            raise StepFailed('Distância frontal desconhecida para retornar ao centro.')
+        if (abs(travel) > lateral_tolerance
+                and abs(distance_mm - current_wall) > tolerance_mm):
+            # Keep the measured position on a protection stop, but never start
+            # frontal alignment until centering has been confirmed.
+            centering_options = dict(kwargs, accept_safety_abort=True)
+            result = self._control_wall(
+                round(current_wall), tolerance_mm, timeout_s,
+                f'{description}: retorno lateral mantendo distância frontal',
+                travel_distance_mm=travel,
+                travel_tolerance_mm=lateral_tolerance, **centering_options,
+            )
+            self._update_table_position(result)
+            if (getattr(self, '_last_wall_control_protection_stop', False)
+                    or not result.has_valid_reading
+                    or not math.isfinite(self._current_wall_distance_mm)
+                    or abs(self._current_wall_distance_mm - current_wall) > tolerance_mm
+                    or not math.isfinite(self._current_lateral_position_mm)
+                    or abs(self._current_lateral_position_mm - lateral_position_mm)
+                    > lateral_tolerance):
+                raise StepFailed(
+                    'Retorno lateral ao centro não confirmado antes do alinhamento frontal.')
+            travel = 0
+            description = f'{description}: alinhamento frontal após centralização'
+        elif abs(travel) <= lateral_tolerance:
+            travel = 0
+        return self._control_wall(
+            distance_mm, tolerance_mm, timeout_s, description,
+            travel_distance_mm=travel,
+            travel_tolerance_mm=lateral_tolerance, **kwargs,
+        )
+
     def _move_to_table_position(
         self,
         wall_distance_mm: int,
@@ -1623,14 +1680,21 @@ class MissionManager(PrecisionRuntime, Node):
         self._last_wall_control_protection_stop = False
         self._last_search_protection_limit = None
         self._last_wall_control_target_mm = wall
-        follow_result = self._run_area_motion(self._prepare_for_pick_observation, lambda: self._control_wall(
-            wall,
-            config.wall_tolerance_mm,
-            config.timeout_s,
-            description,
-            travel_distance_mm=travel,
-            travel_tolerance_mm=config.travel_tolerance_mm,
-        ))
+
+        def move():
+            if bounded_lateral_position_mm == 0:
+                return self._control_wall_at_table_position(
+                    wall, config.wall_tolerance_mm, config.timeout_s, description,
+                    lateral_position_mm=bounded_lateral_position_mm,
+                    travel_tolerance_mm=config.travel_tolerance_mm,
+                )
+            return self._control_wall(
+                wall, config.wall_tolerance_mm, config.timeout_s, description,
+                travel_distance_mm=travel,
+                travel_tolerance_mm=config.travel_tolerance_mm,
+            )
+
+        follow_result = self._run_area_motion(self._prepare_for_pick_observation, move)
         self._update_table_position(follow_result)
         self._remember_blocked_search_destination(bounded_lateral_position_mm, travel)
         self.get_logger().info(
@@ -2118,11 +2182,10 @@ class MissionManager(PrecisionRuntime, Node):
         lateral_retreat_enabled = (
             departure.lateral_retreat_threshold_mm > 0
             and departure.lateral_retreat_distance_mm > 0)
-        result = self._control_wall(
+        result = self._control_wall_at_table_position(
             departure.distance_mm, departure.tolerance_mm, departure.timeout_s,
             f'recuo para sair de {self._current_location}',
-            travel_distance_mm=round(
-                departure.lateral_position_mm - self._current_lateral_position_mm),
+            lateral_position_mm=departure.lateral_position_mm,
             max_alignment_error_mm=departure.max_alignment_error_mm,
             alignment_recovery_distance_mm=(
                 0 if slot_overlap else departure.alignment_recovery_distance_mm),
@@ -3340,10 +3403,14 @@ class MissionManager(PrecisionRuntime, Node):
                 config = self._area_pickup_config()
                 lateral = self._clamp_lateral_position(movement.lateral_position_mm)
                 travel = round(lateral - self._current_lateral_position_mm)
-                result = self._control_wall(
+                control = (self._control_wall_at_table_position if lateral == 0
+                           else self._control_wall)
+                position = ({'lateral_position_mm': lateral} if lateral == 0
+                            else {'travel_distance_mm': travel})
+                result = control(
                     movement.wall_distance_mm, config.wall_tolerance_mm, config.timeout_s,
                     f'deslocamento durante {step.action} no slot {step.slot_id}',
-                    travel_distance_mm=travel,
+                    **position,
                     travel_tolerance_mm=config.travel_tolerance_mm,
                     alignment_recovery_distance_mm=0,
                     accept_safety_abort=True,

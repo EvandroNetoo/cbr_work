@@ -139,6 +139,7 @@ class ServiceArea:
     apriltag_observation_state: str = 'detect_apriltags'
     minimum_lateral_clearance_mm: int | None = None
     apriltag_safety_observation_state: str | None = None
+    center_before_front_alignment: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -167,6 +168,7 @@ class Arena:
     async_motion_defaults: AsyncMotionConfig = AsyncMotionConfig()
     apriltag_observation_state_default: str = 'detect_apriltags'
     apriltag_safety_observation_state_default: str | None = None
+    center_before_front_alignment_default: bool = False
 
     def pose_for(self, target: str) -> MapPose:
         if target == 'start':

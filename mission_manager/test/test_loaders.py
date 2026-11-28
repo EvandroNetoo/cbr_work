@@ -9,6 +9,45 @@ from mission_manager.loaders import load_arena, load_plan, validate_plan
 PACKAGE = Path(__file__).parents[1]
 
 
+@pytest.mark.parametrize('global_value', [None, False, True])
+@pytest.mark.parametrize('area_value', [None, False, True])
+def test_center_before_front_alignment_inherits_and_overrides(tmp_path, global_value, area_value):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    if global_value is not None:
+        raw['center_before_front_alignment_default'] = global_value
+    if area_value is not None:
+        raw['service_areas']['WS_1']['center_before_front_alignment'] = area_value
+
+    arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+    expected_default = global_value if global_value is not None else False
+    assert arena.center_before_front_alignment_default is expected_default
+    assert arena.service_areas['WS_1'].center_before_front_alignment is (
+        area_value if area_value is not None else expected_default)
+    assert arena.service_areas['WS_3'].center_before_front_alignment is expected_default
+
+
+@pytest.mark.parametrize('value', [None, 0, 1, 'true', 'false'])
+@pytest.mark.parametrize('local', [False, True])
+def test_center_before_front_alignment_requires_boolean(tmp_path, value, local):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    if local:
+        raw['service_areas']['WS_1']['center_before_front_alignment'] = value
+    else:
+        raw['center_before_front_alignment_default'] = value
+    with pytest.raises(ConfigurationError, match='center_before_front_alignment'):
+        load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+
+
+def test_shipped_arena_enables_center_before_front_alignment_only_for_ws6():
+    arena = load_arena(PACKAGE / 'config' / 'arena.yaml')
+    assert arena.center_before_front_alignment_default is False
+    assert {area_id for area_id, area in arena.service_areas.items()
+            if area.center_before_front_alignment} == {'WS_6'}
+
+
 def test_apriltag_observation_state_uses_default_and_area_override(tmp_path):
     import yaml
     raw = yaml.safe_load(VALID_ARENA)

@@ -40,6 +40,8 @@ def _arena():
         finish=MapPose(3.0, 0.0, 3.14),
         alignment_defaults=alignment,
         departure_defaults=departure,
+        # These motion tests explicitly exercise the optional staged return.
+        center_before_front_alignment_default=True,
         pickup_recovery=PickupRecoveryConfig(
             enabled=True,
             minimum_wall_distance_mm=30,
@@ -1574,7 +1576,7 @@ def test_memorized_pick_aligns_and_searches_elsewhere_if_missing():
     ('current_lateral_position_mm', 'expected_travel_distance_mm'),
     ((250.0, -250), (-250.0, 250), (0.0, 0)),
 )
-def test_navigation_returns_to_departure_lateral_origin_while_backing_away(
+def test_navigation_returns_to_departure_lateral_origin_before_backing_away(
     current_lateral_position_mm,
     expected_travel_distance_mm,
 ):
@@ -1589,9 +1591,13 @@ def test_navigation_returns_to_departure_lateral_origin_while_backing_away(
     manager._prepare_for_navigation = lambda: None
     manager._navigation_timeout = lambda: 120.0
     wall_calls = []
-    manager._control_wall = lambda *args, **kwargs: (
-        wall_calls.append((args, kwargs)) or FollowWall.Result()
-    )
+    def control(*args, **kwargs):
+        wall_calls.append((args, kwargs))
+        return FollowWall.Result(
+            has_valid_reading=True, final_average_distance_mm=float(args[0]),
+            traveled_distance_mm=float(kwargs['travel_distance_mm']))
+
+    manager._control_wall = control
     manager._call_action = lambda *_args, **_kwargs: NavigateToPose.Result()
     manager.get_clock = lambda: SimpleNamespace(
         now=lambda: SimpleNamespace(to_msg=lambda: Time())
@@ -1599,14 +1605,17 @@ def test_navigation_returns_to_departure_lateral_origin_while_backing_away(
 
     manager._navigate('start')
 
-    assert len(wall_calls) == 1
-    assert wall_calls[0][0][:3] == (250, 10, 10.0)
+    assert len(wall_calls) == (2 if expected_travel_distance_mm else 1)
+    assert wall_calls[0][0][:3] == (
+        200 if expected_travel_distance_mm else 250, 10, 10.0)
     assert wall_calls[0][1]['travel_distance_mm'] == (
         expected_travel_distance_mm
     )
     assert wall_calls[0][1]['max_alignment_error_mm'] == 75
     assert wall_calls[0][1]['alignment_recovery_distance_mm'] == 50
     assert wall_calls[0][1]['minimum_lateral_clearance_mm'] == 25
+    assert wall_calls[-1][0][0] == 250
+    assert wall_calls[-1][1]['travel_distance_mm'] == 0
 
 
 @pytest.mark.parametrize('area_type', ['WS', 'SH', 'PP'])
@@ -1636,7 +1645,9 @@ def test_navigation_to_same_area_departs_before_navigating_and_aligning(
 
     def control(distance, tolerance, timeout, description, **kwargs):
         events.append(('wall', distance, kwargs.get('travel_distance_mm', 0)))
-        return SimpleNamespace(final_average_distance_mm=float(distance))
+        return FollowWall.Result(
+            has_valid_reading=True, final_average_distance_mm=float(distance),
+            traveled_distance_mm=float(kwargs.get('travel_distance_mm', 0)))
 
     def navigate(client, goal, *_args):
         assert client is manager._navigate_client
@@ -1650,8 +1661,9 @@ def test_navigation_to_same_area_departs_before_navigating_and_aligning(
 
     manager._navigate(target)
 
-    assert events == [
-        'prepare_navigation', ('wall', 250, round(-lateral_position)),
+    centering = ([('wall', 200, round(-lateral_position))] if lateral_position else [])
+    assert events == ['prepare_navigation'] + centering + [
+        ('wall', 250, 0),
         'navigate', 'vision', 'prepare_observation', ('wall', 200, 0),
     ]
     assert manager._current_location == target
@@ -1674,7 +1686,9 @@ def test_navigation_keeps_apriltag_memory_for_later_return():
     manager._navigate_client = object()
     manager._prepare_for_navigation = lambda: None
     manager._navigation_timeout = lambda: 120.0
-    manager._control_wall = lambda *_args, **_kwargs: FollowWall.Result()
+    manager._control_wall = lambda distance, *_args, **kwargs: FollowWall.Result(
+        has_valid_reading=True, final_average_distance_mm=float(distance),
+        traveled_distance_mm=float(kwargs['travel_distance_mm']))
     manager._call_action = lambda *_args, **_kwargs: NavigateToPose.Result()
     manager.get_clock = lambda: SimpleNamespace(
         now=lambda: SimpleNamespace(to_msg=lambda: Time())
@@ -3910,13 +3924,17 @@ def test_departure_checks_lidar_after_centering(side, travel, slot_overlap):
     centered.has_fresh_lateral_scan = True
     centered.final_average_distance_mm = 250.0
     centered.traveled_distance_mm = -150.0
+    lateral_result = FollowWall.Result(
+        has_valid_reading=True, final_average_distance_mm=200.0,
+        traveled_distance_mm=-150.0)
+    centered.traveled_distance_mm = 0.0
     if side is not None:
         setattr(centered, f'has_valid_{side}_lateral_clearance', True)
         setattr(centered, f'final_{side}_lateral_clearance_mm', 80.0)
     corrected = FollowWall.Result()
     corrected.final_average_distance_mm = 250.0
     corrected.traveled_distance_mm = float(travel)
-    results = iter((centered, corrected))
+    results = iter((lateral_result, centered, corrected))
     calls = []
 
     def control(*args, **kwargs):
@@ -3927,13 +3945,16 @@ def test_departure_checks_lidar_after_centering(side, travel, slot_overlap):
     manager._depart_service_area(slot_overlap=slot_overlap)
 
     assert calls[0][1]['travel_distance_mm'] == -150
-    assert calls[0][1]['accept_safety_abort'] is False
-    assert len(calls) == (2 if travel else 1)
+    assert calls[0][1]['accept_safety_abort'] is True
+    assert calls[0][0][0] == 200
+    assert calls[1][0][0] == 250
+    assert calls[1][1]['travel_distance_mm'] == 0
+    assert len(calls) == (3 if travel else 2)
     assert manager._current_lateral_position_mm == travel
     if travel:
-        assert calls[1][0][0] == 250
-        assert calls[1][1]['travel_distance_mm'] == travel
-        assert calls[1][1]['accept_safety_abort'] is False
+        assert calls[2][0][0] == 250
+        assert calls[2][1]['travel_distance_mm'] == travel
+        assert calls[2][1]['accept_safety_abort'] is False
     if slot_overlap:
         assert manager._departure_completed_for == 'WS_1'
 
@@ -4113,14 +4134,22 @@ def test_departure_backward_waits_for_follow_wall(slot_overlap, ending):
     events = []
 
     def control(distance, *_args, **kwargs):
+        if not events:
+            events.append('center')
+            assert distance == 40
+            assert kwargs['travel_distance_mm'] == -150
+            assert kwargs['accept_safety_abort'] is True
+            return FollowWall.Result(
+                has_valid_reading=True, final_average_distance_mm=40.0,
+                traveled_distance_mm=-150.0)
         events.append('wall')
         assert distance == 100
-        assert kwargs['travel_distance_mm'] == -150
+        assert kwargs['travel_distance_mm'] == 0
         assert kwargs['accept_safety_abort'] is False
         return FollowWall.Result(
             has_valid_reading=ending != 'invalid',
             final_average_distance_mm=50.0 if ending == 'short' else 100.0,
-            traveled_distance_mm=-150.0)
+            traveled_distance_mm=0.0)
 
     def backward(departure):
         events.append('backward')
@@ -4137,7 +4166,8 @@ def test_departure_backward_waits_for_follow_wall(slot_overlap, ending):
     else:
         with pytest.raises(StepFailed):
             manager._depart_service_area(slot_overlap=slot_overlap)
-    assert events == (['wall'] if ending in ('short', 'invalid') else ['wall', 'backward'])
+    assert events == (['center', 'wall'] if ending in ('short', 'invalid')
+                      else ['center', 'wall', 'backward'])
     assert getattr(manager, '_departure_completed_for', None) == (
         'WS_1' if slot_overlap and ending == 'success' else None)
 

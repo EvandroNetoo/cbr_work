@@ -203,6 +203,16 @@ def test_direction_is_checked_after_existing_clearance_retreat():
 def test_async_departure_is_not_repeated_and_nav_waits_for_cargo():
     manager, cargo, wall, commands = cargo_manager('store', 'left')
     manager._current_lateral_position_mm = -100.0
+    frontal = Client()
+    original_control = manager._control_wall
+
+    def control(distance, tolerance, timeout, description, **kwargs):
+        if distance == 250:
+            commands.append((distance, kwargs))
+            return manager._call_action(frontal, object(), description, timeout)
+        return original_control(distance, tolerance, timeout, description, **kwargs)
+
+    manager._control_wall = control
     events = []
     manager._deactivate_service_area_vision = lambda: events.append('off')
     manager._prepare_for_navigation = lambda: events.append('home')
@@ -217,7 +227,12 @@ def test_async_departure_is_not_repeated_and_nav_waits_for_cargo():
         assert cargo.sent.wait(1.0)
         cargo.phase(ManipulationFeedback.APPROACHING)
         assert wall.sent.wait(1.0)
-        finish_wall(wall, 100, 250)
+        assert commands[0][0] == 200
+        assert not frontal.sent.is_set()
+        finish_wall(wall, 100, 200)
+        assert frontal.sent.wait(1.0)
+        assert commands[1][1]['travel_distance_mm'] == 0
+        finish_wall(frontal, 0, 250)
         assert not run.done()
         finish_cargo(cargo, 'store')
         run.result(timeout=2.0)
@@ -226,7 +241,7 @@ def test_async_departure_is_not_repeated_and_nav_waits_for_cargo():
     manager._call_action = lambda *_args: events.append('nav')
     manager._navigate('start')
     assert events == ['off', 'home', 'nav']
-    assert len(commands) == 1
+    assert len(commands) == 2
     assert manager._departure_completed_for is None
 
 
@@ -534,7 +549,7 @@ def test_invalid_sensor_failure_waits_for_cargo_to_finish():
     assert manager._world_state.snapshot()[2]['left'] == 7
 
 
-def test_protected_partial_departure_is_retried_after_cargo_finishes():
+def test_protected_centering_blocks_front_alignment_and_waits_for_cargo():
     manager, cargo, wall, _ = cargo_manager('store', 'left')
     use_real_wall_action(manager, wall)
     manager._current_lateral_position_mm = -100.0
@@ -546,24 +561,15 @@ def test_protected_partial_departure_is_retried_after_cargo_finishes():
         assert cargo.sent.wait(1.0)
         cargo.phase(ManipulationFeedback.APPROACHING)
         assert wall.sent.wait(1.0)
-        finish_protected_wall(wall, 20, 250)
+        assert wall.goal.wall_distance_mm == 200
+        finish_protected_wall(wall, 20, 200)
         finish_cargo(cargo, 'store')
-        run.result(timeout=2.0)
+        with pytest.raises(StepFailed):
+            run.result(timeout=2.0)
     assert manager._current_lateral_position_mm == -80
-    assert manager._departure_completed_for is None
+    assert getattr(manager, '_departure_completed_for', None) is None
     assert not cargo.child.canceled.is_set()
     assert manager._world_state.snapshot()[0]
-    commands = []
-    manager._control_wall = lambda *_args, **kwargs: commands.append(kwargs)
-    manager._prepare_for_navigation = lambda: None
-    manager._navigate_client = object()
-    manager._navigation_timeout = lambda: 1.0
-    manager.get_clock = lambda: SimpleNamespace(
-        now=lambda: SimpleNamespace(to_msg=lambda: Time()))
-    manager._call_action = lambda *_args: None
-    manager._navigate('start')
-    assert len(commands) == 1
-    assert commands[0]['travel_distance_mm'] == 80
 
 
 @pytest.mark.parametrize('operation', ['store', 'retrieve'])

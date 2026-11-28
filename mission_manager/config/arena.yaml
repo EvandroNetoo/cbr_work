@@ -10,6 +10,11 @@ apriltag_observation_state_default: detect_apriltags
 # Se omitido, o safety usa o estado normal da área.
 apriltag_safety_observation_state_default: detect_apriltags
 
+# Retornos ao centro durante a busca e na saída da área:
+# true: centraliza mantendo a distância atual e só depois ajusta a distância frontal.
+# false: permite os dois ajustes na mesma ação. Cada área pode sobrescrever.
+center_before_front_alignment_default: false
+
 # Padrão para WS, SH e PP. Cada área pode sobrescrever em async_motion.
 async_motion_defaults:
   # disabled: sequencial; opposite_sides: compartimento e movimento em lados opostos;
@@ -43,8 +48,10 @@ departure_defaults:
   tolerance_mm: 25
   timeout_s: 10.0
   # Coordenada lateral absoluta do centro registrado ao chegar à mesa.
+  # Com center_before_front_alignment habilitado, primeiro centraliza mantendo
+  # a distância atual; depois ajusta distance_mm em uma segunda ação.
   lateral_position_mm: 0
-  # Proteções usadas no retorno lateral executado junto com o recuo.
+  # Proteções usadas no retorno lateral, separado ou junto do ajuste frontal.
   # Para desativar a proteção no recuo, defina ambos como zero.
   max_alignment_error_mm: 0
   alignment_recovery_distance_mm: 0
@@ -195,6 +202,7 @@ service_areas:
 
   # Marcador no PGM: coluna 80.0, linha 152.5; yaw voltado para a superfície.
   WS_6:
+    center_before_front_alignment: true
     x_m: 4.025
     y_m: 4.350
     yaw_rad: 1.570796
@@ -366,6 +374,7 @@ service_areas:
   # pickup_recovery aceita sobrescritas parciais por área; o restante herda o global.
   # table_place_search_positions_mm por área substitui a lista global inteira.
   # area_exemplo:
+  #   center_before_front_alignment: true  # Sobrescreve o padrão global.
   # async_motion:
   #   table_mode: always
   #   approach_departure_enabled: false
