@@ -490,6 +490,19 @@ tolerâncias continuam usando `pickup_recovery`. O alinhamento é tentado mesmo
 com `pickup_recovery.enabled: false`, que apenas desativa a busca de tags.
 Depois, o stack detecta novamente a tag e realiza o depósito.
 
+Após depositar o primeiro cubo da pilha, uma nova análise de AprilTags compara
+a distância XY entre a tag do cubo e a tag de suporte. Em
+`config/mission_manager.yaml`, `stack_first_placement.max_distance_xy_m` define
+o limite em metros (padrão: 0,05 m). Acima dele, o gerenciador recolhe o mesmo
+cubo e deposita novamente sobre o suporte original, verificando o resultado.
+`stack_first_placement.max_retries` limita esses redepósitos (padrão: 2).
+Se continuar longe, o passo falha e a pose incorreta deixa de ser usada como
+referência. A altura Z não entra nessa comparação. Se o suporte estiver oculto,
+usa-se sua última detecção na mesma posição da base; sem essa referência,
+a verificação falha. Se a tag do cubo depositado não aparecer na nova cena,
+o fluxo continua com a pose anterior e o offset Z já configurado para o próximo
+cubo. Os demais cubos da pilha não passam por essa verificação.
+
 Empilhamentos seguintes na mesma pilha reutilizam esse alinhamento quando a
 base permanece na mesma posição, inclusive com `retrieve`/`store` entre eles.
 O apoio pode ser o cubo recém-depositado ou uma tag já pertencente à pilha.

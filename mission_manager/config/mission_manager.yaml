@@ -35,6 +35,11 @@ mission_manager:
     place_on_table_action: /manipulation/place_on_table
     place_in_container_action: /manipulation/place_in_container
     stack_action: /manipulation/stack
+    # Apenas o primeiro cubo: distância XY máxima à tag de suporte, em metros.
+    # Tag depositada ausente mantém o empilhamento por pose anterior + offset Z.
+    stack_first_placement.max_distance_xy_m: 0.02
+    # Número máximo de recolhimentos/redepósitos após detectar distância excessiva.
+    stack_first_placement.max_retries: 3
     place_on_precision_table_action: /manipulation/place_on_precision_table
     correct_precision_placement_action: /manipulation/correct_precision_placement
     # Depósito inicial conta como o primeiro ciclo; cada ciclo pode empurrar uma vez.

@@ -10,6 +10,11 @@ apriltag_observation_state_default: detect_apriltags
 # Se omitido, o safety usa o estado normal da área.
 apriltag_safety_observation_state_default: detect_apriltags
 
+# Retornos ao centro durante a busca e na saída da área:
+# true: centraliza mantendo a distância atual e só depois ajusta a distância frontal.
+# false: permite os dois ajustes na mesma ação. Cada área pode sobrescrever.
+center_before_front_alignment_default: false
+
 # Padrão para WS, SH e PP. Cada área pode sobrescrever em async_motion.
 async_motion_defaults:
   # disabled: sequencial; opposite_sides: compartimento e movimento em lados opostos;
@@ -43,8 +48,10 @@ departure_defaults:
   tolerance_mm: 25
   timeout_s: 10.0
   # Coordenada lateral absoluta do centro registrado ao chegar à mesa.
+  # Com center_before_front_alignment habilitado, primeiro centraliza mantendo
+  # a distância atual; depois ajusta distance_mm em uma segunda ação.
   lateral_position_mm: 0
-  # Proteções usadas no retorno lateral executado junto com o recuo.
+  # Proteções usadas no retorno lateral, separado ou junto do ajuste frontal.
   # Para desativar a proteção no recuo, defina ambos como zero.
   max_alignment_error_mm: 0
   alignment_recovery_distance_mm: 0
@@ -80,7 +87,7 @@ pickup_recovery:
   stack_preferred_tag_y_m: -0.22
   # Alvo da tag de referência PP no referencial do braço; calibrar com o offset.
   precision_preferred_tag_x_m: 0.0
-  precision_preferred_tag_y_m: -0.100
+  precision_preferred_tag_y_m: -0.28
   wall_tolerance_mm: 5
   travel_tolerance_mm: 5
   timeout_s: 15.0
@@ -99,13 +106,13 @@ pickup_recovery:
 precision_perception:
   # Centro XY da cavidade em relação à tag; manter igual ao offset de precision_table.
   slot_offset_x_m: 0.0
-  slot_offset_y_m: 0.0525
+  slot_offset_y_m: 0.054
   occupancy_radius_m: 0.04
   # Validação após depósito: ponto XY relativo à referência e raio, em metros.
   # Independente da ocupação; +Y segue a convenção de slot_offset_y_m.
   placement_offset_x_m: 0.0
-  placement_offset_y_m: 0.0525
-  placement_radius_m: 0.02
+  placement_offset_y_m: 0.054
+  placement_radius_m: 0.01
 
 # Posições fixas de busca de espaço livre para place_on_table, em milímetros.
 # Coleta e depósito em contêiner continuam usando pickup_recovery.search_positions_mm.
@@ -273,8 +280,9 @@ service_areas:
       backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
-      distance_mm: 80
+      distance_mm: 100
     pickup_recovery:
+      shelf_preferred_tag_y_m: -0.35
       safety_search_distance_mm: 100
     async_motion:
       table_mode: disabled
@@ -291,7 +299,7 @@ service_areas:
       backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
-      distance_mm: 80
+      distance_mm: 100
     pickup_recovery:
       safety_search_distance_mm: 100
     async_motion:
@@ -309,7 +317,7 @@ service_areas:
       backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
-      distance_mm: 80
+      distance_mm: 100
     pickup_recovery:
       safety_search_distance_mm: 100
     async_motion:
@@ -327,7 +335,7 @@ service_areas:
       backward_distance_mm: 150
     apriltag_observation_state: detect_apriltags_shelf
     alignment:
-      distance_mm: 80
+      distance_mm: 100
     pickup_recovery:
       safety_search_distance_mm: 100
     async_motion:
@@ -372,6 +380,7 @@ service_areas:
   # pickup_recovery aceita sobrescritas parciais por área; o restante herda o global.
   # table_place_search_positions_mm por área substitui a lista global inteira.
   # area_exemplo:
+  #   center_before_front_alignment: true  # Sobrescreve o padrão global.
   # async_motion:
   #   table_mode: always
   #   approach_departure_enabled: false

@@ -88,6 +88,8 @@ def outcome(action_type, location):
 def simulated_manager(plan, visible=None, *, align_before_manipulation=False):
     manager = MissionManager.__new__(MissionManager)
     manager._precision_placement_cycles = 2
+    manager._stack_first_max_distance = 0.05
+    manager._stack_first_max_retries = 2
     manager._manipulation_parameters_client = SimulatedParameterClient()
     manager._clear_navigation_costmaps = lambda: None
     manager._arena = load_arena(Path(__file__).parents[1] / 'config' / 'arena.yaml')
@@ -156,7 +158,10 @@ def simulated_manager(plan, visible=None, *, align_before_manipulation=False):
         if goal.requested_detectors == AnalyzeScene.Goal.CONTAINERS_HSV:
             assert manager._world_state.snapshot()[1] != EMPTY
         else:
-            assert goal.requested_detectors == AnalyzeScene.Goal.APRILTAGS | AnalyzeScene.Goal.CONTAINERS_HSV
+            assert goal.requested_detectors in {
+                AnalyzeScene.Goal.APRILTAGS,
+                AnalyzeScene.Goal.APRILTAGS | AnalyzeScene.Goal.CONTAINERS_HSV,
+            }
             assert manager._world_state.snapshot()[1] == EMPTY
         assert goal.apriltag_max_depth_m == pytest.approx(
             manager._current_wall_distance_mm / 1000.0 + 0.20)

@@ -2318,6 +2318,8 @@ def test_place_does_not_retry_after_confirmed_release_cleanup_failure():
 
 def test_executor_maps_sequential_steps_to_semantic_action_goals():
     manager = MissionManager.__new__(MissionManager)
+    manager._placed_tag_viewpoints = {}
+    manager._verify_first_stack_placement = lambda *_args: None
     _attach_world_state(manager)
     manager._arena = _arena()
     manager._current_location = 'WS_1'
@@ -2720,6 +2722,7 @@ def _stack_search_manager():
     # These tests isolate destination search/alignment. Post-release correction
     # is exercised through child actions in test_precision_placement_recovery.
     manager._verify_precision_placement = lambda *_args, **_kwargs: None
+    manager._verify_first_stack_placement = lambda *_args, **_kwargs: None
     _attach_world_state(manager)
     manager._world_state.commit_pick(5)
     arena = _arena()
@@ -3792,6 +3795,8 @@ def test_pp_reach_recovery_rechecks_slot_before_retrying_pick(already_correct):
 def test_stack_passes_previous_pose_only_for_confirmed_top_at_same_base_position():
     manager = _stack_search_manager()
     captured = []
+    verified = []
+    manager._verify_first_stack_placement = lambda step, *_args: verified.append(step.support_tag_id)
     def call(_client, goal, *_args, **_kwargs):
         captured.append(copy.deepcopy(goal))
         result = _place_result(StackObject, ManipulationResult.SUCCESS,
@@ -3809,6 +3814,7 @@ def test_stack_passes_previous_pose_only_for_confirmed_top_at_same_base_position
     assert not captured[0].has_previous_placed_pose
     assert captured[1].has_previous_placed_pose
     assert captured[1].previous_placed_pose.pose.position.z == pytest.approx(0.12)
+    assert verified == [4]
     assert manager._stack_previous_pose(5) is None
     assert manager._stack_previous_pose(11).pose.position.z == pytest.approx(0.162)
     manager._current_lateral_position_mm += 10

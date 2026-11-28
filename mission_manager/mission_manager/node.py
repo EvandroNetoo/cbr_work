@@ -157,6 +157,8 @@ class MissionManager(PrecisionRuntime, Node):
             'retrieve_max_attempts': 2,
             'mission_recovery_rounds': 1,
             'precision_placement.max_cycles': 2,
+            'stack_first_placement.max_distance_xy_m': 0.05,
+            'stack_first_placement.max_retries': 2,
             'camera_capture_service': '/camera/set_capture',
             'vision_led_hold_off_service': '/vision/hold_led_off',
             'vision_led_service': '/base_hardware/set_vision_led',
@@ -178,6 +180,12 @@ class MissionManager(PrecisionRuntime, Node):
             'precision_placement.max_cycles')
         if self._precision_placement_cycles < 1:
             raise ConfigurationError('precision_placement.max_cycles deve ser pelo menos 1.')
+        self._stack_first_max_distance = float(
+            self.get_parameter('stack_first_placement.max_distance_xy_m').value)
+        if not math.isfinite(self._stack_first_max_distance) or self._stack_first_max_distance <= 0:
+            raise ConfigurationError('stack_first_placement.max_distance_xy_m deve ser positivo e finito.')
+        self._stack_first_max_retries = self._nonnegative_integer_parameter(
+            'stack_first_placement.max_retries')
         self._navigation_pose_recovery_wait_s = (
             self._nonnegative_float_parameter(
                 'navigation_pose_recovery_wait_s'))
@@ -3005,6 +3013,66 @@ class MissionManager(PrecisionRuntime, Node):
             self._execute_place_fallback(
                 step, tag_id, float(self._arena.service_areas[self._current_location].height_cm), timeout)
 
+    def _verify_first_stack_placement(self, step, goal, tag_id, timeout):
+        """Check only the pile's base cube; absence preserves the Z-offset fallback."""
+        for attempt in range(self._stack_first_max_retries + 1):
+            self._check_canceled()
+            # The reference may be hidden by the released cube. Retain its
+            # last detection only when it belongs to this exact base viewpoint.
+            support = self._tag_observations.get((self._current_location, step.support_tag_id))
+            support_detection = (copy.deepcopy(support.detection)
+                                 if support is not None and self._at_observation_point(support)
+                                 else None)
+            scene = self._observe_visit(requested_detectors=AnalyzeScene.Goal.APRILTAGS)
+            tags = {int(tag.id): tag for tag in scene.apriltags}
+            deposited = tags.get(tag_id)
+            if deposited is None:
+                self.get_logger().info(
+                    f'Stack: tag {tag_id} ausente após o primeiro depósito; '
+                    'mantendo a pose anterior para empilhar com offset em Z.')
+                return
+            support_detection = tags.get(step.support_tag_id, support_detection)
+            if support_detection is None:
+                raise StepFailed('Verificação do primeiro stack sem pose da tag de suporte na posição atual.')
+            if any(tag.header.frame_id != 'arm_base_link'
+                   for tag in (deposited, support_detection)):
+                raise StepFailed('Verificação do primeiro stack exige tags em arm_base_link.')
+            position, reference = deposited.pose.position, support_detection.pose.position
+            if not all(math.isfinite(v) for v in (position.x, position.y, reference.x, reference.y)):
+                raise StepFailed('Verificação do primeiro stack recebeu coordenadas inválidas.')
+            distance = math.hypot(position.x - reference.x, position.y - reference.y)
+            if distance <= self._stack_first_max_distance:
+                return
+            # Never let the misplaced cube become a remembered placement pose.
+            support_aligned = self._stack_is_aligned(step.support_tag_id)
+            self._last_stack_placement = None
+            self._stack_alignment = None
+            self._placed_tag_viewpoints.pop((self._current_location, tag_id), None)
+            if attempt == self._stack_first_max_retries:
+                raise StepFailed(
+                    f'Primeiro cubo {tag_id} a {distance:.3f} m do suporte '
+                    f'{step.support_tag_id}; limite {self._stack_first_max_distance:.3f} m '
+                    f'após {attempt} correções.')
+            self.get_logger().warning(
+                f'Stack: primeiro cubo {tag_id} a {distance:.3f} m do suporte; '
+                f'recolhendo e depositando novamente ({attempt + 1}/{self._stack_first_max_retries}).')
+            # A misplaced cube does not invalidate the base's alignment with
+            # the original support. Actual base movement invalidates it via
+            # _update_table_position; do not realign from pickup memory here.
+            if support_aligned:
+                self._remember_stack_alignment(step.support_tag_id, step.support_tag_id)
+            self._execute_pick(Step(f'{step.step_id}_correction_pick_{attempt + 1}',
+                                    'pick', tag_id=tag_id), timeout)
+            known, held, _ = self._world_state.snapshot()
+            if not known or held != tag_id:
+                raise StepFailed('Coleta de correção stack não confirmou o cubo na garra.')
+            self._execute_stack_with_search(step, goal, tag_id, timeout)
+            known, held, _ = self._world_state.snapshot()
+            if not known or held != EMPTY:
+                raise StepFailed('Redepósito de correção stack não confirmou garra vazia.')
+            if self._last_delivery_action == 'place_on_table_fallback':
+                raise StepFailed('Referência stack ausente durante correção; cubo foi para fallback.')
+
     def _execute_stack_with_search_impl(
         self, step: Step, goal: StackObject.Goal, tag_id: int, timeout: float,
     ) -> None:
@@ -3524,7 +3592,10 @@ class MissionManager(PrecisionRuntime, Node):
             return
 
         if step.action == 'stack':
+            first_cube = (self._current_location, step.support_tag_id) not in self._placed_tag_viewpoints
             self._execute_stack_with_search(step, goal, tag_id, timeout)
+            if first_cube and self._last_delivery_action != 'place_on_table_fallback':
+                self._verify_first_stack_placement(step, goal, tag_id, timeout)
             return
         if step.action == 'place_on_precision_table':
             self._execute_precision_with_search(step, goal, tag_id, timeout)
@@ -3584,7 +3655,7 @@ class MissionManager(PrecisionRuntime, Node):
                 self._execute_manipulation(step, slot_movement)
 
     def _observe_visit(self, *, requested_detectors: int | None = None,
-                       allow_loaded_gripper: bool = False) -> None:
+                       allow_loaded_gripper: bool = False) -> SceneObservation:
         """Observe without requesting any particular object or physical pick."""
         known, gripper, _slots = self._world_state.snapshot()
         if not known or (gripper != EMPTY and not allow_loaded_gripper):
@@ -3641,6 +3712,7 @@ class MissionManager(PrecisionRuntime, Node):
             scene_observation = scene
         self._remember_scene_observations(ObservationResult())
         self._direct_pick_observation = self._last_table_observation if gripper == EMPTY else None
+        return scene
 
     def _scheduler_observed_together(self):
         scene = self._scene_at_current_position()
