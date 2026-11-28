@@ -21,3 +21,4 @@ visits:
   - target: SH_1
     tasks:
       - {action: place_on_shelf, tag_ids: [8, 10]}
+      - {action: place_on_shelf, tag_ids: [8, 10]}

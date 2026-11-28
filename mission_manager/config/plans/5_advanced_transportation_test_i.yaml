@@ -1,34 +1,36 @@
 # Objetos por área — estados declarados no arquivo de equipe do Commander.
-# WS_1: inicial=[10]; final=[4]; table: inicial=[10]; final=[]; containers: inicial={'BLUE': []}; final={'BLUE': [4]}
-# WS_3: inicial=[4, 15]; final=[8]; table: inicial=[15, 4]; final=[8]
-# WS_5: inicial=[]; final=[10, 14]; table: inicial=[]; final=[]; stack: inicial=[]; final=[14, 10]
-# WS_8: inicial=[8, 9]; final=[]; table: inicial=[8, 9]; final=[]
-# WS_10: inicial=[14]; final=[9]; table: inicial=[14]; final=[]; containers: inicial={'RED': []}; final={'RED': [9]}
-# SH_3: inicial=[]; final=[15]; levels: inicial={'BOTTOM': [], 'TOP': []}; final={'BOTTOM': [], 'TOP': [15]}
+# WS_1: inicial=[]; final=[23, 27]; table: inicial=[]; final=[]; containers: inicial={'BLUE': [], 'RED': []}; final={'BLUE': [23], 'RED': [27]}
+# WS_5: inicial=[]; final=[4, 26]; table: inicial=[]; final=[]; stack: inicial=[]; final=[4, 26]
+# WS_7: inicial=[13, 23, 27]; final=[7]; table: inicial=[13, 27, 23]; final=[7]
+# WS_10: inicial=[4, 7, 26]; final=[]; table: inicial=[26, 7, 4]; final=[]
+# SH_1: inicial=[]; final=[]; levels: inicial={'BOTTOM': [], 'TOP': []}; final={'BOTTOM': [], 'TOP': []}
+# SH_4: inicial=[]; final=[13]; levels: inicial={'BOTTOM': [], 'TOP': []}; final={'BOTTOM': [], 'TOP': [13]}
 
 schema_version: 2
 plan_id: 5_advanced_transportation_test_i
 initial_location: start
 finish: true
 visits:
-  - target: WS_6
+  - target: WS_10
     tasks:
-      - {action: pick, tag_ids: [21, 23]}
-  - target: WS_2
-    tasks:
-      - {action: place_in_container, tag_ids: [23], container_color: red}
-      - {action: pick, tag_ids: [24]}
-  - target: WS_4
-    tasks:
-      - {action: place_on_table, tag_ids: [21]}
-      - {action: pick, tag_ids: [25, 26]}
-  - target: WS_1
-    tasks:
-      - {action: place_in_container, tag_ids: [26], container_color: blue}
-      - {action: pick, tag_ids: [14]}
+      - {action: pick, tag_ids: [4, 26]}
   - target: WS_5
     tasks:
-      - {action: stack, tag_ids: [14, 24], support_tag_id: 200}
-  - target: SH_3
+      - {action: stack, tag_ids: [26, 4], support_tag_id: 200}
+  - target: WS_7
     tasks:
-      - {action: place_on_shelf, tag_ids: [25]}
+      - {action: pick, tag_ids: [23, 27, 13]}
+  - target: SH_4
+    tasks:
+      - {action: place_on_shelf, tag_ids: [13]}
+  - target: SH_1
+  - target: WS_1
+    tasks:
+      - {action: place_in_container, tag_ids: [23], container_color: blue}
+      - {action: place_in_container, tag_ids: [27], container_color: red}
+  - target: WS_10
+    tasks:
+    - {action: pick, tag_ids: [7]}
+  - target: WS_7
+    tasks:
+      - {action: place_on_table, tag_ids: [7]}
