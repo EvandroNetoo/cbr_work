@@ -837,3 +837,26 @@ def test_initial_alignment_failure_blocks_manipulation_and_recovery_uses_navigat
         assert navs == []
         assert ('pick', 1) not in events
         assert manager._mission_failures
+
+
+@pytest.mark.parametrize('source_type', ['SH', 'WS', 'PP', None])
+@pytest.mark.parametrize('through_cargo', [False, True])
+def test_pp_place_selects_front_from_cube_source(source_type, through_cargo):
+    manager, *_ = simulated_manager(Plan('pp', ()))
+    destination = next(a for a in manager._arena.service_areas.values() if a.area_type == 'PP')
+    source = next((a for a in manager._arena.service_areas.values()
+                   if a.area_type == source_type), None)
+    manager._current_location = destination.area_id
+    manager._world_state.commit_pick(1, source.area_id if source else None)
+    if through_cargo:
+        manager._world_state.commit_store(1, 'left')
+        manager._world_state.commit_retrieve(1, 'left')
+    goals = []
+    manager._place_precision_client = object()
+    manager._execute_precision_with_search = lambda _step, goal, *_: goals.append(goal)
+    verified = []
+    manager._verify_precision_placement = lambda *args: verified.append(args)
+    manager._execute_manipulation(Step('place', 'place_on_precision_table', reference_tag_id=42))
+    assert len(goals) == 1
+    assert goals[0].use_front_place == (source_type == 'SH')
+    assert len(verified) == 1 and verified[0][1] == 1

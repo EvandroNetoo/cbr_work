@@ -88,6 +88,12 @@ pickup_recovery:
   # Alvo da tag de referência PP no referencial do braço; calibrar com o offset.
   precision_preferred_tag_x_m: 0.0
   precision_preferred_tag_y_m: -0.28
+  # PP frontal (cubo vindo da SH): alinhamento independente da referência.
+  precision_front_preferred_tag_x_m: 0.0
+  precision_front_preferred_tag_y_m: -0.40
+  precision_front_wall_tolerance_mm: 5
+  precision_front_travel_tolerance_mm: 5
+  precision_front_timeout_s: 15.0
   wall_tolerance_mm: 5
   travel_tolerance_mm: 5
   timeout_s: 15.0

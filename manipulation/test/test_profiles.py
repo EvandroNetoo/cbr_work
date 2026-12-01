@@ -129,7 +129,8 @@ def test_expected_placement_profiles_are_enabled():
     enabled = {
         name for name, profile in profiles.placements.items() if profile.enabled
     }
-    assert enabled == {'table', 'explicit_pose', 'container', 'stack', 'shelf', 'precision_table'}
+    assert enabled == {'table', 'explicit_pose', 'container', 'stack', 'shelf', 'precision_table',
+        'precision_table_front'}
 
 
 def test_container_profile_keeps_xy_and_height_offsets_explicit():
@@ -178,7 +179,8 @@ def test_table_free_space_search_uses_safe_defaults_and_complete_bounds():
 def test_semantic_placement_profiles_are_explicit():
     profiles = _profiles()
     assert set(profiles.placements) == {
-        'table', 'explicit_pose', 'container', 'stack', 'shelf', 'precision_table'
+        'table', 'explicit_pose', 'container', 'stack', 'shelf', 'precision_table',
+        'precision_table_front'
     }
 
 
@@ -366,3 +368,17 @@ def test_table_lateral_wall_margin(tmp_path, margin):
     else:
         with pytest.raises(ConfigurationError, match='lateral_wall_margin_m'):
             load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')
+
+
+@pytest.mark.parametrize('field,value', [
+    ('link3_to_link4_deg', 180), ('link4_to_link5_deg', -180),
+    ('joint_tolerance_deg', 0), ('joint_tolerance_deg', 90),
+    ('tcp_release_offset_cm', float('nan')), ('named_state', ''),
+])
+def test_front_pp_rejects_invalid_calibration(tmp_path, field, value):
+    raw = yaml.safe_load((PACKAGE / 'config/profiles.yaml').read_text())
+    raw['placements']['precision_table_front'][field] = value
+    path = tmp_path / 'profiles.yaml'
+    path.write_text(yaml.safe_dump(raw))
+    with pytest.raises(ConfigurationError):
+        load_profiles(path, PACKAGE / 'config/cargo_slots.yaml')

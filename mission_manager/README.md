@@ -533,6 +533,19 @@ deslocamento, detecta novamente para atualizar o alvo. A posição alcançada é
 pose detectada segue ao MoveIt sem exigir centralização exata. WS e PP usam
 `tabletop`.
 
+No depósito na PP, cubos coletados em SH selecionam automaticamente
+`PlaceOnPrecisionTable.use_front_place`. A origem acompanha o cubo ao guardar e
+retirar da carga. A calibração de soltura fica em
+`manipulation/config/profiles.yaml`, no perfil `placements.precision_table_front`.
+O alinhamento da tag de referência usa parâmetros independentes em
+`pickup_recovery` de `config/arena.yaml` (também sobrescrevíveis por área):
+`precision_front_preferred_tag_x_m/y_m`, `precision_front_wall_tolerance_mm`,
+`precision_front_travel_tolerance_mm` e `precision_front_timeout_s`.
+Os alvos XY são medidos no referencial do braço. Limites de parede/percurso e
+busca continuam sendo os da área. Após soltar, não há recuo da base: o braço
+retorna à observação padrão e segue a análise, a verificação de encaixe e as
+correções habituais da PP. Cubos de outras origens usam o depósito superior.
+
 Cada resultado de `PickObject`, bem-sucedido ou não, inclui todas as AprilTags
 observadas enquanto a base permaneceu parada. O mission manager associa cada
 detecção à distância atual da parede e a uma coordenada lateral, cuja origem é

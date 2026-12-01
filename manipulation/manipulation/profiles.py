@@ -95,6 +95,9 @@ class PlacementProfile:
     link3_to_link4_max_deg: float = -10.0
     tilt_tolerance_deg: float | None = None
     base_wiggle: BaseWiggleProfile = BaseWiggleProfile()
+    link3_to_link4_deg: float = 85.0
+    link4_to_link5_deg: float = 90.0
+    joint_tolerance_deg: float = 2.5
     missing_tag_offset_xyz: tuple[float, float, float] = (0.0, 0.0, 0.042)
 
 
@@ -358,6 +361,7 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
                 'lateral_wall_margin_m',
                 'link3_to_link4_max_deg',
                 'tilt_tolerance_deg', 'base_wiggle',
+                'link3_to_link4_deg', 'link4_to_link5_deg', 'joint_tolerance_deg',
             },
             f'placements.{name}',
         )
@@ -383,6 +387,12 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
                 _number(value, f'placements.{name}.missing_tag_offset_xyz')
                 for value in missing_offset
             ),
+            link3_to_link4_deg=_number(raw.get('link3_to_link4_deg', 85.0),
+                                      f'placements.{name}.link3_to_link4_deg'),
+            link4_to_link5_deg=_number(raw.get('link4_to_link5_deg', 90.0),
+                                      f'placements.{name}.link4_to_link5_deg'),
+            joint_tolerance_deg=_number(raw.get('joint_tolerance_deg', 2.5),
+                                       f'placements.{name}.joint_tolerance_deg', positive=True),
             name=name,
             strategy=strategy,
             base_wiggle=_base_wiggle(raw.get('base_wiggle', {}), f'placements.{name}.base_wiggle'),
@@ -504,8 +514,15 @@ def load_profiles(profiles_path: str | Path, cargo_path: str | Path) -> ProfileS
                 )
             ),
         )
-        if profile.base_wiggle.enabled and name != 'precision_table':
-            raise ConfigurationError('base_wiggle só pode ser habilitada em placements.precision_table.')
+        if name == 'precision_table_front':
+            if strategy != 'tag_relative' or not profile.named_state:
+                raise ConfigurationError('placements.precision_table_front exige strategy: tag_relative e named_state.')
+            if (not -180 < profile.link3_to_link4_deg < 180
+                    or not -180 < profile.link4_to_link5_deg < 180
+                    or profile.joint_tolerance_deg >= 90):
+                raise ConfigurationError('Restrições de juntas inválidas em placements.precision_table_front.')
+        if profile.base_wiggle.enabled and name not in {'precision_table', 'precision_table_front'}:
+            raise ConfigurationError('base_wiggle só pode ser habilitada nos perfis precision_table/precision_table_front.')
         for field in ('approach_height_m', 'retreat_height_m', 'lateral_wall_margin_m'):
             if getattr(profile, field) < 0.0:
                 raise ConfigurationError(

@@ -66,6 +66,11 @@ class PickupRecoveryConfig:
     stack_preferred_tag_y_m: float = -0.22
     precision_preferred_tag_x_m: float = 0.0
     precision_preferred_tag_y_m: float = -0.22
+    precision_front_preferred_tag_x_m: float = 0.0
+    precision_front_preferred_tag_y_m: float = -0.28
+    precision_front_wall_tolerance_mm: int = 5
+    precision_front_travel_tolerance_mm: int = 5
+    precision_front_timeout_s: float = 15.0
     always_align_before_pick_and_container_place: bool = False
 
 

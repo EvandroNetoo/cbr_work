@@ -1,6 +1,8 @@
 # Deposit the held object in a PP cavity relative to a detected reference tag.
 # Offset in meters is configured by placements.precision_table, in arm_base_link.
 int32 reference_tag_id
+# Select independently calibrated placements.precision_table_front for release.
+bool use_front_place
 float32 ws_height_cm
 # Named arm state used for perception. Empty uses the tabletop profile.
 string observation_state

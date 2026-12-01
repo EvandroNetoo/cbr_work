@@ -262,6 +262,9 @@ def _pickup_recovery(raw_value: Any, context: str,
             'shelf_preferred_tag_x_m', 'shelf_preferred_tag_y_m',
             'stack_preferred_tag_x_m', 'stack_preferred_tag_y_m',
             'precision_preferred_tag_x_m', 'precision_preferred_tag_y_m',
+            'precision_front_preferred_tag_x_m', 'precision_front_preferred_tag_y_m',
+            'precision_front_wall_tolerance_mm', 'precision_front_travel_tolerance_mm',
+            'precision_front_timeout_s',
         },
         context,
     )
@@ -354,7 +357,23 @@ def _pickup_recovery(raw_value: Any, context: str,
         raise ConfigurationError(f'{context}.safety_search_distance_mm fora dos limites de parede.')
     if any(not minimum_lateral <= value <= maximum_lateral for value in safety_positions):
         raise ConfigurationError(f'{context}.safety_search_positions_mm fora dos limites laterais.')
+    front_tolerances = {}
+    for field in ('precision_front_wall_tolerance_mm', 'precision_front_travel_tolerance_mm'):
+        value = _integer(raw.get(field, 5), f'{context}.{field}', nonnegative=True)
+        if value == 0:
+            raise ConfigurationError(f'{context}.{field} deve ser positivo.')
+        front_tolerances[field] = value
     return PickupRecoveryConfig(
+        **front_tolerances,
+        precision_front_preferred_tag_x_m=_number(
+            raw.get('precision_front_preferred_tag_x_m', 0.0),
+            f'{context}.precision_front_preferred_tag_x_m'),
+        precision_front_preferred_tag_y_m=_number(
+            raw.get('precision_front_preferred_tag_y_m', -0.28),
+            f'{context}.precision_front_preferred_tag_y_m'),
+        precision_front_timeout_s=_number(
+            raw.get('precision_front_timeout_s', 15.0),
+            f'{context}.precision_front_timeout_s', positive=True),
         always_align_before_pick_and_container_place=_boolean(
             raw.get('always_align_before_pick_and_container_place', False),
             f'{context}.always_align_before_pick_and_container_place'),

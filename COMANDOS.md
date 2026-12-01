@@ -171,8 +171,7 @@ ros2 action send_goal /manipulation/stack interfaces/action/StackObject \
 
 Depositar na mesa de precisão com a tag 4 e os offsets previamente calibrados.
 ```bash
-ros2 action send_goal /manipulation/place_on_precision_table interfaces/action/PlaceOnPrecisionTable \
-  "{reference_tag_id: 4, ws_height_cm: 10.0, require_alignment: false}" --feedback
+ros2 action send_goal /manipulation/place_on_precision_table interfaces/action/PlaceOnPrecisionTable "{reference_tag_id: 101, ws_height_cm: 10.0, require_alignment: false, apriltag_max_depth_m: 1.0, use_front_place: true}" --feedback
 ```
 
 Corrigir o cubo 7 inclinado na mesa de precisão, com análise própria.

@@ -3,13 +3,13 @@ plan_id: cubos_1_2_3
 finish: true
 
 visits:
-  - target: WS_3
   - target: WS_4
-  - target: WS_3
-  - target: WS_4
-  - target: WS_3
-  - target: WS_4
-  - target: WS_3
-  - target: WS_4
-  - target: WS_3
-  - target: WS_4
+    tasks:
+      - {action: pick, tag_ids: [7]}
+  - target: SH_2
+    tasks:
+      - {action: pick, tag_ids: [5]}
+  - target: PP_1
+    tasks:
+      - {action: place_on_precision_table, tag_ids: [5], reference_tag_id: 101}
+      - {action: place_on_precision_table, tag_ids: [7], reference_tag_id: 107}

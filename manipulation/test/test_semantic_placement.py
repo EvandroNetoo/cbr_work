@@ -1207,6 +1207,7 @@ def test_shelf_deposit_uses_fixed_high_state_then_releases_and_returns_to_observ
 
 @pytest.mark.parametrize('alignment', [False, True])
 @pytest.mark.parametrize('tag_z', [0.02, 0.10, 0.24])
+@pytest.mark.parametrize('front', [False, True])
 @pytest.mark.parametrize('height_cm', [12.5, 20.0])
 @pytest.mark.parametrize('tag_yaw, rotated_xy, release_yaw', [
     (0.0, (0.03, -0.04), 15.0),
@@ -1219,7 +1220,7 @@ def test_shelf_deposit_uses_fixed_high_state_then_releases_and_returns_to_observ
             0.03 * math.sin(math.radians(40)) - 0.04 * math.cos(math.radians(40))), -35.0),
 ])
 def test_precision_table_rotates_tag_offset_and_uses_fixed_table_z(
-    alignment, tag_z, height_cm, tag_yaw, rotated_xy, release_yaw,
+    alignment, tag_z, height_cm, tag_yaw, rotated_xy, release_yaw, front,
 ):
     from interfaces.action import PlaceOnPrecisionTable
     server = _operation_only_server()
@@ -1229,7 +1230,10 @@ def test_precision_table_rotates_tag_offset_and_uses_fixed_table_z(
         yaw_offset_deg=15.0,
     )
     server._profiles = SimpleNamespace(
-        placements={'precision_table': profile},
+        placements={'precision_table': profile,
+                    'precision_table_front': replace(
+                        profile, name='precision_table_front',
+                        reference_offset_xyz=(0.06, -0.08, 0.09), tcp_release_offset_cm=2.1)},
         pickup_profile=lambda _: SimpleNamespace(observation_state='detect_apriltags'),
     )
     server._arm_state = lambda *_: None
@@ -1240,8 +1244,13 @@ def test_precision_table_rotates_tag_offset_and_uses_fixed_table_z(
         detected.append(tag) or (0.01, -0.22, tag_z, tag_yaw)))
     releases = []
     server._release_at_pose = lambda handle, action, pose, prof, destination: releases.append((pose, prof))
+    server._release_front_at_pose = lambda *args: (
+        releases.append((args[2], args[3])) if front else pytest.fail('Depósito frontal inesperado'))
+    if front:
+        server._release_at_pose = lambda *_: pytest.fail('Depósito vertical inesperado')
     goal = PlaceOnPrecisionTable.Goal(
-        reference_tag_id=42, require_alignment=alignment, ws_height_cm=height_cm)
+        reference_tag_id=42, require_alignment=alignment, ws_height_cm=height_cm,
+        use_front_place=front)
     if alignment:
         with pytest.raises(PickRecoveryRequired) as error:
             server._execute_place_on_precision_table(SimpleNamespace(request=goal))
@@ -1259,11 +1268,12 @@ def test_precision_table_rotates_tag_offset_and_uses_fixed_table_z(
     else:
         server._execute_place_on_precision_table(SimpleNamespace(request=goal))
         pose, used_profile = releases[0]
-        assert used_profile is profile
+        assert used_profile is server._profiles.placements[
+            'precision_table_front' if front else 'precision_table']
         assert pose.header.frame_id == 'arm_base_link'
-        assert pose.pose.position.x == pytest.approx(0.01 + rotated_xy[0])
-        assert pose.pose.position.y == pytest.approx(-0.22 + rotated_xy[1])
-        assert pose.pose.position.z == pytest.approx(-0.097 + (height_cm - 1.25) / 100.0)
+        assert pose.pose.position.x == pytest.approx(0.01 + rotated_xy[0] * (2 if front else 1))
+        assert pose.pose.position.y == pytest.approx(-0.22 + rotated_xy[1] * (2 if front else 1))
+        assert pose.pose.position.z == pytest.approx(-0.097 + (height_cm + (2.1 if front else -1.25)) / 100.0)
         from so_arm_101_moveit_config.restricoes import criar_pose
         expected = criar_pose(0, 0, 0, release_yaw)
         assert pose.pose.orientation == expected.pose.orientation

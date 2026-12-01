@@ -86,6 +86,7 @@ class MissionManager(PrecisionRuntime, Node):
             or not hasattr(PickObject.Result(), 'scene_observation')
             or not hasattr(PickObject.Goal(), 'alignment_completed')
             or not hasattr(PlaceOnPrecisionTable.Goal(), 'require_empty_slot')
+            or not hasattr(PlaceOnPrecisionTable.Goal(), 'use_front_place')
             or not hasattr(PickObject.Goal(), 'use_observed_detection')
             or not hasattr(PickObject.Result(), 'used_observed_detection')
             or not hasattr(PickObject.Result, 'RECOVERY_ALIGNMENT_REQUIRED')
@@ -1801,20 +1802,40 @@ class MissionManager(PrecisionRuntime, Node):
             return copy.deepcopy(observation.detection)
         return None
 
-    def _precision_alignment_config(self) -> PickupRecoveryConfig:
+    def _cube_from_shelf(self, slot_id: str | None = None) -> bool:
+        world = getattr(self, '_world_state', None)
+        if world is None:
+            return False
+        source_id, slots = world.inventory_sources()
+        if slot_id is not None:
+            source_id = slots.get(slot_id)
+        source = self._arena.service_areas.get(source_id)
+        return source is not None and source.area_type == 'SH'
+
+    def _precision_alignment_config(self, use_front: bool | None = None) -> PickupRecoveryConfig:
         config = self._area_pickup_config()
+        if use_front is None:
+            use_front = self._cube_from_shelf()
+        if use_front:
+            return replace(
+                config, preferred_tag_x_m=config.precision_front_preferred_tag_x_m,
+                preferred_tag_y_m=config.precision_front_preferred_tag_y_m,
+                wall_tolerance_mm=config.precision_front_wall_tolerance_mm,
+                travel_tolerance_mm=config.precision_front_travel_tolerance_mm,
+                timeout_s=config.precision_front_timeout_s,
+            )
         return replace(
             config, preferred_tag_x_m=config.precision_preferred_tag_x_m,
             preferred_tag_y_m=config.precision_preferred_tag_y_m,
         )
 
-    def _precision_memory_destination(self, observation: TagObservation) -> tuple[int, float]:
-        # Translate from the measured observation point, using PP preferences.
-        # The cached pickup destination uses different preferences.
+    def _precision_memory_destination(
+        self, observation: TagObservation, use_front: bool | None = None,
+    ) -> tuple[int, float]:
         pose = observation.detection.pose.position
         wall, travel = self._pickup_recovery_correction(
             observation.wall_distance_mm, float(pose.x), float(pose.y),
-            self._precision_alignment_config(),
+            self._precision_alignment_config(use_front),
         )
         return wall, self._clamp_lateral_position(observation.lateral_position_mm + travel)
 
@@ -3202,6 +3223,10 @@ class MissionManager(PrecisionRuntime, Node):
         except DestinationUnavailable:
             self._execute_place_fallback(
                 step, tag_id, float(self._arena.service_areas[self._current_location].height_cm), timeout)
+        finally:
+            if goal.use_front_place:
+                # Its alignment cannot authorize a later top placement.
+                self._pp_aligned_reference = None
 
     def _execute_tag_placement_with_search(
         self, step, goal, tag_id, timeout, client, action_type,
@@ -3210,17 +3235,16 @@ class MissionManager(PrecisionRuntime, Node):
         """Use known tag locations, then search only unexamined viewpoints."""
         assert self._arena is not None
         base_config = self._area_pickup_config()
-        config = replace(
-            base_config,
-            preferred_tag_x_m=(base_config.precision_preferred_tag_x_m
-                               if precision else base_config.stack_preferred_tag_x_m),
-            preferred_tag_y_m=(base_config.precision_preferred_tag_y_m
-                               if precision else base_config.stack_preferred_tag_y_m),
-        )
+        config = (self._precision_alignment_config(goal.use_front_place) if precision else replace(
+            base_config, preferred_tag_x_m=base_config.stack_preferred_tag_x_m,
+            preferred_tag_y_m=base_config.stack_preferred_tag_y_m,
+        ))
         original_observation = None
         destination_visited: set[int] = set()
-        alignment_completed = (self._pp_destination_is_aligned(reference_tag_id) if precision
-                               else self._stack_is_aligned(reference_tag_id))
+        alignment_completed = (
+            (not goal.use_front_place and self._pp_destination_is_aligned(reference_tag_id))
+            if precision else self._stack_is_aligned(reference_tag_id)
+        )
         if not precision and self._stack_previous_pose(reference_tag_id) is not None:
             alignment_completed = True
         if config.enabled and not alignment_completed:
@@ -3231,7 +3255,7 @@ class MissionManager(PrecisionRuntime, Node):
                     original_observation = getattr(self, '_pp_reference_observations', {}).get(
                         (self._current_location, reference_tag_id))
                     if original_observation is not None:
-                        wall, lateral = self._precision_memory_destination(original_observation)
+                        wall, lateral = self._precision_memory_destination(original_observation, goal.use_front_place)
                         self._move_to_table_position(
                             wall, lateral,
                             f'alinhamento PP pela AprilTag {reference_tag_id} memorizada',
@@ -3502,7 +3526,11 @@ class MissionManager(PrecisionRuntime, Node):
         memory = ((self._pp_reference_observations if step.action == 'place_on_precision_table'
                    else self._tag_observations).get((self._current_location, tag)))
         if step.action == 'place_on_precision_table' and memory is not None:
-            return SlotMovement(*self._precision_memory_destination(memory))
+            use_front = self._cube_from_shelf(
+                choice.step.slot_id if choice.step.action == 'retrieve' else None)
+            destination = (self._precision_memory_destination(memory, True) if use_front
+                           else self._precision_memory_destination(memory))
+            return SlotMovement(*destination)
         return (SlotMovement(memory.pickup_wall_distance_mm, memory.pickup_lateral_position_mm)
                 if memory is not None else None)
 
@@ -3676,6 +3704,7 @@ class MissionManager(PrecisionRuntime, Node):
                     goal.reference_tag_id = int(step.reference_tag_id)
                     goal.require_empty_slot = getattr(self, '_pp_organizing', False)
                     goal.held_tag_id = int(tag_id)
+                    goal.use_front_place = self._cube_from_shelf()
                     goal.occupancy_radius_m = self._arena.precision_perception.occupancy_radius_m
                     goal.ws_height_cm = float(area.height_cm)
                     client = self._place_precision_client

@@ -806,3 +806,39 @@ def test_shipped_arena_backward_departure_for_low_tables():
         assert area.departure.backward_max_speed_m_s == pytest.approx(0.370)
         assert area.departure.backward_distance_mm == (100 if area.height_cm == 5 else 0)
         assert area.departure.distance_mm == (100 if area.height_cm == 5 else 250)
+
+
+def test_front_pp_alignment_loads_independently_and_supports_area_overrides(tmp_path):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['pickup_recovery'].update({
+        'precision_front_preferred_tag_x_m': 0.03,
+        'precision_front_preferred_tag_y_m': -0.30,
+        'precision_front_wall_tolerance_mm': 3,
+        'precision_front_travel_tolerance_mm': 4,
+        'precision_front_timeout_s': 9.,
+    })
+    raw['service_areas']['WS_1']['pickup_recovery'] = {'precision_front_preferred_tag_y_m': -0.31}
+    arena = load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))
+    config = arena.service_areas['WS_1'].pickup_recovery
+    assert config.precision_front_preferred_tag_x_m == pytest.approx(.03)
+    assert config.precision_front_preferred_tag_y_m == pytest.approx(-.31)
+    assert config.precision_front_wall_tolerance_mm == 3
+    assert config.precision_front_travel_tolerance_mm == 4
+    assert config.precision_front_timeout_s == 9.
+    assert config.precision_preferred_tag_y_m == pytest.approx(-.22)
+    assert arena.pickup_recovery.precision_front_preferred_tag_y_m == pytest.approx(-.30)
+
+
+@pytest.mark.parametrize('field,value', [
+    ('precision_front_preferred_tag_x_m', float('nan')),
+    ('precision_front_wall_tolerance_mm', 0),
+    ('precision_front_travel_tolerance_mm', -1),
+    ('precision_front_timeout_s', 0),
+])
+def test_front_pp_rejects_invalid_alignment_parameters(tmp_path, field, value):
+    import yaml
+    raw = yaml.safe_load(VALID_ARENA)
+    raw['pickup_recovery'][field] = value
+    with pytest.raises(ConfigurationError, match=field):
+        load_arena(_write(tmp_path, 'arena.yaml', yaml.safe_dump(raw)))

@@ -312,3 +312,39 @@ def test_front_pick_blocks_recovery_when_return_home_fails():
         server._execute_pick(SimpleNamespace(request=goal))
 
     assert events[events.index(('failure', 'grasp')) + 1:] == [('state', 'home')]
+
+
+@pytest.mark.parametrize('wiggle', [False, True])
+def test_front_pp_release_uses_own_posture_and_returns_to_observation_without_base_retreat(wiggle):
+    from interfaces.action import PlaceOnPrecisionTable
+    from interfaces.msg import ManipulationResult
+    from so_arm_101_moveit_config.restricoes import criar_pose
+
+    server, _, events = _server((0.0, -0.22, 0.14))
+    profile = server._profiles.placements['precision_table_front']
+    profile = replace(profile, link3_to_link4_deg=75., link4_to_link5_deg=20.,
+                      joint_tolerance_deg=4.,
+                      base_wiggle=replace(profile.base_wiggle, enabled=wiggle))
+    server._move_shelf_base = lambda *_args, **_kwargs: pytest.fail('Não deve recuar a base')
+    server._wiggle_before_precision_release = lambda *_: events.append(('wiggle',))
+    target = criar_pose(0.01, -0.22, 0.02, 30.0)
+    _, location, pose = server._release_front_at_pose(
+        SimpleNamespace(), PlaceOnPrecisionTable, target, profile, 'PP')
+
+    assert location == ManipulationResult.LOCATION_DESTINATION
+    assert pose == target  # Offsets already come from the independent PP profile.
+    motion, = [e for e in events if e[0] == 'motion']
+    joints = motion[1].joint_constraints
+    assert [j.joint_name for j in joints] == ['link3_to_link4', 'link4_to_link5']
+    assert [j.position for j in joints] == pytest.approx([math.radians(75.), math.radians(20.)])
+    assert all(j.tolerance_above == pytest.approx(math.radians(4.)) for j in joints)
+    assert not motion[1].orientation_constraints
+    opened = events.index(('gripper', 'open'))
+    assert events.index(motion) < opened
+    assert ('gripper', 'grip') not in events
+    assert events[opened + 1][1] == profile.named_state
+    assert events[-1] == ('transfer',)
+    assert (('wiggle',) in events) == wiggle
+    if wiggle:
+        assert events.index(motion) < events.index(('wiggle',)) < opened
+    assert server._effect_placed_pose == pose

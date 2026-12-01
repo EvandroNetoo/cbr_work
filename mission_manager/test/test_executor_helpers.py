@@ -4266,3 +4266,59 @@ def test_destination_search_follows_list_even_when_later_point_is_closer(action)
             break
     assert moves == [250, -250]
     assert visited == {0, 250, -250}
+
+
+@pytest.mark.parametrize('cached', [False, True])
+def test_front_pp_search_uses_independent_reference_alignment(cached):
+    from interfaces.action import PlaceOnPrecisionTable
+    manager = _stack_search_manager()
+    manager._arena.service_areas['WS_1'] = replace(
+        manager._arena.service_areas['WS_1'], area_type='PP')
+    manager._arena.service_areas['SH_source'] = replace(
+        manager._arena.service_areas['WS_1'], area_id='SH_source', area_type='SH')
+    manager._world_state.commit_pick(5, 'SH_source')
+    manager._arena = replace(manager._arena, pickup_recovery=replace(
+        manager._arena.pickup_recovery,
+        precision_preferred_tag_x_m=-.05, precision_preferred_tag_y_m=-.18,
+        precision_front_preferred_tag_x_m=.03, precision_front_preferred_tag_y_m=-.25,
+        precision_front_wall_tolerance_mm=3, precision_front_travel_tolerance_mm=4,
+        precision_front_timeout_s=9.,
+    ))
+    manager._place_precision_client = object()
+    manager._pp_reference_observations = {}
+    if cached:
+        manager._pp_reference_observations[('WS_1', 42)] = TagObservation(
+            'WS_1', 200., 325., 200, 325., _pp_reference_detection(42, 0., -.22))
+    manager._pp_aligned_reference = ('WS_1', 42, 200., 0.)
+    moves, recoveries, goals = [], [], []
+
+    def move(wall, lateral, _description):
+        moves.append((wall, lateral))
+        manager._current_wall_distance_mm = float(wall)
+        manager._current_lateral_position_mm = float(lateral)
+        return True
+
+    def call(_client, goal, *_args, **_kwargs):
+        goals.append((goal.use_front_place, goal.require_alignment))
+        if goal.require_alignment:
+            result = _place_result(PlaceOnPrecisionTable, ManipulationResult.MOTION_FAILED)
+            result.has_detected_pose = True
+            result.recovery_reason = PlaceOnPrecisionTable.Result.RECOVERY_ALIGNMENT_REQUIRED
+            return result
+        return _place_result(PlaceOnPrecisionTable, ManipulationResult.SUCCESS,
+                             location=ManipulationResult.LOCATION_DESTINATION)
+
+    manager._move_to_table_position = move
+    manager._call_action = call
+    manager._recover_pick = lambda _result, _step, **kwargs: recoveries.append(kwargs['config'])
+    manager._execute_manipulation(Step('pp', 'place_on_precision_table', tag_id=5, reference_tag_id=42))
+    assert all(front for front, _ in goals)
+    assert manager._pp_aligned_reference is None
+    if cached:
+        assert moves == [(230, 350.)]
+        assert goals == [(True, False)]
+    else:
+        assert goals == [(True, True), (True, False)]
+        config, = recoveries
+        assert (config.preferred_tag_x_m, config.preferred_tag_y_m) == pytest.approx((.03, -.25))
+        assert (config.wall_tolerance_mm, config.travel_tolerance_mm, config.timeout_s) == (3, 4, 9.)

@@ -492,6 +492,24 @@ ros2 action send_goal manipulation/place_on_precision_table interfaces/action/Pl
 
 O Mission Manager usa `require_alignment: true` na primeira chamada, alinha a
 base a partir da pose detectada e solicita uma nova detecção antes do depósito.
+Com `use_front_place: true`, o perfil `placements.precision_table_front` configura
+o depósito frontal independentemente da coleta SH e do depósito superior PP:
+
+- `reference_offset_xyz`: XY local à tag, na mesma convenção do perfil PP padrão.
+- `tcp_release_offset_cm`: Z do TCP = chão via TF + (altura PP + offset) / 100.
+  O valor inicial de 2,1 cm corresponde ao centro de um cubo de 4,2 cm.
+- `named_state`: pose baixa de preparação e recolhimento.
+- `link3_to_link4_deg`, `link4_to_link5_deg`, `joint_tolerance_deg`: restrições
+  frontais das juntas na soltura.
+- `base_wiggle`: rebolada própria desse modo antes de abrir a garra.
+
+A sequência é `home` → pose baixa → alvo com `restricoes_de_pegada_frontal`
+→ abrir garra → pose baixa → observação padrão. Não há recuo da base nem
+soma automática de offsets do pick SH. As alturas de aproximação/retirada
+superior não são usadas. A verificação de ocupação continua ativa.
+O Mission Manager seleciona esse perfil para cubos vindos da SH e mantém a
+análise pós-depósito, a verificação de encaixe/inclinação e a correção padrão PP.
+
 A seleção de detectores é `vision_detectors.place_on_precision_table: [apriltags]`.
 
 

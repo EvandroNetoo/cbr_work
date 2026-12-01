@@ -321,7 +321,8 @@ class ManipulationServer(Node):
             *(
                 profile.named_state
                 for profile in profiles.placements.values()
-                if profile.enabled and profile.strategy == 'named_state'
+                if profile.enabled and (profile.strategy == 'named_state'
+                                        or profile.name == 'precision_table_front')
             ),
         }
         for profile in profiles.pickup.values():
@@ -400,8 +401,11 @@ class ManipulationServer(Node):
         return requested or self._profiles.pickup_profile(profile_name).observation_state
 
     def _shelf_ready_state(self, profile: PickupProfile, description: str) -> None:
-        joints = dict(ESTADOS_DOS_GRUPOS[GRUPO_BRACO][profile.pre_grasp_state])
-        joints['link4_to_link5'] = math.radians(profile.link4_to_link5_deg)
+        self._front_ready_state(profile.pre_grasp_state, profile.link4_to_link5_deg, description)
+
+    def _front_ready_state(self, state: str, roll_deg: float, description: str) -> None:
+        joints = dict(ESTADOS_DOS_GRUPOS[GRUPO_BRACO][state])
+        joints['link4_to_link5'] = math.radians(roll_deg)
         self._motion.mover_para_posicoes_das_juntas(
             GRUPO_BRACO, joints, description,
             tolerancia=TOLERANCIA_DAS_JUNTAS_DE_ESTADOS,
@@ -1734,6 +1738,39 @@ class ManipulationServer(Node):
             release_pose,
         )
 
+    def _release_front_at_pose(
+        self, goal_handle: Any, action_type: Any, release_pose: Any,
+        profile: PlacementProfile, destination: str,
+    ) -> tuple[str, int, Any]:
+        """Release from the front, then resume the standard placement flow."""
+        self._feedback(
+            goal_handle, action_type, ManipulationFeedback.APPROACHING,
+            0.40, f'Preparando depósito frontal: {destination}',
+        )
+        self._arm_state('home', 'Passando por home antes do depósito frontal na PP')
+        self._front_ready_state(profile.named_state, profile.link4_to_link5_deg,
+                                'Preparando pose baixa para depósito na PP')
+        self._motion.executar_objetivo(
+            GRUPO_BRACO, restricoes_de_pegada_frontal(
+                release_pose, profile.link3_to_link4_deg,
+                profile.joint_tolerance_deg, profile.link4_to_link5_deg,
+            ),
+            VELOCIDADE_MAXIMA, ACELERACAO_MAXIMA,
+        )
+        if profile.base_wiggle.enabled:
+            self._wiggle_before_precision_release(goal_handle, action_type, profile)
+        self._open_for_placement(goal_handle, action_type, destination)
+        self._effect_placed_pose = copy.deepcopy(release_pose)
+        self._feedback(
+            goal_handle, action_type, ManipulationFeedback.RETREATING,
+            0.86, 'Recolhendo o braço após o depósito frontal na PP',
+        )
+        self._front_ready_state(profile.named_state, profile.link4_to_link5_deg,
+                                'Recolhendo o braço após o depósito frontal')
+        self._return_after_placement()
+        return (f'Objeto depositado: {destination}.',
+                ManipulationResult.LOCATION_DESTINATION, release_pose)
+
     def _open_for_placement(
         self, goal_handle: Any, action_type: Any, destination: str,
     ) -> None:
@@ -2098,10 +2135,15 @@ class ManipulationServer(Node):
                 raise ConfigurationError(
                     'reference_tag_id não pode ser negativo.'
                 )
-            profile = self._placement_profile(profile_name, 'Depósito relativo à AprilTag')
+            selected_profile = (
+                'precision_table_front'
+                if profile_name == 'precision_table' and goal_handle.request.use_front_place
+                else profile_name
+            )
+            profile = self._placement_profile(selected_profile, 'Depósito relativo à AprilTag')
             if not profile.calibrated_reference:
                 raise FeatureUnavailable(
-                    f"O offset do perfil '{profile_name}' ainda não foi calibrado."
+                    f"O offset do perfil '{selected_profile}' ainda não foi calibrado."
                 )
             release_z = None
             if profile_name == 'precision_table':
@@ -2110,7 +2152,7 @@ class ManipulationServer(Node):
                     raise ConfigurationError('ws_height_cm deve ser finito.')
                 if profile.tcp_release_offset_cm is None:
                     raise FeatureUnavailable(
-                        'Preencha tcp_release_offset_cm no perfil precision_table '
+                        f'Preencha tcp_release_offset_cm no perfil {selected_profile} '
                         'antes do depósito na PP.'
                     )
                 release_z = (height_cm + profile.tcp_release_offset_cm) / 100.0
@@ -2209,7 +2251,12 @@ class ManipulationServer(Node):
                 if release_z is not None else z + dz,
                 release_yaw,
             )
-            return self._release_at_pose(
+            release = (
+                self._release_front_at_pose
+                if profile_name == 'precision_table' and request.use_front_place
+                else self._release_at_pose
+            )
+            return release(
                 goal_handle, action_type, release_pose, profile,
                 f'{profile_name} relativo à AprilTag {reference_tag_id}',
             )
